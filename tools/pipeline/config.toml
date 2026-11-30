@@ -12,6 +12,8 @@ branch_prefix = "pipeline/"
 # share the builder's blind spots.
 builder = "opus"
 reviewer = "sonnet"
+# Repairs the local environment (venv, node_modules) when setup fails.
+fixer = "sonnet"
 
 [loop]
 # Builder/reviewer rounds per prompt before the pipeline stops and asks a human.
@@ -32,6 +34,31 @@ disallowed_tools = [
   "Bash(git rebase:*)", "Bash(git merge:*)", "Bash(git branch:*)",
   "Bash(git clean:*)", "Bash(gh:*)",
 ]
+
+[fixer]
+# When setup fails (venv, pip, npm), a fixer session reads the error, repairs
+# the local environment and the step is retried, up to max_attempts times.
+# It may not change tracked files; the pipeline checks that.
+max_attempts = 2
+timeout_min = 30
+# When tests are already red on the base branch, run a "fix main" task through
+# the normal build -> review -> PR steps before the next prompt.
+fix_red_main = true
+permission_mode = "acceptEdits"
+allowed_tools = ["Read", "Glob", "Grep", "Bash", "Edit", "Write"]
+disallowed_tools = [
+  "Bash(git commit:*)", "Bash(git push:*)", "Bash(git checkout:*)",
+  "Bash(git reset:*)", "Bash(git stash:*)", "Bash(git clean:*)", "Bash(gh:*)",
+  "Bash(sudo:*)",
+]
+
+[setup]
+# With no Python that has the backend's dependencies, create this venv in the
+# repo and install these files into it (missing files are skipped).
+auto_venv = true
+venv_dir = ".venv"
+requirements = ["requirements.txt", "requirements-dev.txt"]
+extra_packages = ["pytest"]
 
 [reviewer]
 # dontAsk: anything not listed in allowed_tools is denied, so the reviewer

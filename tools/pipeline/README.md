@@ -12,40 +12,30 @@ For each prompt:
    - `BLOCKED`: it needs you (a permission, a credential, a product decision).
 4. **Ship.** On `APPROVE` with green checks, the pipeline commits, pushes the branch, opens a PR whose description is the builder's report plus the reviewer's acceptance table, waits for GitHub checks, squash-merges it, pulls `main`, and moves on to the next prompt.
 
-After 3 rounds without approval (configurable), or on `BLOCKED`, a CI failure, or anything unexpected, it **stops**, leaves the work on the branch, and prints what to do next. Nothing is merged without either the reviewer's approval or yours.
+It also repairs its own setup problems before it gives up (see "Self-healing" below). After 3 rounds without approval (configurable), or on `BLOCKED`, a CI failure, or anything unexpected, it **stops**, leaves the work on the branch, and prints what to do next. Nothing is merged without either the reviewer's approval or yours.
 
 ## Before you start
 
-- Python 3.11 or newer to run the script, and a Python with the backend's dependencies for the tests. The pipeline looks for one by itself: the Python you start it with, then `.venv/` or `venv/` in the repo (or in `backend/`). If you don't have one yet:
-
-  ```bash
-  python3 -m venv .venv
-  .venv/bin/pip install -r requirements.txt
-  ```
-
-  The builder and reviewer are told to use the same interpreter. To pick a different one, pass `--python /path/to/python`.
+- Python 3.11 or newer (`python3` on a Mac is fine). You don't need a venv: if no Python with the backend's dependencies is found, the pipeline creates `.venv/` in the repo and installs `requirements.txt` into it. The builder and reviewer are told to use that interpreter. To pick a different one, pass `--python /path/to/python`.
 - `claude` (Claude Code) signed in, and `gh` signed in (`gh auth status`).
 - Node 22 for the frontend checks. The pipeline runs `npm ci` in `frontend/` if `node_modules` is missing.
 - A clean working tree. The pipeline checks out `main` and fast-forwards it from `origin` before it starts.
 
 ## Running it
 
-From the repository root:
+One command, from the repository root. `run.sh` finds a Python 3.11+, keeps a Mac awake with `caffeinate`, and passes options through:
 
 ```bash
-# 1. See what would happen. No claude calls, no git changes, no GitHub.
-#    The full builder prompt for each step is saved under .pipeline/runs/<time>/.
-python tools/pipeline/pipeline.py --dry-run
+# Everything that is left, start to finish. Merged prompts are skipped.
+tools/pipeline/run.sh
 
-# 2. Do the first prompt only, and watch it.
-python tools/pipeline/pipeline.py --only P01
-
-# 3. Let it run the rest. It skips prompts that are already merged.
-python tools/pipeline/pipeline.py
-
-# Where is everything?
-python tools/pipeline/pipeline.py --status
+# Or step by step:
+tools/pipeline/run.sh --dry-run     # show the plan; no claude calls, no git changes, no GitHub
+tools/pipeline/run.sh --only P01    # one prompt, to watch it the first time
+tools/pipeline/run.sh --status      # where is everything?
 ```
+
+`python3 tools/pipeline/pipeline.py ...` does the same without `caffeinate`.
 
 Useful options:
 
@@ -61,7 +51,14 @@ Useful options:
 | `--max-rounds N` | Review rounds before stopping for a human (default 3). |
 | `--no-wait-ci` | Merge without waiting for GitHub checks. |
 
-On a Mac, keep it awake for a long run with `caffeinate -i python tools/pipeline/pipeline.py`.
+## Self-healing
+
+- **No Python environment.** The pipeline creates `.venv/` and installs the requirements.
+- **A setup step fails** (venv, `pip install`, `npm ci`). A fixer Claude session (default `sonnet`) reads the error and repairs the local environment, for example by reinstalling packages or rebuilding `node_modules`. Then the step is retried, up to 2 times. The fixer may not change tracked files: the pipeline checks `git status` before and after, and stops if anything changed. If the fix needs you (installing Node, signing in), it says what to run.
+- **Tests already fail on `main`.** Before the next prompt, the pipeline runs a "P00: Fix failing tests on main" task through the same builder, review and PR steps. The fix is reviewed and merged on its own, then the prompt continues.
+- **The builder breaks the tests.** The failing output goes back to the builder in the next round.
+
+Each of these can be turned off in `config.toml` (`setup.auto_venv`, `fixer.max_attempts = 0`, `fixer.fix_red_main`).
 
 ## When it stops
 
@@ -113,7 +110,7 @@ The pipeline prints the dollar cost of each call and the run total. Prompts like
 The pipeline has its own tests, which use stand-in `claude` and `gh` scripts and a throwaway git remote, so they cost nothing:
 
 ```bash
-python -m pytest tools/pipeline/tests -q
+python3 -m pytest tools/pipeline/tests -q
 ```
 
 They are outside `tests/`, so the app's normal test run does not include them.
