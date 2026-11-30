@@ -39,6 +39,7 @@ allowed_tools = ["Read"]
 disallowed_tools = ["Edit"]
 [checks]
 backend = ["{python} -c \\"import sys; sys.exit('FAIL' in open('app.txt').read())\\""]
+python_probe = "import json"
 frontend_mode = "never"
 frontend = []
 baseline = true
@@ -205,6 +206,35 @@ def test_no_push_commits_locally(sandbox):
     assert sandbox.state()["P01"]["status"] == "committed_locally"
     assert sandbox.prs() == {}
     assert git(sandbox.repo, "log", "-1", "--format=%s").startswith("P01: ")
+
+
+def test_stops_clearly_when_no_python_has_the_deps(sandbox, tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(cfg.read_text().replace('"import json"', '"import no_such_module_xyz"'))
+    assert sandbox.run("--only", "P01") == 1
+    assert "No Python that can" in sandbox.last and "pip install -r requirements.txt" in sandbox.last
+    assert sandbox.calls() == []
+
+
+def test_finds_repo_venv_and_tells_builder_to_use_it(sandbox, tmp_path):
+    (sandbox.repo / ".venv" / "bin").mkdir(parents=True)
+    (sandbox.repo / ".gitignore").write_text(".venv/\n")
+    git(sandbox.repo, "add", ".gitignore")
+    git(sandbox.repo, "commit", "-qm", "ignore venv")
+    git(sandbox.repo, "push", "-q")
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(cfg.read_text().replace('"import json"', '"import fake_dep_only_in_venv"'))
+    site = sandbox.repo / ".venv" / "site"
+    site.mkdir()
+    (site / "fake_dep_only_in_venv.py").write_text("")
+    # A stand-in venv python: the only interpreter that can import the module.
+    env_py = sandbox.repo / ".venv" / "bin" / "python"
+    env_py.write_text(f"#!/bin/sh\nPYTHONPATH={site} exec {sys.executable} \"$@\"\n")
+    env_py.chmod(0o755)
+    assert sandbox.run("--only", "P01") == 0, sandbox.last
+    assert f"python for checks: {env_py}" in sandbox.last
+    prompt = next((sandbox.repo / ".pipeline" / "runs").glob("*/P01/round-1/builder.prompt.md"))
+    assert f"`{env_py} -m pytest -q`" in prompt.read_text()
 
 
 def test_parse_verdict_falls_back_to_json_block():

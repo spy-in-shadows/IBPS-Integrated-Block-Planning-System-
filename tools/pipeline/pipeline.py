@@ -208,7 +208,7 @@ class Opts:
     confirm_merge: bool = False
     claude_bin: str = "claude"
     gh_bin: str = "gh"
-    python: str = sys.executable
+    python: str | None = None  # None = find one that has the backend's dependencies
     prompts_dir: Path = PROMPTS_DIR
 
 
@@ -284,6 +284,7 @@ class Pipeline:
             if not r.ok:
                 raise PipelineStop("gh is not signed in. Run `gh auth login` first.\n" + r.text)
             self.log("  gh: signed in")
+        self.resolve_python()
         if not allow_dirty:
             dirty = self.git("status", "--porcelain").out.strip()
             if dirty:
@@ -299,6 +300,37 @@ class Pipeline:
                 self.repo / "frontend" / "node_modules").exists():
             self.mutate("run `npm ci` in frontend/ (node_modules is missing)",
                         self._npm_ci)
+
+    def resolve_python(self) -> None:
+        """Pick the interpreter for the checks: --python if given, else the first of
+        this interpreter and the usual venv locations that has the backend deps."""
+        if self.o.python:
+            candidates = [self.o.python]
+        else:
+            bins = ["bin/python", "Scripts/python.exe"]
+            dirs = [".venv", "venv", "env", "backend/.venv", "backend/venv"]
+            venv = os.environ.get("VIRTUAL_ENV")
+            candidates = [sys.executable]
+            if venv:
+                candidates += [str(Path(venv) / b) for b in bins]
+            candidates += [str(self.repo / d / b) for d in dirs for b in bins]
+        probe = self.cfg["checks"].get("python_probe", "import pytest")
+        tried = []
+        for c in dict.fromkeys(candidates):
+            if c != sys.executable and not Path(c).exists():
+                continue
+            r = run([c, "-c", probe], self.repo, timeout=120)
+            if r.ok:
+                self.o.python = c
+                self.log(f"  python for checks: {c}")
+                return
+            tried.append(f"    {c}: {(r.text.strip().splitlines() or ['failed'])[-1]}")
+        raise PipelineStop(
+            f"No Python that can `{probe}` was found, so the tests cannot run.\nTried:\n" + "\n".join(tried) + "\n"
+            "Fix: create a venv in the repo and install the requirements, then rerun:\n"
+            "    python3 -m venv .venv\n"
+            "    .venv/bin/pip install -r requirements.txt\n"
+            "(or pass --python /path/to/your/venv/bin/python)")
 
     def _npm_ci(self):
         self.log("  installing frontend dependencies (npm ci)")
@@ -348,8 +380,11 @@ class Pipeline:
         s = self.cfg[section]
         cmd = [self.o.claude_bin, "-p", "--model", model, "--output-format", "json",
                "--permission-mode", s["permission_mode"]]
-        if s.get("allowed_tools"):
-            cmd += ["--allowedTools", ",".join(s["allowed_tools"])]
+        allowed = list(s.get("allowed_tools", []))
+        if section == "reviewer" and self.o.python:
+            allowed.append(f"Bash({self.o.python} -m pytest:*)")
+        if allowed:
+            cmd += ["--allowedTools", ",".join(allowed)]
         if s.get("disallowed_tools"):
             cmd += ["--disallowedTools", ",".join(s["disallowed_tools"])]
         budget = self.cfg["loop"].get("max_budget_usd_per_call", 0)
@@ -441,7 +476,7 @@ class Pipeline:
 
         builder_prompt = render(
             "builder.md", preamble=self.preamble, branch=branch, report_path=rel_report,
-            prompt_id=p.id, title=p.title, body=p.body)
+            prompt_id=p.id, title=p.title, body=p.body, python=self.o.python)
 
         if self.o.dry_run:
             (pdir / "builder-round1.prompt.md").write_text(builder_prompt, encoding="utf-8")
@@ -462,6 +497,7 @@ class Pipeline:
             self.log(f"  baseline checks on {self.base}")
             ok, _ = self.run_checks(pdir / "baseline-checks.md", frontend=False)
             if not ok:
+                print(tail((pdir / "baseline-checks.md").read_text(encoding="utf-8"), 25))
                 raise PipelineStop(
                     f"Backend checks fail on {self.base} before {p.id} even started. "
                     f"See {(pdir / 'baseline-checks.md').relative_to(self.repo)}. "
@@ -497,7 +533,8 @@ class Pipeline:
                 prompt, resume = builder_prompt, None
             else:
                 fix = render("fix.md", round=rnd, max_rounds=max_rounds, prompt_id=p.id,
-                             title=p.title, feedback=feedback, report_path=rel_report)
+                             title=p.title, feedback=feedback, report_path=rel_report,
+                             python=self.o.python)
                 prompt, resume = fix, session
                 if not session:  # could not resume: send everything again
                     prompt = builder_prompt + "\n\n---\n\n" + fix
@@ -569,7 +606,8 @@ class Pipeline:
                 diff_path=(rdir / "diff.patch").relative_to(self.repo),
                 diff_stat_lines=max(0, len(stat.strip().splitlines()) - 1),
                 checks_path=checks_path.relative_to(self.repo), checks_summary=summary,
-                round=rnd, max_rounds=max_rounds, previous_review_note=prev)
+                round=rnd, max_rounds=max_rounds, previous_review_note=prev,
+                python=self.o.python)
             schema = (TEMPLATES_DIR / "verdict.schema.json").read_text(encoding="utf-8")
             schema = json.dumps(json.loads(schema), separators=(",", ":"))
             self.log(f"    reviewer ({self.cfg['models']['reviewer']}) reviewing")
@@ -836,8 +874,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     cfg.add_argument("--no-wait-ci", action="store_true")
     cfg.add_argument("--claude-bin", default=os.environ.get("PIPELINE_CLAUDE_BIN", "claude"))
     cfg.add_argument("--gh-bin", default=os.environ.get("PIPELINE_GH_BIN", "gh"))
-    cfg.add_argument("--python", default=sys.executable,
-                     help="python used for the test checks (default: this interpreter)")
+    cfg.add_argument("--python", default=None,
+                     help="python used for the tests (default: this interpreter if it has the "
+                          "backend's dependencies, else .venv/ or venv/ in the repo)")
     return ap.parse_args(argv)
 
 

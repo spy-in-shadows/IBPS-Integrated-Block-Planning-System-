@@ -47,7 +47,9 @@ disallowed_tools = ["Edit", "Write", "NotebookEdit"]
 [checks]
 # The pipeline runs these itself after every builder round. A failure goes
 # straight back to the builder without spending a reviewer call.
-# {python} is the interpreter running the pipeline (use your venv's python).
+# {python} is the first interpreter that can run python_probe: --python if given,
+# else the one running the pipeline, else .venv/ or venv/ in the repo.
+python_probe = "import pytest, fastapi, ortools, pandas"
 backend = ["{python} -m pytest -q"]
 # Run in frontend/. "auto" = only when the diff touches frontend/.
 frontend_mode = "auto"

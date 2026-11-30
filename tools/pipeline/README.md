@@ -16,7 +16,14 @@ After 3 rounds without approval (configurable), or on `BLOCKED`, a CI failure, o
 
 ## Before you start
 
-- Python 3.11 or newer, with the backend's dependencies installed (the same environment you use for `pytest`). Use that interpreter to run the pipeline; the checks use it too.
+- Python 3.11 or newer to run the script, and a Python with the backend's dependencies for the tests. The pipeline looks for one by itself: the Python you start it with, then `.venv/` or `venv/` in the repo (or in `backend/`). If you don't have one yet:
+
+  ```bash
+  python3 -m venv .venv
+  .venv/bin/pip install -r requirements.txt
+  ```
+
+  The builder and reviewer are told to use the same interpreter. To pick a different one, pass `--python /path/to/python`.
 - `claude` (Claude Code) signed in, and `gh` signed in (`gh auth status`).
 - Node 22 for the frontend checks. The pipeline runs `npm ci` in `frontend/` if `node_modules` is missing.
 - A clean working tree. The pipeline checks out `main` and fast-forwards it from `origin` before it starts.
