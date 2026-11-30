@@ -124,6 +124,7 @@ class WhatIfService:
                 unit=c.unit,
                 higher_is_better=c.higher_is_better,
                 label=label,
+                formula=c.formula,
             ))
 
         diff_response = ReplanDiffResponse(

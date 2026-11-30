@@ -47,7 +47,7 @@ def generate_optimized_plan(
     "/plans/comparison",
     response_model=PlanComparisonResponse,
     summary="Compare Baseline vs IBPS Optimized Plan",
-    description="Returns live side-by-side KPI metrics and calculated improvements (priority fulfillment, possession hours, clubbed blocks, availability proxy).",
+    description="Returns live side-by-side KPI metrics and calculated improvements (priority fulfillment, possession hours, clubbed blocks, track availability, time utilisation), each with its formula.",
 )
 def get_plan_comparison():
     return PlanService.get_plan_comparison()

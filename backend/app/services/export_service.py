@@ -48,7 +48,8 @@ class ExportService:
         writer.writerow(["# Total Tasks", plan.metrics.total_tasks])
         writer.writerow(["# Scheduled Tasks", plan.metrics.scheduled_tasks_count])
         writer.writerow(["# Unscheduled Tasks", plan.metrics.unscheduled_tasks_count])
-        writer.writerow(["# Simulated Asset Availability (%)", f"{plan.metrics.simulated_asset_availability_pct:.1f}%"])
+        writer.writerow(["# Track Availability (%)", f"{plan.metrics.track_availability_pct:.1f}%"])
+        writer.writerow(["# Average Block Time Utilization (%)", f"{plan.metrics.average_time_utilization_pct:.1f}%"])
         writer.writerow([])
 
         # Table 1: Scheduled Tasks

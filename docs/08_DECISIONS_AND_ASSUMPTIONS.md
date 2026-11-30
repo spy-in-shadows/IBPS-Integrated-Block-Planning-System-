@@ -54,10 +54,13 @@ This file is a living record of architectural decisions, modeling choices, and m
   - $- 1.5 \times \sum_j \text{TrainDisruptionPenalty}_j \cdot \text{block\_used}_j$
   - $- 10 \times \sum_j \text{GoodsDisruptionCost}_j \cdot \text{block\_used}_j$
 
-### 2.3 Simulated Asset Availability Proxy Formula
-- Transparently labeled as a simulation proxy:
-  $$\text{Simulated Asset Availability} = 80.0\% + 12.0\% \cdot \left(\frac{\text{Critical Tasks Completed}}{\text{Total Critical Tasks}}\right) + 5.0\% \cdot \left(\frac{\text{Completed Priority Score}}{\text{Total Priority Score}}\right) - 2.5\% \cdot (\text{Unscheduled Critical Tasks}) - 0.5\% \cdot (\text{Train Conflicts})$$
-  Clamped between $45.0\%$ and $99.9\%$.
+### 2.3 Track Availability and Block Time Utilization
+- The earlier "Simulated Asset Availability" proxy (hand-picked constants 80/12/5/2.5/0.5, clamped to 45–99.9%) was removed because it was not a measurement.
+- **Track Availability** (per corridor and overall):
+  $$\text{Track Availability} = \frac{\text{corridor-hours in horizon} - \text{possession hours of blocks used}}{\text{corridor-hours in horizon}} \times 100$$
+  Horizon per corridor = earliest block start to latest block end on that corridor. Overlapping used blocks are counted once. Overall sums numerator and denominator over corridors.
+- **Block Time Utilization** (per used block, then averaged):
+  $$\min\left(100, \frac{\sum \text{task durations in block}}{\text{block duration} \times \text{available capacity}} \times 100\right)$$
 
 ---
 

@@ -1411,6 +1411,7 @@ input:focus, select:focus { border-color: var(--blue); outline: 3px solid rgba(4
 .comparison-table td:first-child { min-width: 250px; }
 .comparison-table td strong { display: block; font-size: 12px; }
 .metric-subtext { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 10px; }
+.metric-formula { display: block; margin: 4px 0 0; color: var(--ink-muted); font-size: 10px; font-family: 'IBM Plex Mono', 'JetBrains Mono', monospace; line-height: 1.4; max-width: 46ch; }
 .comparison-group-row td { padding-top: 20px; padding-bottom: 9px; background: #fff; border-bottom: 1px solid var(--rule-strong); }
 .comparison-group-row strong { display: inline !important; color: var(--navy); font-size: 12px !important; }
 .comparison-group-row span { margin-left: 10px; color: var(--ink-muted); font-size: 11px; }

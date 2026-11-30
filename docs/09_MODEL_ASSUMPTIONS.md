@@ -65,7 +65,8 @@ To ensure complete architectural integrity and honesty during Smart India Hackat
 ### 2.3 SIMULATED (Computational Models)
 - **Explainable Multi-Factor Priority Engine:** Deterministic formula balancing Severity, Asset Criticality, Safety Risk, Overdue Days, and Traffic Criticality without black-box ML.
 - **Constraint Optimization (CP-SAT):** Genuine mathematical formulation in Google OR-Tools finding optimal allocations without hardcoded schedules.
-- **Simulated Asset Availability Proxy:**
-  $$\text{Simulated Asset Availability} = 80.0\% + 12.0\% \left(\frac{\text{Critical Completed}}{\text{Total Critical}}\right) + 5.0\% \left(\frac{\text{Completed Priority}}{\text{Total Priority}}\right) - 2.5\% (\text{Unscheduled Critical}) - 0.5\% (\text{Train Conflicts})$$
-  *(Transparent proxy modeling asset readiness; not an official CRIS metric).*
+- **Track Availability (measured from the plan):**
+  $$\text{Track Availability} = \frac{\text{corridor-hours in horizon} - \text{possession hours of blocks used}}{\text{corridor-hours in horizon}} \times 100$$
+  Horizon per corridor = earliest to latest block on that corridor. Reported per corridor and overall. *(Measures track time left free for traffic on synthetic data; not an official CRIS metric.)*
+- **Block Time Utilization:** sum of task durations in a used block / (block duration × available capacity), capped at 100%, averaged over used blocks.
 - **What-If Emergency Re-planning:** Dynamic re-solve with soft pinning to demonstrate real-time schedule adaptation with minimal churn.

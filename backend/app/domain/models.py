@@ -128,10 +128,29 @@ class PlanMetrics(BaseModel):
     total_block_hours: float
     train_conflicts_count: int
     total_train_disruption_penalty: float
-    goods_traffic_penalty: float
-    average_block_utilization_pct: float
+    expected_goods_trains_affected: float = Field(
+        default=0.0,
+        description="Sum over goods forecasts overlapping a used block of expected_goods_trains x probability x overlap share of the forecast window",
+    )
+    average_block_utilization_pct: float = Field(
+        ..., description="Mean over used blocks of min(100, tasks placed / available_capacity x 100) (slot-based)"
+    )
     multi_department_clubbed_blocks_count: int
-    simulated_asset_availability_pct: float
+    track_availability_pct: float = Field(
+        default=0.0,
+        description="(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100, over all corridors",
+    )
+    track_availability_pct_by_corridor: Dict[str, float] = Field(
+        default_factory=dict,
+        description="Track availability per corridor; horizon = earliest block start to latest block end on that corridor",
+    )
+    corridor_horizon_hours: float = Field(default=0.0, description="Sum over corridors of the planning-horizon length in hours")
+    possession_hours_used: float = Field(default=0.0, description="Union of used block windows, summed over corridors, in hours")
+    time_utilization_pct_by_block: Dict[str, float] = Field(
+        default_factory=dict,
+        description="Per used block: min(100, sum of task durations / (block duration x available_capacity) x 100)",
+    )
+    average_time_utilization_pct: float = Field(default=0.0, description="Mean of time_utilization_pct_by_block")
 
 
 class MetricComparison(BaseModel):
@@ -144,6 +163,7 @@ class MetricComparison(BaseModel):
     improvement_pct: float
     unit: str
     higher_is_better: bool
+    formula: Optional[str] = None
 
 
 class BlockPlan(BaseModel):
