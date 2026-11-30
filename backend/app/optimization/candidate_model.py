@@ -32,12 +32,21 @@ class CandidateModel:
         self.blocks = {b.block_id: b for b in blocks}
         self.trains = trains
         self.goods = goods
+        # The hard-train-conflict check depends only on the block, but evaluate_pair runs
+        # it for every (task, block) pair. Cache it per block window (keyed on the fields
+        # it reads) so the train scan runs once per block instead of once per pair.
+        self._train_conflict_cache: Dict[Tuple[str, str, datetime, datetime], Tuple[bool, List[str]]] = {}
 
     def has_hard_train_conflict(self, block: BlockWindow) -> Tuple[bool, List[str]]:
         """
         Detects if block overlaps with a Priority-1 train (Vande Bharat / Rajdhani)
         which forbids heavy possession unless rerouted.
         """
+        cache_key = (block.block_id, block.corridor_id, block.start_time, block.end_time)
+        cached = self._train_conflict_cache.get(cache_key)
+        if cached is not None:
+            return (cached[0], list(cached[1]))
+
         conflicts = []
         for trn in self.trains:
             if trn.corridor_id == block.corridor_id:
@@ -47,6 +56,7 @@ class CandidateModel:
                         conflicts.append(
                             f"TRAIN_CONFLICT: Premium train {trn.train_id} ({trn.train_type.value}) operating {trn.start_time.strftime('%H:%M')}-{trn.end_time.strftime('%H:%M')}"
                         )
+        self._train_conflict_cache[cache_key] = (len(conflicts) > 0, list(conflicts))
         return (len(conflicts) > 0, conflicts)
 
     def evaluate_pair(self, task: MaintenanceTask, block: BlockWindow) -> CandidateEvaluation:

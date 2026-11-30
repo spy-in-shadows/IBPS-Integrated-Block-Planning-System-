@@ -26,7 +26,7 @@ Indian Railways maintains over 68,000 km of track, overhead electrification, and
 
 The result: critical safety tasks frequently go unscheduled, track possessions overlap wastefully, and planners spend 3–5 hours per week on coordination that should be automated.
 
-**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in **about 10 milliseconds** on the 21-task demo fixture; on the 200-task synthetic dataset the solver returns its best feasible plan in about **40 seconds** (a 30 s priority pass plus a 10 s possession-minimising pass).
+**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in **about 10 milliseconds** on the 21-task demo fixture; on the 200-task synthetic dataset both CP-SAT passes are proven optimal in about **15–20 seconds** with the default 8 search workers. On the Render free tier (2 workers) the solver runs to its time limits (about 40 s) and returns a feasible plan; the response reports the remaining optimality gap instead of hiding it (see [Solver Settings and Reporting](#solver-settings-and-reporting)).
 
 > **Human-in-the-Loop Notice:** IBPS provides AI-assisted decision support. Final approval and override authority remain with authorized railway controllers and sectional engineers.
 
@@ -45,7 +45,7 @@ The result: critical safety tasks frequently go unscheduled, track possessions o
 
 ## Key Results
 
-All numbers are computed on the 200-task, 72-block synthetic dataset in this repo (`data/generated/full_dataset.json`), comparing the IBPS CP-SAT optimizer against a manual first-fit greedy baseline. Solver results at the time limit can vary slightly between machines:
+All numbers are computed on the 200-task, 72-block synthetic dataset in this repo (`data/generated/full_dataset.json`), comparing the IBPS CP-SAT optimizer against a manual first-fit greedy baseline. With the default 8 CP-SAT workers both passes finish proven optimal; with fewer workers (e.g. 2 on Render) the solver may stop at its time limit, and results can then vary slightly between machines:
 
 | Metric | Manual Baseline | IBPS Optimized | Improvement |
 |---|---|---|---|
@@ -56,7 +56,7 @@ All numbers are computed on the 200-task, 72-block synthetic dataset in this rep
 | Average Block Time Utilization | 33.3% | **35.0%** | **+5.0%** |
 | Track Availability | 80.3% | **81.4%** | **+1.4%** |
 | Priority Score Fulfilled | 67.5% | **81.3%** | **+20.5%** |
-| Schedule Generation Time | 3–5 hours (human) | **~40 s (30 s + 10 s solver time limits)** | **~270–450×** |
+| Schedule Generation Time | 3–5 hours (human) | **~15–20 s, proven optimal (8 workers)** | **~540–1,200×** |
 
 On the 21-task demo fixture the optimizer uses 16 possession hours (5 blocks) against the baseline's 18 hours (6 blocks), clears all 4 critical tasks, as the baseline does, and fulfils 87.3% of the priority score against 76.6%.
 
@@ -268,11 +268,43 @@ The weighted objective alone leaves every usable block open, because a block's t
 
 $$\min \; \sum_j \text{minutes}_j \cdot u_j \quad \text{s.t.} \quad \text{Obj} \ge Z^*_1 - (1-\rho)\,|Z^*_1|, \quad \sum_{i \in C} \text{sched}_i \ge \text{critical scheduled in pass 1}$$
 
-where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_retention_ratio` in `backend/app/config.py` (default **0.97**, so pass 2 may give up at most 3% of the pass-1 objective). Ties on block-minutes are broken by the original objective. If pass 2 finds no solution, the pass-1 plan is kept. In what-if replans, every pinned assignment that pass 1 kept is fixed in pass 2, so the second pass never moves or drops unaffected commitments to save hours. Settings: `possession_pass.enabled` (default on), `objective_retention_ratio`, `time_limit_seconds` (default 10 s). The `objective_breakdown` of a plan reports `primary_pass_objective_value`, `primary_pass_objective_floor`, `primary_pass_block_hours` and `possession_pass_applied`.
+where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_retention_ratio` in `backend/app/config.py` (default **0.97**, so pass 2 may give up at most 3% of the pass-1 objective). Ties on block-minutes are broken by the original objective. If pass 2 finds no solution, the pass-1 plan is kept. In what-if replans, every pinned assignment that pass 1 kept is fixed in pass 2, so the second pass never moves or drops unaffected commitments to save hours. Settings: `possession_pass.enabled` (default on), `objective_retention_ratio`, `time_limit_seconds` (default 30 s, env `IBPS_POSSESSION_TIME_LIMIT_SECONDS`; CP-SAT stops earlier once it proves optimality). The `objective_breakdown` of a plan reports `primary_pass_objective_value`, `primary_pass_objective_floor`, `primary_pass_block_hours`, `primary_pass_gap_pct`, `possession_pass_gap_pct`, `possession_pass_applied` and `solver_wall_time_seconds` (CP-SAT time across both passes).
 
 `objective_profile` values `balanced` (default), `high_safety` and `high_traffic_penalty` run the second pass; `pure_csp` (feasibility only, no objective) does not.
 
-`tests/integration/test_full_dataset_possession.py` (marked `slow`, about 40 s) checks on the full dataset that the optimizer uses fewer block-hours than the baseline, clears at least as many critical tasks, and finishes within 60 s. Skip it with `pytest -m "not slow"`.
+`tests/integration/test_full_dataset_possession.py` (marked `slow`, about 15 s with 8 workers) checks on the full dataset that the optimizer uses fewer block-hours than the baseline, clears at least as many critical tasks, and finishes within 60 s. Skip it with `pytest -m "not slow"`.
+
+### Solver Settings and Reporting
+
+CP-SAT settings are read from environment variables each time a config is created (`backend/app/config.py`):
+
+| Env var | Default | Render (`render.yaml`) | Meaning |
+|---|---|---|---|
+| `IBPS_SOLVER_WORKERS` | 8 | 2 | CP-SAT parallel search workers |
+| `IBPS_SOLVER_TIME_LIMIT_SECONDS` | 30 | 30 | Time limit for pass 1 (weighted objective) |
+| `IBPS_POSSESSION_TIME_LIMIT_SECONDS` | 30 | 10 | Time limit for pass 2 (possession minimisation) |
+
+A malformed value (e.g. `IBPS_SOLVER_WORKERS=eight`) or an out-of-range one (workers < 1, time limit ≤ 0) raises an error at startup that names the variable.
+
+Every optimized plan (`POST /api/plans/optimize`, `GET /api/plans/latest`) and `GET /api/plans/diagnostics` report:
+
+- `solver_status` — `OPTIMAL` only when both passes are proven optimal; otherwise `FEASIBLE` (or `INFEASIBLE` / `TIMEOUT` / `UNKNOWN`).
+- `optimality_gap_pct` — |best bound − objective| / max(1, |objective|) × 100 for the pass-1 weighted objective; `0` = proven optimal. `null` for the baseline and the `pure_csp` profile.
+- `wall_time_seconds` — end-to-end optimizer time: model build + both CP-SAT passes + solution extraction.
+- `model_build_seconds` — time to build the CP-SAT model before the first solve.
+
+Diagnostics also returns `objective_value`, `num_search_workers` and `time_limit_seconds`, and the Diagnostics page shows the real status, gap and timings.
+
+Measured on the 200-task dataset (10-core laptop):
+
+| | Before | After |
+|---|---|---|
+| Model build (median of 5) | 0.100 s | 0.032 s |
+| Pass 1 (1 worker → 8 workers) | 30.0 s, time limit, FEASIBLE | ~0.1 s, OPTIMAL |
+| Pass 2 | 10.0 s, time limit, FEASIBLE | ~9–17 s, OPTIMAL |
+| Plan (status, end-to-end) | FEASIBLE, ~40 s | OPTIMAL, ~14–20 s |
+
+The plan itself is unchanged (136 tasks scheduled, 34 blocks, objective 124,517). The build-time drop comes from indexing the feasible pairs by task and by block once, instead of rescanning them in every constraint loop, and from caching the per-block premium-train check in the candidate model.
 
 ---
 
@@ -348,7 +380,7 @@ The API runs as a Python 3.11 web service on Render, defined by the Blueprint in
 - **Build:** `pip install -r requirements.txt`
 - **Start (from the repo root):** `uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port $PORT`
 - **Health check:** `/api/health`
-- **Env:** `PYTHON_VERSION=3.11.9`; `CORS_ORIGINS` (comma-separated frontend origins) is entered in the Render dashboard
+- **Env:** `PYTHON_VERSION=3.11.9`; `IBPS_SOLVER_WORKERS=2` and `IBPS_POSSESSION_TIME_LIMIT_SECONDS=10` (free-tier CPU; one plan request is capped at about 40 s of solver time); `CORS_ORIGINS` (comma-separated frontend origins) is entered in the Render dashboard
 
 To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `CORS_ORIGINS` → **Apply**. Render redeploys on every push to `main`.
 

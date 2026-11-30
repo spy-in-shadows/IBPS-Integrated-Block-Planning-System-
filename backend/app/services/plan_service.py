@@ -38,6 +38,9 @@ class PlanService:
             metrics=plan.metrics,
             objective_breakdown=plan.objective_breakdown,
             warnings=plan.warnings,
+            wall_time_seconds=plan.wall_time_seconds,
+            model_build_seconds=plan.model_build_seconds,
+            optimality_gap_pct=plan.optimality_gap_pct,
         )
 
     @staticmethod

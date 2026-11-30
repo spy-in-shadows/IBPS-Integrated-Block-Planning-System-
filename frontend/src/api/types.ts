@@ -12,7 +12,7 @@ export interface HealthResponse {
 export type PriorityBand = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'ROUTINE';
 export type Department = 'ENGINEERING' | 'S&T' | 'TRD';
 export type TaskStatus = 'SCHEDULED' | 'UNSCHEDULED' | 'PENDING';
-export type SolverStatus = 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'UNKNOWN' | 'ERROR';
+export type SolverStatus = 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'TIMEOUT' | 'MODEL_INVALID' | 'UNKNOWN' | 'ERROR';
 export type TrafficDensity = 'HIGH' | 'MEDIUM' | 'LOW';
 
 // ─── Dashboard ─────────────────────────────────────────────────────────────
@@ -231,6 +231,11 @@ export interface PlanResponse {
   metrics: PlanMetrics;
   objective_breakdown: Record<string, number> | null;
   warnings: string[];
+  /** End-to-end optimizer time (model build + all CP-SAT passes); null for baseline plans. */
+  wall_time_seconds?: number | null;
+  model_build_seconds?: number | null;
+  /** Gap between best objective and proven bound, in percent (0 = proven optimal). */
+  optimality_gap_pct?: number | null;
 }
 
 export interface PlanComparisonResponse {
@@ -300,6 +305,13 @@ export interface DiagnosticsResponse {
   department_combinations_by_block: Record<string, string[]>;
   unscheduled_tasks_diagnostics: Record<string, string[]>;
   solver_wall_time_seconds: number;
+  solver_status?: SolverStatus | null;
+  optimality_gap_pct?: number | null;
+  wall_time_seconds?: number | null;
+  model_build_seconds?: number | null;
+  objective_value?: number | null;
+  num_search_workers?: number | null;
+  time_limit_seconds?: number | null;
   human_in_the_loop_positioning: string;
 }
 

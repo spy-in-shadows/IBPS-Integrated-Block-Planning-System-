@@ -40,6 +40,23 @@ class PlanResponse(BaseModel):
     metrics: PlanMetrics
     objective_breakdown: Optional[Dict[str, float]] = None
     warnings: List[str] = Field(default_factory=list)
+    wall_time_seconds: Optional[float] = Field(
+        default=None,
+        description=(
+            "End-to-end optimizer time in seconds (model build + all CP-SAT passes + solution extraction). "
+            "None for the baseline plan."
+        ),
+    )
+    model_build_seconds: Optional[float] = Field(
+        default=None, description="Time spent building the CP-SAT model before the first solve, in seconds",
+    )
+    optimality_gap_pct: Optional[float] = Field(
+        default=None,
+        description=(
+            "Relative gap between the best weighted objective (first pass) and CP-SAT's proven bound, in percent. "
+            "0 means proven optimal. None for the baseline plan, the 'pure_csp' profile, or when no solution was found."
+        ),
+    )
 
 
 class PlanRegistryItem(BaseModel):

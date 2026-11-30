@@ -3,7 +3,31 @@ IBPS Configuration Module
 Contains priority weights, solver parameters, scoring thresholds, and system constants.
 """
 
+import os
+
 from pydantic import BaseModel, Field
+
+
+# Environment variables that override the CP-SAT solver settings. They are read each
+# time a SolverSettings is created, so a fresh AppConfig() picks up the current values.
+ENV_SOLVER_WORKERS = "IBPS_SOLVER_WORKERS"
+ENV_SOLVER_TIME_LIMIT = "IBPS_SOLVER_TIME_LIMIT_SECONDS"
+ENV_POSSESSION_TIME_LIMIT = "IBPS_POSSESSION_TIME_LIMIT_SECONDS"
+
+DEFAULT_SOLVER_WORKERS = 8
+DEFAULT_SOLVER_TIME_LIMIT_SECONDS = 30.0
+DEFAULT_POSSESSION_TIME_LIMIT_SECONDS = 30.0
+
+
+def _env_number(name: str, default, cast):
+    """Read a numeric env var; unset or blank means `default`. A malformed value raises."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return cast(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {name}={raw!r} is not a valid {cast.__name__}") from exc
 
 
 class PriorityScoringWeights(BaseModel):
@@ -40,8 +64,18 @@ class OptimizationObjectiveWeights(BaseModel):
 
 class SolverSettings(BaseModel):
     """CP-SAT Solver settings."""
-    time_limit_seconds: float = 30.0
-    num_search_workers: int = 1
+    time_limit_seconds: float = Field(
+        default_factory=lambda: _env_number(ENV_SOLVER_TIME_LIMIT, DEFAULT_SOLVER_TIME_LIMIT_SECONDS, float),
+        validate_default=True,
+        gt=0.0,
+        description=f"First-pass CP-SAT time limit. Env: {ENV_SOLVER_TIME_LIMIT}",
+    )
+    num_search_workers: int = Field(
+        default_factory=lambda: _env_number(ENV_SOLVER_WORKERS, DEFAULT_SOLVER_WORKERS, int),
+        validate_default=True,
+        ge=1,
+        description=f"CP-SAT parallel search workers. Env: {ENV_SOLVER_WORKERS}",
+    )
     log_search_progress: bool = False
     random_seed: int = 42
 
@@ -59,15 +93,21 @@ class PossessionPassSettings(BaseModel):
         default=0.97, gt=0.0, le=1.0,
         description="Pass-2 floor on the pass-1 objective, as a fraction of the pass-1 value (0.97 = may give up at most 3%)",
     )
-    time_limit_seconds: float = Field(default=10.0, gt=0.0, description="CP-SAT time limit for the second pass")
+    time_limit_seconds: float = Field(
+        default_factory=lambda: _env_number(ENV_POSSESSION_TIME_LIMIT, DEFAULT_POSSESSION_TIME_LIMIT_SECONDS, float),
+        validate_default=True,
+        gt=0.0,
+        description=f"CP-SAT time limit for the second pass. Env: {ENV_POSSESSION_TIME_LIMIT}",
+    )
 
 
 class AppConfig(BaseModel):
     priority_weights: PriorityScoringWeights = PriorityScoringWeights()
     priority_thresholds: PriorityThresholds = PriorityThresholds()
     objective_weights: OptimizationObjectiveWeights = OptimizationObjectiveWeights()
-    solver_settings: SolverSettings = SolverSettings()
-    possession_pass: PossessionPassSettings = PossessionPassSettings()
+    # default_factory so every AppConfig() re-reads the solver env vars.
+    solver_settings: SolverSettings = Field(default_factory=SolverSettings)
+    possession_pass: PossessionPassSettings = Field(default_factory=PossessionPassSettings)
 
 
 # Global default configuration instance
