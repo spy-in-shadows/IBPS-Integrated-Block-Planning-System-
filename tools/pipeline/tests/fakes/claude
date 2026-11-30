@@ -13,6 +13,18 @@ if "--version" in args:
     print("0.0.0 (fake claude)"); sys.exit(0)
 prompt = sys.stdin.read()
 fake = Path(os.environ["FAKE_DIR"])
+if "You are the setup fixer" in prompt:
+    with open(fake / "calls.log", "a") as f:
+        f.write(json.dumps({"pid": "-", "role": "fixer", "n": 0, "args": args}) + "\n")
+    mode = os.environ.get("FAKE_FIXER", "fix")
+    if mode == "fix":  # install the missing module into the repo venv
+        for site in Path(".venv").glob("lib/python*/site-packages"):
+            (site / "fixed_by_fixer.py").write_text("")
+    elif mode == "edit":  # misbehave: touch a tracked file
+        Path("app.txt").write_text("fixer was here\n")
+    print(json.dumps({"type": "result", "is_error": False, "result": "FIXED: did it",
+                      "session_id": "fix", "total_cost_usd": 0.05}))
+    sys.exit(0)
 pid = re.search(r"[Tt]ask (P\d\d)", prompt).group(1)
 role = "reviewer" if "--json-schema" in args else "builder"
 counter = fake / f"{pid}.{role}.count"
@@ -24,7 +36,8 @@ with open(fake / "calls.log", "a") as f:
 if role == "builder":
     breaks = json.loads(os.environ.get("FAKE_BREAK", "{}")).get(pid, [])
     line = "FAIL" if n in breaks else "ok"
-    kept = [l for l in Path("app.txt").read_text().splitlines() if not l.startswith(pid)]
+    kept = [l for l in Path("app.txt").read_text().splitlines()
+            if not l.startswith(pid) and not (pid == "P00" and "FAIL" in l)]
     Path("app.txt").write_text("\n".join(kept + [f"{pid} round {n + 1} {line}"]) + "\n")
     m = re.search(r"report (?:to|at) `([^`]+)`", prompt)
     Path(m.group(1)).write_text(f"## Summary\n\nFake work for {pid}, call {n + 1}.\n")

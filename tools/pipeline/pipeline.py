@@ -64,6 +64,7 @@ class Prompt:
     body: str
     auto_merge: bool = True
     note: str = ""
+    branch: str = ""  # set for the pipeline's own fix-main task
 
     @property
     def slug(self) -> str:
@@ -208,7 +209,8 @@ class Opts:
     confirm_merge: bool = False
     claude_bin: str = "claude"
     gh_bin: str = "gh"
-    python: str = sys.executable
+    python: str | None = None  # resolved in preflight
+    python_explicit: str | None = None  # --python
     prompts_dir: Path = PROMPTS_DIR
 
 
@@ -262,6 +264,8 @@ class Pipeline:
         return fn(*args, **kwargs)
 
     def branch_for(self, p: Prompt) -> str:
+        if p.branch:
+            return p.branch
         return f"{self.cfg['git']['branch_prefix']}{p.id.lower()}-{p.slug}"
 
     def worktree_fingerprint(self) -> str:
@@ -284,12 +288,17 @@ class Pipeline:
             if not r.ok:
                 raise PipelineStop("gh is not signed in. Run `gh auth login` first.\n" + r.text)
             self.log("  gh: signed in")
+        self.resolve_python()
         if not allow_dirty:
             dirty = self.git("status", "--porcelain").out.strip()
             if dirty:
+                waiting = [f"  {pid} on {e.get('branch')}: --ship {pid} or --restart {pid}"
+                           for pid, e in self.state.data["prompts"].items()
+                           if e.get("status") in (NEEDS_HUMAN, RUNNING)]
                 raise PipelineStop(
                     "The working tree has uncommitted changes. Commit or stash them first:\n"
-                    + dirty)
+                    + dirty + ("\nThis looks like work left by a stopped run:\n"
+                               + "\n".join(waiting) if waiting else ""))
         if not self.o.dry_run and not allow_dirty:
             self.git("fetch", self.remote, self.base)
             self.git("checkout", self.base)
@@ -300,11 +309,125 @@ class Pipeline:
             self.mutate("run `npm ci` in frontend/ (node_modules is missing)",
                         self._npm_ci)
 
+    def python_candidates(self) -> list[str]:
+        if self.o.python_explicit:
+            return [self.o.python_explicit]
+        bins = ["bin/python", "Scripts/python.exe"]
+        dirs = [".venv", "venv", "env", "backend/.venv", "backend/venv"]
+        venv = os.environ.get("VIRTUAL_ENV")
+        candidates = [sys.executable]
+        if venv:
+            candidates += [str(Path(venv) / b) for b in bins]
+        candidates += [str(self.repo / d / b) for d in dirs for b in bins]
+        return list(dict.fromkeys(candidates))
+
+    def find_python(self) -> tuple[bool, str]:
+        """Look for an interpreter that can run python_probe. Returns (found, report)."""
+        probe = self.cfg["checks"].get("python_probe", "import pytest")
+        tried = []
+        for c in self.python_candidates():
+            if c != sys.executable and not Path(c).exists():
+                continue
+            r = run([c, "-c", probe], self.repo, timeout=120)
+            if r.ok:
+                self.o.python = c
+                return True, c
+            tried.append(f"    {c}: {(r.text.strip().splitlines() or ['failed'])[-1]}")
+        return False, (f"No Python that can `{probe}` was found, so the tests cannot run.\n"
+                       "Tried:\n" + "\n".join(tried or ["    (no candidates)"]))
+
+    def venv_python(self) -> Path:
+        sub = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+        return self.repo / self.cfg.get("setup", {}).get("venv_dir", ".venv") / sub
+
+    def setup_venv(self) -> tuple[bool, str]:
+        """Create (or reuse) the repo venv and install the requirements into it."""
+        venv_dir = self.repo / self.cfg.get("setup", {}).get("venv_dir", ".venv")
+        py = self.venv_python()
+        if not py.exists():
+            self.log(f"  creating {venv_dir.name}/ with {sys.executable}")
+            r = run([sys.executable, "-m", "venv", str(venv_dir)], self.repo, timeout=300)
+            if not r.ok:
+                return False, "python -m venv failed:\n" + tail(r.text, 40)
+        reqs = [f for f in self.cfg.get("setup", {}).get("requirements", ["requirements.txt"])
+                if (self.repo / f).exists()]
+        self.log(f"  installing {', '.join(reqs) or 'packages'} into {venv_dir.name}/ "
+                 "(a few minutes the first time)")
+        run([str(py), "-m", "pip", "install", "-q", "--upgrade", "pip"], self.repo, timeout=600)
+        args = list(self.cfg.get("setup", {}).get("extra_packages", ["pytest"]))
+        for f in reqs:
+            args += ["-r", f]
+        if args:
+            r = run([str(py), "-m", "pip", "install", "-q", *args], self.repo, timeout=1800)
+            if not r.ok:
+                return False, "pip install failed:\n" + tail(r.text, 60)
+        return self.find_python()
+
+    def resolve_python(self) -> None:
+        """Pick the interpreter for the checks, creating .venv if there is none."""
+        ok, info = self.find_python()
+        if ok:
+            self.log(f"  python for checks: {info}")
+            return
+        if self.o.python_explicit or not self.cfg.get("setup", {}).get("auto_venv", True):
+            raise PipelineStop(info + "\nFix: python3 -m venv .venv && "
+                               ".venv/bin/pip install -r requirements.txt, then rerun.")
+        if self.o.dry_run:
+            self.o.python = str(self.venv_python())
+            self.log(f"[dry-run] would create {self.venv_python().parent.parent.name}/ and "
+                     "install requirements.txt into it")
+            return
+        self.log("  no Python with the backend's dependencies yet; setting one up")
+        self.with_fixer("set up the Python environment for the backend tests",
+                        self.setup_venv,
+                        goal=(f"`{self.venv_python()} -c "
+                              f"\"{self.cfg['checks'].get('python_probe', 'import pytest')}\"` "
+                              "succeeds"))
+        self.log(f"  python for checks: {self.o.python}")
+
+    # ---- self-healing ------------------------------------------------------ #
+
+    def with_fixer(self, what: str, attempt, *, goal: str) -> str:
+        """Run attempt() -> (ok, detail). On failure, let a fixer Claude session repair
+        the local environment and try again, up to fixer.max_attempts times."""
+        ok, detail = attempt()
+        tries = int(self.cfg.get("fixer", {}).get("max_attempts", 2))
+        n = 0
+        while not ok and n < tries:
+            n += 1
+            self.log(f"  could not {what}; fixer attempt {n}/{tries}")
+            self.log("    " + (detail.strip().splitlines() or ["?"])[-1], quiet=False)
+            self.run_fixer(what, detail, goal, n)
+            ok, detail = attempt()
+        if not ok:
+            raise PipelineStop(f"Could not {what}, even after {n} fixer attempt(s):\n"
+                               + tail(detail, 30))
+        return detail
+
+    def run_fixer(self, what: str, detail: str, goal: str, n: int) -> None:
+        fdir = self.run_dir / "fixer"
+        fdir.mkdir(exist_ok=True)
+        before = self.git("status", "--porcelain").out  # tracked and unignored files only
+        prompt = render("fixer.md", what=what, detail=tail(detail, 150), goal=goal,
+                        repo=self.repo, venv=self.venv_python().parent.parent,
+                        python=self.o.python or self.venv_python(),
+                        interpreter=sys.executable, platform=sys.platform)
+        data = self.claude(prompt=prompt, model=self.cfg["models"].get("fixer", "sonnet"),
+                           section="fixer", log_prefix=fdir / f"attempt-{n}",
+                           timeout_min=self.cfg.get("fixer", {}).get("timeout_min", 30))
+        self.log(f"    fixer finished, ${data['_cost']:.2f}: "
+                 f"{(str(data.get('result') or '').strip().splitlines() or [''])[-1][:200]}")
+        if self.git("status", "--porcelain").out != before:
+            raise PipelineStop("The fixer changed files in the repository, which it must not do "
+                               "(it may only repair the local environment). Inspect `git status`.")
+
     def _npm_ci(self):
-        self.log("  installing frontend dependencies (npm ci)")
-        r = run(["npm", "ci"], self.repo / "frontend", timeout=1200)
-        if not r.ok:
-            raise PipelineStop("npm ci failed in frontend/:\n" + tail(r.text, 40))
+        def attempt():
+            self.log("  installing frontend dependencies (npm ci)")
+            r = run(["npm", "ci"], self.repo / "frontend", timeout=1200)
+            return r.ok, ("npm ci failed in frontend/:\n" + tail(r.text, 60)) if not r.ok else ""
+        self.with_fixer("install the frontend dependencies", attempt,
+                        goal="`npm ci` succeeds in frontend/")
 
     # ---- checks ----------------------------------------------------------- #
 
@@ -348,8 +471,11 @@ class Pipeline:
         s = self.cfg[section]
         cmd = [self.o.claude_bin, "-p", "--model", model, "--output-format", "json",
                "--permission-mode", s["permission_mode"]]
-        if s.get("allowed_tools"):
-            cmd += ["--allowedTools", ",".join(s["allowed_tools"])]
+        allowed = list(s.get("allowed_tools", []))
+        if section == "reviewer" and self.o.python:
+            allowed.append(f"Bash({self.o.python} -m pytest:*)")
+        if allowed:
+            cmd += ["--allowedTools", ",".join(allowed)]
         if s.get("disallowed_tools"):
             cmd += ["--disallowedTools", ",".join(s["disallowed_tools"])]
         budget = self.cfg["loop"].get("max_budget_usd_per_call", 0)
@@ -428,7 +554,14 @@ class Pipeline:
 
     # ---- one prompt ------------------------------------------------------- #
 
-    def run_prompt(self, p: Prompt, *, restart: bool = False) -> str:
+    def fix_main_prompt(self, before: Prompt, checks_md: str) -> Prompt:
+        body = render("fix_main.md", python=self.o.python, next_id=before.id,
+                      checks=tail(checks_md, 150))
+        return Prompt(id="P00", title="Fix failing tests on main", body=body,
+                      branch=f"{self.cfg['git']['branch_prefix']}p00-fix-main-{self.run_id}")
+
+    def run_prompt(self, p: Prompt, *, restart: bool = False,
+                   skip_baseline: bool = False) -> str:
         pdir = self.run_dir / p.id
         pdir.mkdir(parents=True, exist_ok=True)
         branch = self.branch_for(p)
@@ -441,7 +574,7 @@ class Pipeline:
 
         builder_prompt = render(
             "builder.md", preamble=self.preamble, branch=branch, report_path=rel_report,
-            prompt_id=p.id, title=p.title, body=p.body)
+            prompt_id=p.id, title=p.title, body=p.body, python=self.o.python)
 
         if self.o.dry_run:
             (pdir / "builder-round1.prompt.md").write_text(builder_prompt, encoding="utf-8")
@@ -458,10 +591,18 @@ class Pipeline:
                 self.log(f"[dry-run] would commit, push, open a PR and {merge}")
             return "dry-run"
 
-        if self.cfg["checks"].get("baseline", True):
+        if self.cfg["checks"].get("baseline", True) and not skip_baseline:
             self.log(f"  baseline checks on {self.base}")
             ok, _ = self.run_checks(pdir / "baseline-checks.md", frontend=False)
+            if not ok and self.cfg.get("fixer", {}).get("fix_red_main", True):
+                checks_md = (pdir / "baseline-checks.md").read_text(encoding="utf-8")
+                self.log(f"  tests already fail on {self.base}; running a fix-main task first "
+                         "(same build, review and PR steps)")
+                self.run_prompt(self.fix_main_prompt(p, checks_md), skip_baseline=True)
+                self.log(f"  back to {p.id}: baseline checks on {self.base} again")
+                ok, _ = self.run_checks(pdir / "baseline-checks-after-fix.md", frontend=False)
             if not ok:
+                print(tail((pdir / "baseline-checks.md").read_text(encoding="utf-8"), 25))
                 raise PipelineStop(
                     f"Backend checks fail on {self.base} before {p.id} even started. "
                     f"See {(pdir / 'baseline-checks.md').relative_to(self.repo)}. "
@@ -497,7 +638,8 @@ class Pipeline:
                 prompt, resume = builder_prompt, None
             else:
                 fix = render("fix.md", round=rnd, max_rounds=max_rounds, prompt_id=p.id,
-                             title=p.title, feedback=feedback, report_path=rel_report)
+                             title=p.title, feedback=feedback, report_path=rel_report,
+                             python=self.o.python)
                 prompt, resume = fix, session
                 if not session:  # could not resume: send everything again
                     prompt = builder_prompt + "\n\n---\n\n" + fix
@@ -569,7 +711,8 @@ class Pipeline:
                 diff_path=(rdir / "diff.patch").relative_to(self.repo),
                 diff_stat_lines=max(0, len(stat.strip().splitlines()) - 1),
                 checks_path=checks_path.relative_to(self.repo), checks_summary=summary,
-                round=rnd, max_rounds=max_rounds, previous_review_note=prev)
+                round=rnd, max_rounds=max_rounds, previous_review_note=prev,
+                python=self.o.python)
             schema = (TEMPLATES_DIR / "verdict.schema.json").read_text(encoding="utf-8")
             schema = json.dumps(json.loads(schema), separators=(",", ":"))
             self.log(f"    reviewer ({self.cfg['models']['reviewer']}) reviewing")
@@ -804,10 +947,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="Run the IBPS prompts through a builder -> reviewer -> PR pipeline.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Examples:\n"
-               "  python tools/pipeline/pipeline.py --dry-run\n"
-               "  python tools/pipeline/pipeline.py --only P01\n"
-               "  python tools/pipeline/pipeline.py --from P05 --to P08\n"
-               "  python tools/pipeline/pipeline.py --status\n")
+               "  tools/pipeline/run.sh --dry-run\n"
+               "  tools/pipeline/run.sh --only P01\n"
+               "  tools/pipeline/run.sh --from P05 --to P08\n"
+               "  tools/pipeline/run.sh --status\n")
     sel = ap.add_argument_group("which prompts")
     sel.add_argument("--from", dest="start", help="start at this prompt (e.g. P05)")
     sel.add_argument("--to", dest="end", help="stop after this prompt")
@@ -836,8 +979,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     cfg.add_argument("--no-wait-ci", action="store_true")
     cfg.add_argument("--claude-bin", default=os.environ.get("PIPELINE_CLAUDE_BIN", "claude"))
     cfg.add_argument("--gh-bin", default=os.environ.get("PIPELINE_GH_BIN", "gh"))
-    cfg.add_argument("--python", default=sys.executable,
-                     help="python used for the test checks (default: this interpreter)")
+    cfg.add_argument("--python", default=None,
+                     help="python used for the tests (default: this interpreter if it has the "
+                          "backend's dependencies, else .venv/ or venv/ in the repo)")
     return ap.parse_args(argv)
 
 
@@ -874,6 +1018,11 @@ def main(argv: list[str] | None = None) -> int:
     repo = (a.repo or default_repo()).resolve()
     prompts = load_prompts(a.prompts_dir)
     by_id = {p.id: p for p in prompts}
+    state_path = repo / STATE_DIRNAME / "state.json"
+    p00 = State(state_path).get("P00") if state_path.exists() else {}
+    if p00.get("branch"):  # the pipeline's own fix-main task, if one ran
+        by_id["P00"] = Prompt(id="P00", title="Fix failing tests on main", body="",
+                              branch=p00["branch"])
 
     if a.status:
         print_status(State(repo / STATE_DIRNAME / "state.json"), prompts)
@@ -881,7 +1030,8 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = Opts(repo=repo, cfg=cfg, dry_run=a.dry_run, no_push=a.no_push,
                 confirm_merge=a.confirm_merge, claude_bin=a.claude_bin, gh_bin=a.gh_bin,
-                python=a.python, prompts_dir=a.prompts_dir.resolve())
+                python=a.python, python_explicit=a.python,
+                prompts_dir=a.prompts_dir.resolve())
     pl = Pipeline(opts)
     lock = pl.state_dir / "lock"
     if lock.exists() and not a.dry_run:
@@ -939,6 +1089,12 @@ def main(argv: list[str] | None = None) -> int:
                 pl.git("clean", "-fdq")
             if not a.dry_run:
                 pl.state.set(restart, status=PENDING, reason="")
+            if restart == "P00":
+                # A new fix-main task starts by itself when the baseline is still red.
+                if not a.dry_run:
+                    pl.git("checkout", "-q", cfg["git"]["base_branch"])
+                    pl.git("branch", "-D", branch, check=False)
+                restart = None
 
         if not a.ship:
             pl.preflight()

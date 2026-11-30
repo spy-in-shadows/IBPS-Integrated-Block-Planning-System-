@@ -39,10 +39,23 @@ allowed_tools = ["Read"]
 disallowed_tools = ["Edit"]
 [checks]
 backend = ["{python} -c \\"import sys; sys.exit('FAIL' in open('app.txt').read())\\""]
+python_probe = "import json"
 frontend_mode = "never"
 frontend = []
 baseline = true
 timeout_min = 1
+[fixer]
+max_attempts = 2
+timeout_min = 1
+fix_red_main = true
+permission_mode = "acceptEdits"
+allowed_tools = ["Bash"]
+disallowed_tools = []
+[setup]
+auto_venv = true
+venv_dir = ".venv"
+requirements = []
+extra_packages = []
 [ship]
 merge_method = "squash"
 wait_for_ci = true
@@ -65,6 +78,7 @@ def sandbox(tmp_path):
     subprocess.run(["git", "clone", "-q", str(remote), str(repo)], check=True,
                    capture_output=True)
     (repo / "app.txt").write_text("base ok\n")
+    (repo / ".gitignore").write_text(".venv/\n")
     git(repo, "checkout", "-q", "-b", "main")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "initial")
@@ -205,6 +219,79 @@ def test_no_push_commits_locally(sandbox):
     assert sandbox.state()["P01"]["status"] == "committed_locally"
     assert sandbox.prs() == {}
     assert git(sandbox.repo, "log", "-1", "--format=%s").startswith("P01: ")
+
+
+IN_VENV = "import sys; sys.exit(not sys.prefix.endswith(\'.venv\'))"
+
+
+def set_cfg(tmp_path, old, new):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(cfg.read_text().replace(old, new))
+
+
+def test_creates_venv_when_no_python_has_the_deps(sandbox, tmp_path):
+    set_cfg(tmp_path, '"import json"', '"' + IN_VENV + '"')
+    assert sandbox.run("--only", "P01") == 0, sandbox.last
+    assert "creating .venv/" in sandbox.last
+    assert f"python for checks: {sandbox.repo / '.venv' / 'bin' / 'python'}" in sandbox.last
+    assert [c["role"] for c in sandbox.calls()] == ["builder", "reviewer"]
+
+
+def test_fixer_repairs_environment_then_run_continues(sandbox, tmp_path):
+    set_cfg(tmp_path, '"import json"', '"import fixed_by_fixer"')
+    assert sandbox.run("--only", "P01") == 0, sandbox.last
+    assert "fixer attempt 1/2" in sandbox.last
+    assert [c["role"] for c in sandbox.calls()] == ["fixer", "builder", "reviewer"]
+
+
+def test_fixer_gives_up_after_max_attempts(sandbox, tmp_path):
+    set_cfg(tmp_path, '"import json"', '"import fixed_by_fixer"')
+    assert sandbox.run("--only", "P01", FAKE_FIXER="nothing") == 1
+    assert "even after 2 fixer attempt(s)" in sandbox.last
+    assert [c["role"] for c in sandbox.calls()] == ["fixer", "fixer"]
+
+
+def test_fixer_must_not_edit_tracked_files(sandbox, tmp_path):
+    set_cfg(tmp_path, '"import json"', '"import fixed_by_fixer"')
+    assert sandbox.run("--only", "P01", FAKE_FIXER="edit") == 1
+    assert "fixer changed files" in sandbox.last
+
+
+def test_no_auto_venv_stops_with_instructions(sandbox, tmp_path):
+    set_cfg(tmp_path, '"import json"', '"import no_such_module_xyz"')
+    set_cfg(tmp_path, "auto_venv = true", "auto_venv = false")
+    assert sandbox.run("--only", "P01") == 1
+    assert "No Python that can" in sandbox.last and "pip install -r requirements.txt" in sandbox.last
+    assert sandbox.calls() == []
+
+
+def test_red_main_gets_a_fix_main_pr_first(sandbox):
+    (sandbox.repo / "app.txt").write_text("base FAIL\n")
+    git(sandbox.repo, "commit", "-qam", "break main")
+    git(sandbox.repo, "push", "-q")
+    assert sandbox.run("--only", "P01") == 0, sandbox.last
+    assert "running a fix-main task first" in sandbox.last
+    log = sandbox.remote_log()
+    assert log[0].startswith("P01: ") and log[1] == "P00: Fix failing tests on main"
+    assert sandbox.state()["P00"]["status"] == "merged"
+    assert sandbox.state()["P01"]["status"] == "merged"
+
+
+def test_finds_repo_venv_and_tells_builder_to_use_it(sandbox, tmp_path):
+    (sandbox.repo / ".venv" / "bin").mkdir(parents=True)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(cfg.read_text().replace('"import json"', '"import fake_dep_only_in_venv"'))
+    site = sandbox.repo / ".venv" / "site"
+    site.mkdir()
+    (site / "fake_dep_only_in_venv.py").write_text("")
+    # A stand-in venv python: the only interpreter that can import the module.
+    env_py = sandbox.repo / ".venv" / "bin" / "python"
+    env_py.write_text(f"#!/bin/sh\nPYTHONPATH={site} exec {sys.executable} \"$@\"\n")
+    env_py.chmod(0o755)
+    assert sandbox.run("--only", "P01") == 0, sandbox.last
+    assert f"python for checks: {env_py}" in sandbox.last
+    prompt = next((sandbox.repo / ".pipeline" / "runs").glob("*/P01/round-1/builder.prompt.md"))
+    assert f"`{env_py} -m pytest -q`" in prompt.read_text()
 
 
 def test_parse_verdict_falls_back_to_json_block():
