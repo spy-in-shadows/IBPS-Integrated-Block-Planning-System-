@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Stand-in for the gh CLI used by the pipeline tests. PRs live in FAKE_DIR/prs.json;
+merging squashes the branch into main on the bare remote FAKE_REMOTE."""
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+a = sys.argv[1:]
+fake = Path(os.environ["FAKE_DIR"])
+db_path = fake / "prs.json"
+db = json.loads(db_path.read_text()) if db_path.exists() else {}
+save = lambda: db_path.write_text(json.dumps(db, indent=2))
+with open(fake / "gh.log", "a") as f:
+    f.write(json.dumps(a) + "\n")
+
+def find(ref):
+    for url, pr in db.items():
+        if ref in (url, pr["head"]):
+            return url, pr
+    return None, None
+
+if a[:2] == ["auth", "status"]:
+    print("Logged in (fake)"); sys.exit(0)
+if a[:2] == ["pr", "view"]:
+    url, pr = find(a[2])
+    if not pr:
+        print("no pull requests found", file=sys.stderr); sys.exit(1)
+    print(json.dumps({"url": url, "state": pr["state"]})); sys.exit(0)
+if a[:2] == ["pr", "create"]:
+    opt = {a[i]: a[i + 1] for i in range(2, len(a) - 1) if a[i].startswith("--")}
+    url = f"https://github.com/fake/repo/pull/{len(db) + 1}"
+    db[url] = {"head": opt["--head"], "base": opt["--base"], "title": opt["--title"],
+               "body": Path(opt["--body-file"]).read_text(), "state": "OPEN"}
+    save(); print(url); sys.exit(0)
+if a[:2] == ["pr", "edit"]:
+    sys.exit(0)
+if a[:2] == ["pr", "checks"]:
+    mode = os.environ.get("FAKE_CI", "none")
+    if mode == "none":
+        print("no checks reported on the 'x' branch", file=sys.stderr); sys.exit(1)
+    if mode == "fail":
+        print("ci  fail  1m  https://ci"); sys.exit(1)
+    print("ci  pass  1m  https://ci"); sys.exit(0)
+if a[:2] == ["pr", "merge"]:
+    url, pr = find(a[2])
+    with tempfile.TemporaryDirectory() as d:
+        run = lambda *c: subprocess.run(c, cwd=d, check=True, capture_output=True)
+        run("git", "clone", "-q", os.environ["FAKE_REMOTE"], ".")
+        run("git", "merge", "--squash", f"origin/{pr['head']}")
+        run("git", "-c", "user.name=gh", "-c", "user.email=gh@x", "commit", "-qm", pr["title"])
+        run("git", "push", "-q", "origin", "HEAD:main", f":{pr['head']}")
+    pr["state"] = "MERGED"; save(); sys.exit(0)
+print("fake gh: unsupported " + " ".join(a), file=sys.stderr); sys.exit(2)

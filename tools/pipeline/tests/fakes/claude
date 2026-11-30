@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Stand-in for `claude -p` used by the pipeline tests.
+
+Builder calls (no --json-schema): append a line to app.txt and write the report.
+Reviewer calls (--json-schema): return the next verdict from FAKE_VERDICTS.
+Behaviour is driven by env vars and counters kept in FAKE_DIR.
+"""
+import json, os, re, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if "--version" in args:
+    print("0.0.0 (fake claude)"); sys.exit(0)
+prompt = sys.stdin.read()
+fake = Path(os.environ["FAKE_DIR"])
+pid = re.search(r"[Tt]ask (P\d\d)", prompt).group(1)
+role = "reviewer" if "--json-schema" in args else "builder"
+counter = fake / f"{pid}.{role}.count"
+n = int(counter.read_text()) if counter.exists() else 0
+counter.write_text(str(n + 1))
+with open(fake / "calls.log", "a") as f:
+    f.write(json.dumps({"pid": pid, "role": role, "n": n, "args": args}) + "\n")
+
+if role == "builder":
+    breaks = json.loads(os.environ.get("FAKE_BREAK", "{}")).get(pid, [])
+    line = "FAIL" if n in breaks else "ok"
+    kept = [l for l in Path("app.txt").read_text().splitlines() if not l.startswith(pid)]
+    Path("app.txt").write_text("\n".join(kept + [f"{pid} round {n + 1} {line}"]) + "\n")
+    m = re.search(r"report (?:to|at) `([^`]+)`", prompt)
+    Path(m.group(1)).write_text(f"## Summary\n\nFake work for {pid}, call {n + 1}.\n")
+    print(json.dumps({"type": "result", "is_error": False, "result": "done",
+                      "session_id": f"sess-{pid}", "total_cost_usd": 0.5}))
+    sys.exit(0)
+
+if os.environ.get("FAKE_REVIEWER_EDITS") == "1":
+    Path("app.txt").write_text("reviewer was here\n")
+plan = json.loads(os.environ.get("FAKE_VERDICTS", "{}"))
+seq = plan.get(pid, plan.get("default", ["APPROVE"]))
+verdict = seq[min(n, len(seq) - 1)]
+changes = [] if verdict == "APPROVE" else [
+    {"severity": "must", "file": "app.txt", "issue": "Missing thing", "fix": "Add it"}]
+out = {"verdict": verdict, "summary": f"Fake review {n + 1} of {pid}.",
+       "acceptance": [{"check": "It works", "status": "MET" if verdict == "APPROVE" else "NOT_MET",
+                       "evidence": "app.txt"}],
+       "changes": changes}
+if verdict == "BLOCKED":
+    out["blocked_reason"] = "Needs the owner's permission."
+print(json.dumps({"type": "result", "is_error": False, "result": "see structured output",
+                  "structured_output": out, "session_id": "rev", "total_cost_usd": 0.1}))

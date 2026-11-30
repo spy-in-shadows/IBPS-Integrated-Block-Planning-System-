@@ -1,0 +1,65 @@
+# Settings for tools/pipeline/pipeline.py.
+# Every value here can be overridden on the command line (see --help).
+
+[git]
+base_branch = "main"
+remote = "origin"
+branch_prefix = "pipeline/"
+
+[models]
+# Any model name or alias that `claude --model` accepts.
+# The reviewer should be a different model from the builder so it does not
+# share the builder's blind spots.
+builder = "opus"
+reviewer = "sonnet"
+
+[loop]
+# Builder/reviewer rounds per prompt before the pipeline stops and asks a human.
+max_rounds = 3
+# Wall-clock limit for one claude call, in minutes.
+builder_timeout_min = 60
+reviewer_timeout_min = 20
+# Optional spend cap per claude call (USD). 0 = no cap.
+max_budget_usd_per_call = 0
+
+[builder]
+permission_mode = "acceptEdits"
+allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite"]
+# The pipeline owns git and GitHub; the builder only edits and tests.
+disallowed_tools = [
+  "Bash(git commit:*)", "Bash(git push:*)", "Bash(git checkout:*)",
+  "Bash(git switch:*)", "Bash(git reset:*)", "Bash(git stash:*)",
+  "Bash(git rebase:*)", "Bash(git merge:*)", "Bash(git branch:*)",
+  "Bash(git clean:*)", "Bash(gh:*)",
+]
+
+[reviewer]
+# dontAsk: anything not listed in allowed_tools is denied, so the reviewer
+# can read and run tests but cannot edit.
+permission_mode = "dontAsk"
+allowed_tools = [
+  "Read", "Glob", "Grep",
+  "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)", "Bash(git show:*)",
+  "Bash(python -m pytest:*)", "Bash(python3 -m pytest:*)",
+]
+disallowed_tools = ["Edit", "Write", "NotebookEdit"]
+
+[checks]
+# The pipeline runs these itself after every builder round. A failure goes
+# straight back to the builder without spending a reviewer call.
+# {python} is the interpreter running the pipeline (use your venv's python).
+backend = ["{python} -m pytest -q"]
+# Run in frontend/. "auto" = only when the diff touches frontend/.
+frontend_mode = "auto"
+frontend = ["npx tsc -b", "npx oxlint", "npx vite build"]
+# Run the backend checks on the base branch before each prompt, so a red
+# main is caught before the builder starts.
+baseline = true
+timeout_min = 20
+
+[ship]
+# squash | merge | rebase
+merge_method = "squash"
+# Wait for GitHub checks on the PR before merging (once CI exists, after P09).
+wait_for_ci = true
+ci_timeout_min = 30
