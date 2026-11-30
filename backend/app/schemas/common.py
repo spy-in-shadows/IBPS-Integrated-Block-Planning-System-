@@ -30,3 +30,4 @@ class MetricDetail(BaseModel):
     unit: str = Field(..., description="Measurement unit (e.g. tasks, hrs, %)")
     higher_is_better: bool = Field(..., description="Direction of optimization")
     label: str = Field(..., description="Formatted change label (e.g. '+22.9%' or 'No change')")
+    formula: Optional[str] = Field(default=None, description="Plain-text formula used to compute the metric")

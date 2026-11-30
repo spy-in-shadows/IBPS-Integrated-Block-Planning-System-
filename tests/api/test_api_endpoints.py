@@ -154,6 +154,22 @@ def test_api_plan_comparison(client):
         assert isinstance(comp["delta"], (int, float))
 
 
+def test_api_plan_comparison_reports_measured_availability_and_time_utilization(client):
+    data = client.get("/api/plans/comparison").json()
+    by_name = {c["metric_name"]: c for c in data["comparisons"]}
+    assert "simulated_asset_availability_pct" not in by_name
+    for key in ("track_availability_pct", "average_time_utilization_pct"):
+        assert key in by_name
+        assert by_name[key]["formula"]
+        assert 0.0 <= by_name[key]["optimized_value"] <= 100.0
+    for side in ("baseline_metrics", "optimized_metrics"):
+        metrics = data[side]
+        assert "simulated_asset_availability_pct" not in metrics
+        assert set(metrics["track_availability_pct_by_corridor"]) == {"KYN-PUN", "CSTM-KYN", "NDLS-GZB"}
+        assert len(metrics["time_utilization_pct_by_block"]) == metrics["blocks_used_count"]
+        assert all(0.0 <= v <= 100.0 for v in metrics["time_utilization_pct_by_block"].values())
+
+
 def test_api_plans_diagnostics(client):
     response = client.get("/api/plans/diagnostics")
     assert response.status_code == 200

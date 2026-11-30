@@ -26,6 +26,8 @@ export interface MetricDetail {
   unit: string;
   higher_is_better: boolean;
   label: string;
+  /** Plain-text formula used to compute the metric. */
+  formula?: string | null;
 }
 
 export interface TaskDashboardSummary {
@@ -195,8 +197,15 @@ export interface PlanMetrics {
   train_conflict_count?: number;
   train_conflicts_count?: number;
   total_train_disruption_penalty?: number;
-  goods_traffic_penalty?: number;
-  simulated_asset_availability_pct: number;
+  expected_goods_trains_affected?: number;
+  /** (corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100. */
+  track_availability_pct: number;
+  track_availability_pct_by_corridor?: Record<string, number>;
+  corridor_horizon_hours?: number;
+  possession_hours_used?: number;
+  /** Per used block: min(100, sum of task durations / (block duration x available capacity) x 100). */
+  time_utilization_pct_by_block?: Record<string, number>;
+  average_time_utilization_pct: number;
 }
 
 export interface ScheduledTask {

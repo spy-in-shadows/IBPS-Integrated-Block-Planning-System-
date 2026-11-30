@@ -1,21 +1,131 @@
 """
 Metrics Evaluator & Baseline Comparison Engine.
-Calculates all KPIs strictly from live schedule output.
-Includes transparent formula for 'Simulated Asset Availability'.
-Fixes zero-baseline comparison semantics for mathematically accurate reporting.
+Calculates all KPIs strictly from live schedule output and the input data.
+No KPI is built from hand-picked weights: every value is a count, a sum of
+hours/minutes, or a ratio of measured quantities.
+
+Time-based KPIs:
+- Track availability = (corridor-hours in the planning horizon - possession
+  hours of the blocks used) / corridor-hours, per corridor and overall. The
+  horizon of a corridor runs from its earliest block start to its latest block
+  end (over all candidate blocks on that corridor, used or not).
+- Time utilisation of a used block = sum of the estimated durations of the
+  tasks placed in it / (block duration x available_capacity), capped at 100%.
 """
 
-from typing import List, Dict, Set, Tuple
+from datetime import datetime
+from typing import List, Dict, Set, Tuple, Iterable
 from app.domain.models import (
     MaintenanceTask,
     BlockWindow,
     TrainMovement,
     GoodsForecast,
     BlockPlan,
+    ScheduledTask,
     PlanMetrics,
     MetricComparison,
 )
-from app.domain.enums import Department, PriorityBand, Severity, TrafficDensity
+from app.domain.enums import Department, PriorityBand, Severity
+
+
+TRACK_AVAILABILITY_FORMULA = (
+    "(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; "
+    "horizon per corridor = earliest block start to latest block end"
+)
+TIME_UTILIZATION_FORMULA = (
+    "mean over used blocks of min(100, sum of task durations / (block duration x available capacity) x 100)"
+)
+SLOT_UTILIZATION_FORMULA = (
+    "mean over used blocks of min(100, tasks placed / available capacity x 100)"
+)
+GOODS_EXPOSURE_FORMULA = (
+    "sum over goods forecasts overlapping a used block of expected trains x probability "
+    "x (overlap hours / forecast window hours)"
+)
+
+
+def _merged_hours(intervals: Iterable[Tuple[datetime, datetime]]) -> float:
+    """Length in hours of the union of [start, end) intervals (overlaps counted once)."""
+    total = 0.0
+    cur_start = cur_end = None
+    for start, end in sorted(i for i in intervals if i[1] > i[0]):
+        if cur_end is None or start > cur_end:
+            if cur_end is not None:
+                total += (cur_end - cur_start).total_seconds()
+            cur_start, cur_end = start, end
+        elif end > cur_end:
+            cur_end = end
+    if cur_end is not None:
+        total += (cur_end - cur_start).total_seconds()
+    return total / 3600.0
+
+
+def compute_track_availability(
+    blocks: Iterable[BlockWindow], used_block_ids: Iterable[str]
+) -> Tuple[float, Dict[str, float], float, float]:
+    """
+    Track availability from block possession time.
+
+    Returns (overall_pct, per_corridor_pct, total_corridor_hours, total_possession_hours).
+    For each corridor the horizon is min(block start) .. max(block end) over all of
+    its blocks; possession hours are the union of the used blocks' windows on it.
+    Overall = (sum corridor-hours - sum possession hours) / sum corridor-hours.
+    """
+    used = set(used_block_ids)
+    by_corridor: Dict[str, List[BlockWindow]] = {}
+    for b in blocks:
+        by_corridor.setdefault(b.corridor_id, []).append(b)
+
+    per_corridor: Dict[str, float] = {}
+    total_horizon = 0.0
+    total_possession = 0.0
+    for corridor_id in sorted(by_corridor):
+        corridor_blocks = by_corridor[corridor_id]
+        start = min(b.start_time for b in corridor_blocks)
+        end = max(b.end_time for b in corridor_blocks)
+        horizon_h = (end - start).total_seconds() / 3600.0
+        possession_h = _merged_hours(
+            (b.start_time, b.end_time) for b in corridor_blocks if b.block_id in used
+        )
+        total_horizon += horizon_h
+        total_possession += possession_h
+        per_corridor[corridor_id] = (
+            round((horizon_h - possession_h) / horizon_h * 100.0, 2) if horizon_h > 0 else 100.0
+        )
+
+    overall = (
+        (total_horizon - total_possession) / total_horizon * 100.0 if total_horizon > 0 else 100.0
+    )
+    return round(overall, 2), per_corridor, round(total_horizon, 2), round(total_possession, 2)
+
+
+def compute_time_utilization(
+    scheduled_tasks: Iterable[ScheduledTask],
+    tasks: Dict[str, MaintenanceTask],
+    blocks: Dict[str, BlockWindow],
+) -> Tuple[Dict[str, float], float]:
+    """
+    Time utilisation per used block and its mean.
+
+    Per block = sum(task.estimated_duration_min) / (block.duration_minutes x available_capacity),
+    capped at 100%. Returns (per_block_pct, average_pct).
+    """
+    task_minutes: Dict[str, float] = {}
+    for st in scheduled_tasks:
+        if st.block_id in blocks and st.task_id in tasks:
+            task_minutes[st.block_id] = (
+                task_minutes.get(st.block_id, 0.0) + tasks[st.task_id].estimated_duration_min
+            )
+
+    per_block: Dict[str, float] = {}
+    for block_id in sorted(task_minutes):
+        block = blocks[block_id]
+        capacity_minutes = block.duration_minutes * block.available_capacity
+        pct = task_minutes[block_id] / capacity_minutes * 100.0 if capacity_minutes > 0 else 100.0
+        per_block[block_id] = round(min(100.0, pct), 2)
+
+    average = sum(per_block.values()) / len(per_block) if per_block else 0.0
+    return per_block, round(average, 2)
 
 
 class MetricsEvaluator:
@@ -81,19 +191,20 @@ class MetricsEvaluator:
                         train_conflicts_count += 1
                         total_train_disruption_penalty += trn.disruption_penalty
 
-        # Goods Traffic Disruption
-        goods_penalty = 0.0
+        # Goods traffic exposure: expected goods trains whose forecast window overlaps a
+        # used block, pro-rated by the share of the forecast window that is blocked.
+        goods_exposure = 0.0
         for b_id in blocks_used_ids:
             if b_id not in self.blocks:
                 continue
             block = self.blocks[b_id]
             for gf in self.goods:
-                if gf.corridor_id == block.corridor_id:
-                    if max(block.start_time, gf.start_time) < min(block.end_time, gf.end_time):
-                        if gf.traffic_density == TrafficDensity.HIGH:
-                            goods_penalty += 30.0
-                        elif gf.traffic_density == TrafficDensity.MEDIUM:
-                            goods_penalty += 15.0
+                if gf.corridor_id != block.corridor_id:
+                    continue
+                overlap_s = (min(block.end_time, gf.end_time) - max(block.start_time, gf.start_time)).total_seconds()
+                window_s = (gf.end_time - gf.start_time).total_seconds()
+                if overlap_s > 0 and window_s > 0:
+                    goods_exposure += gf.expected_goods_trains * gf.probability * (overlap_s / window_s)
 
         # Block Capacity Utilization & Clubbing
         block_dept_map: Dict[str, Set[Department]] = {b_id: set() for b_id in blocks_used_ids}
@@ -120,19 +231,13 @@ class MetricsEvaluator:
             if utilization_percentages else 0.0
         )
 
-        # Transparent Proxy Formula for 'Simulated Asset Availability'
-        unscheduled_critical_count = total_critical_count - critical_completed_count
-        crit_ratio = (critical_completed_count / total_critical_count) if total_critical_count > 0 else 1.0
-        prio_ratio = (completed_priority_score / total_priority_score) if total_priority_score > 0 else 1.0
-
-        simulated_avail = (
-            80.0
-            + (12.0 * crit_ratio)
-            + (5.0 * prio_ratio)
-            - (2.5 * unscheduled_critical_count)
-            - (0.5 * train_conflicts_count)
+        # Measured track availability and time-based block utilisation
+        track_avail, track_avail_by_corridor, horizon_hours, possession_hours = compute_track_availability(
+            self.blocks.values(), blocks_used_ids
         )
-        simulated_avail = round(min(99.9, max(45.0, simulated_avail)), 2)
+        time_util_by_block, avg_time_util = compute_time_utilization(
+            scheduled_tasks, self.tasks, self.blocks
+        )
 
         metrics = PlanMetrics(
             total_tasks=total_tasks_count,
@@ -147,10 +252,15 @@ class MetricsEvaluator:
             total_block_hours=round(total_block_hours, 2),
             train_conflicts_count=train_conflicts_count,
             total_train_disruption_penalty=round(total_train_disruption_penalty, 2),
-            goods_traffic_penalty=round(goods_penalty, 2),
+            expected_goods_trains_affected=round(goods_exposure, 2),
             average_block_utilization_pct=round(avg_utilization, 2),
             multi_department_clubbed_blocks_count=multi_dept_clubbed_count,
-            simulated_asset_availability_pct=simulated_avail,
+            track_availability_pct=track_avail,
+            track_availability_pct_by_corridor=track_avail_by_corridor,
+            corridor_horizon_hours=horizon_hours,
+            possession_hours_used=possession_hours,
+            time_utilization_pct_by_block=time_util_by_block,
+            average_time_utilization_pct=avg_time_util,
         )
 
         plan.metrics = metrics
@@ -163,7 +273,15 @@ class MetricsEvaluator:
         bm = baseline.metrics
         om = optimized.metrics
 
-        def make_comp(name: str, display: str, b_val: float, o_val: float, unit: str, higher_is_better: bool) -> MetricComparison:
+        def make_comp(
+            name: str,
+            display: str,
+            b_val: float,
+            o_val: float,
+            unit: str,
+            higher_is_better: bool,
+            formula: str,
+        ) -> MetricComparison:
             delta = o_val - b_val
             if b_val != 0:
                 if higher_is_better:
@@ -185,6 +303,7 @@ class MetricsEvaluator:
                 improvement_pct=round(pct, 2),
                 unit=unit,
                 higher_is_better=higher_is_better,
+                formula=formula,
             )
 
         comparisons = [
@@ -195,6 +314,7 @@ class MetricsEvaluator:
                 float(om.critical_tasks_completed),
                 "tasks",
                 True,
+                "count of scheduled tasks with CRITICAL band, CRITICAL severity or priority score >= 80",
             ),
             make_comp(
                 "priority_score_completion_pct",
@@ -203,6 +323,16 @@ class MetricsEvaluator:
                 om.priority_score_completion_pct,
                 "%",
                 True,
+                "sum of scheduled task priority scores / sum of all task priority scores x 100",
+            ),
+            make_comp(
+                "track_availability_pct",
+                "Track Availability",
+                bm.track_availability_pct,
+                om.track_availability_pct,
+                "%",
+                True,
+                TRACK_AVAILABILITY_FORMULA,
             ),
             make_comp(
                 "total_block_hours",
@@ -211,6 +341,25 @@ class MetricsEvaluator:
                 om.total_block_hours,
                 "hrs",
                 False,
+                "sum of durations of the blocks used",
+            ),
+            make_comp(
+                "average_time_utilization_pct",
+                "Average Block Time Utilization",
+                bm.average_time_utilization_pct,
+                om.average_time_utilization_pct,
+                "%",
+                True,
+                TIME_UTILIZATION_FORMULA,
+            ),
+            make_comp(
+                "average_block_utilization_pct",
+                "Average Block Slot Utilization",
+                bm.average_block_utilization_pct,
+                om.average_block_utilization_pct,
+                "%",
+                True,
+                SLOT_UTILIZATION_FORMULA,
             ),
             make_comp(
                 "multi_department_clubbed_blocks_count",
@@ -219,14 +368,7 @@ class MetricsEvaluator:
                 float(om.multi_department_clubbed_blocks_count),
                 "blocks",
                 True,
-            ),
-            make_comp(
-                "average_block_utilization_pct",
-                "Average Block Capacity Utilization",
-                bm.average_block_utilization_pct,
-                om.average_block_utilization_pct,
-                "%",
-                True,
+                "count of used blocks with tasks from 2 or more departments",
             ),
             make_comp(
                 "train_conflicts_count",
@@ -235,14 +377,7 @@ class MetricsEvaluator:
                 float(om.train_conflicts_count),
                 "conflicts",
                 False,
-            ),
-            make_comp(
-                "simulated_asset_availability_pct",
-                "Simulated Asset Availability",
-                bm.simulated_asset_availability_pct,
-                om.simulated_asset_availability_pct,
-                "%",
-                True,
+                "count of (used block, train) pairs on the same corridor with overlapping times",
             ),
         ]
 

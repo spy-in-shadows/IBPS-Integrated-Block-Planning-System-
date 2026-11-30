@@ -70,6 +70,7 @@ class DashboardService:
                 unit=c.unit,
                 higher_is_better=c.higher_is_better,
                 label=label,
+                formula=c.formula,
             ))
 
         departments = sorted(list({t.department.value for t in tasks}))

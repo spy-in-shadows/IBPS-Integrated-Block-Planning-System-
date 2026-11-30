@@ -51,9 +51,19 @@ All numbers are computed on the 200-task, 72-block synthetic dataset in this rep
 |---|---|---|---|
 | Critical Safety Tasks Cleared | 24 | **32** | **+33.3%** |
 | Cross-Department Coordinated Blocks | 16 | **36** | **+125.0%** |
-| Average Block Utilization | 89.6% | **98.6%** | **+10.1%** |
+| Average Block Slot Utilization | 89.6% | **98.6%** | **+10.1%** |
+| Average Block Time Utilization | 33.3% | **34.6%** | **+4.0%** |
+| Track Availability | 80.3% | 80.3% | No change |
 | Priority Score Fulfilled | 67.5% | **83.4%** | **+23.6%** |
 | Schedule Generation Time | 3–5 hours (human) | **30 s (solver time limit)** | **~360–600×** |
+
+How the time-based metrics are computed (every KPI is a count, a sum of hours/minutes, or a ratio of those; none uses hand-picked weights):
+
+- **Track Availability** = (corridor-hours in the planning horizon − possession hours of the blocks used) / corridor-hours × 100. The horizon of each corridor runs from its earliest block start to its latest block end; overlapping used blocks are counted once. The API also returns it per corridor (`track_availability_pct_by_corridor`). Both plans use all 144 possession hours on this dataset, so availability is equal; the gain comes from what is done inside those hours.
+- **Block Time Utilization** = sum of the estimated durations of the tasks in a used block / (block duration × `available_capacity`), capped at 100%, averaged over used blocks (`average_time_utilization_pct`; per block in `time_utilization_pct_by_block`).
+- **Block Slot Utilization** = tasks placed / `available_capacity`, capped at 100%, averaged over used blocks. It counts slots, not minutes, so it reads higher than time utilization.
+
+The old "Simulated Asset Availability" (80 + 12·critical ratio + 5·priority ratio − penalties) has been removed from the API and UI because it was not a measurement.
 
 ---
 

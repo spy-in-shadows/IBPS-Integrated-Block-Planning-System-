@@ -580,9 +580,9 @@ function GeneratedPlanResult({
           <span>Critical defects cleared</span>
           <strong>{plan.metrics.critical_tasks_completed}</strong>
         </div>
-        <div className="generated-plan-kpi">
-          <span>Asset availability</span>
-          <strong>{plan.metrics.simulated_asset_availability_pct.toFixed(1)}%</strong>
+        <div className="generated-plan-kpi" title={TRACK_AVAILABILITY_FORMULA}>
+          <span>Track availability</span>
+          <strong>{plan.metrics.track_availability_pct.toFixed(1)}%</strong>
         </div>
       </div>
 
@@ -629,14 +629,14 @@ function DashboardPage() {
     .slice(0, 6);
 
   const metrics = mergeMetrics(dashboard.metrics_summary, comparison.comparisons);
-  const assetAvail = metrics.find((m) => m.metric_name === 'simulated_asset_availability_pct');
+  const trackAvail = metrics.find((m) => m.metric_name === 'track_availability_pct');
   const trainDisruptions = metricValue(comparison.optimized_metrics, 'train_conflicts_count', 'train_conflict_count');
 
   const secondaryMetricItems = [
     getMetricItem(metrics, 'priority_score_completion_pct', 'Priority Fulfilled'),
     getMetricItem(metrics, 'multi_department_clubbed_blocks_count', 'Coordinated Blocks'),
     getMetricItem(metrics, 'critical_tasks_completed', 'Critical Defects Cleared'),
-    getMetricItem(metrics, 'average_block_utilization_pct', 'Block Utilization'),
+    getMetricItem(metrics, 'average_time_utilization_pct', 'Block Time Utilization'),
     {
       label: 'Train Disruptions',
       value: trainDisruptions,
@@ -656,12 +656,17 @@ function DashboardPage() {
 
       <div className="two-col wide-left">
         <div>
-          <HeroMetric
-            label="Simulated Asset Availability"
-            value={assetAvail ? assetAvail.optimized_value.toFixed(1) : '94.1'}
-            unit="%"
-            caption={`+${assetAvail ? assetAvail.percentage_change.toFixed(1) : '2.1'}% improvement over baseline planning`}
-          />
+          <div title={trackAvail?.formula ?? TRACK_AVAILABILITY_FORMULA}>
+            <HeroMetric
+              label="Track Availability"
+              value={trackAvail ? trackAvail.optimized_value.toFixed(1) : 'NA'}
+              unit={trackAvail ? '%' : undefined}
+              caption={trackAvail
+                ? `${trackAvail.delta >= 0 ? '+' : ''}${trackAvail.delta.toFixed(1)} pts vs baseline (${trackAvail.baseline_value.toFixed(1)}%)`
+                : 'Generate a plan to measure availability'}
+            />
+            <p className="metric-formula">{trackAvail?.formula ?? TRACK_AVAILABILITY_FORMULA}</p>
+          </div>
         </div>
         <div style={{ alignSelf: 'end' }}>
           <MetricStrip items={secondaryMetricItems} />
@@ -771,12 +776,12 @@ function ComparisonPage() {
     {
       title: 'Maintenance outcomes',
       description: 'How much high-priority and critical work the plan clears.',
-      keys: ['critical_tasks_completed', 'priority_score_completion_pct', 'simulated_asset_availability_pct'],
+      keys: ['critical_tasks_completed', 'priority_score_completion_pct'],
     },
     {
       title: 'Possession efficiency',
       description: 'How the plan uses available track time and block capacity.',
-      keys: ['total_block_hours', 'average_block_utilization_pct'],
+      keys: ['track_availability_pct', 'total_block_hours', 'average_time_utilization_pct', 'average_block_utilization_pct'],
     },
     {
       title: 'Coordination and disruption',
@@ -902,7 +907,11 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
   const movement = metric.delta === 0 ? 'No movement' : `${metric.delta > 0 ? '+' : ''}${formatMetric(metric.delta, metric.unit)}`;
   return (
     <tr>
-      <td><strong>{metric.display_name}</strong><span className="metric-subtext">{metric.higher_is_better ? 'Higher is better' : 'Lower is better'}</span></td>
+      <td title={metric.formula ?? undefined}>
+        <strong>{metric.display_name}</strong>
+        <span className="metric-subtext">{metric.higher_is_better ? 'Higher is better' : 'Lower is better'}</span>
+        {metric.formula && <span className="metric-formula">= {metric.formula}</span>}
+      </td>
       <td className="mono">{formatMetric(metric.baseline_value, metric.unit)}</td>
       <td className="mono ibps-value">{formatMetric(metric.optimized_value, metric.unit)}</td>
       <td className={`mono movement ${favorable ? 'positive-text' : 'caution-text'}`}>{movement}</td>
@@ -911,6 +920,9 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
     </tr>
   );
 }
+
+const TRACK_AVAILABILITY_FORMULA =
+  '(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; horizon per corridor = earliest block start to latest block end';
 
 function formatMetric(value: number, unit: string) {
   const decimals = unit === '%' || unit === 'hrs' ? 1 : 0;
@@ -1445,7 +1457,8 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
         <SummaryRow label="Priority Score Fulfilled" value={`${plan.metrics.priority_score_completion_pct.toFixed(1)}%`} detail="Sum of scheduled task priority scores" />
         <SummaryRow label="Critical Defects Cleared" value={plan.metrics.critical_tasks_completed} detail="Urgent safety tasks scheduled" />
         <SummaryRow label="Coordinated Blocks" value={metricValue(plan.metrics, 'multi_department_clubbed_blocks_count', 'cross_department_clubbed_blocks')} detail="Cross-department joint blocks" />
-        <SummaryRow label="Asset Availability" value={`${plan.metrics.simulated_asset_availability_pct.toFixed(1)}%`} detail="Simulated availability index" />
+        <SummaryRow label="Track Availability" value={`${plan.metrics.track_availability_pct.toFixed(1)}%`} detail="Corridor-hours not under possession" />
+        <SummaryRow label="Block Time Utilization" value={`${plan.metrics.average_time_utilization_pct.toFixed(1)}%`} detail="Task minutes / (block minutes x capacity)" />
       </div>
 
       {plan.objective_breakdown && (
@@ -1578,12 +1591,12 @@ function ReplanResultView({ result, task }: { result: WhatIfReplanResponse; task
   const [showUnchanged, setShowUnchanged] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  const beforeAvail = result.before.metrics.simulated_asset_availability_pct;
-  const afterAvail = result.after.metrics.simulated_asset_availability_pct;
+  const beforeAvail = result.before.metrics.track_availability_pct;
+  const afterAvail = result.after.metrics.track_availability_pct;
 
   const items = [
-    { label: 'Before Availability', value: `${beforeAvail.toFixed(1)}%` },
-    { label: 'After Availability', value: `${afterAvail.toFixed(1)}%` },
+    { label: 'Before Track Availability', value: `${beforeAvail.toFixed(1)}%` },
+    { label: 'After Track Availability', value: `${afterAvail.toFixed(1)}%` },
     { label: 'Displaced Tasks', value: result.diff.tasks_displaced.length, tone: result.diff.tasks_displaced.length > 0 ? ('danger' as const) : ('default' as const) },
     { label: 'Unchanged Tasks', value: result.diff.tasks_unchanged.length },
   ];
@@ -1907,13 +1920,13 @@ function MetricComparisonChart({ comparisons }: { comparisons: MetricDetail[] })
 
 function MetricComparisonStrip({ comparisons }: { comparisons: MetricDetail[] }) {
   const keyMetrics = comparisons.filter((m) =>
-    ['priority_score_completion_pct', 'simulated_asset_availability_pct', 'multi_department_clubbed_blocks_count'].includes(m.metric_name),
+    ['priority_score_completion_pct', 'track_availability_pct', 'average_time_utilization_pct', 'multi_department_clubbed_blocks_count'].includes(m.metric_name),
   );
 
   return (
     <div className="summary-list">
       {keyMetrics.map((m) => (
-        <div className="summary-row" key={m.metric_name}>
+        <div className="summary-row" key={m.metric_name} title={m.formula ?? undefined}>
           <div>
             <label>{m.display_name}</label>
             <p>Baseline: {m.baseline_value.toFixed(m.unit === '%' ? 1 : 0)}{m.unit} → IBPS: {m.optimized_value.toFixed(m.unit === '%' ? 1 : 0)}{m.unit}</p>
@@ -1955,11 +1968,11 @@ function buildInsights(comparison: PlanComparisonResponse, dashboard: DashboardS
   const byName = new Map(comparison.comparisons.map((metric) => [metric.metric_name, metric]));
   const priority = byName.get('priority_score_completion_pct');
   const clubbing = byName.get('multi_department_clubbed_blocks_count');
-  const availability = byName.get('simulated_asset_availability_pct');
+  const availability = byName.get('track_availability_pct');
   return [
     clubbing && `IBPS coordinated ${clubbing.optimized_value.toFixed(0)} cross-department blocks compared with ${clubbing.baseline_value.toFixed(0)} in the fragmented baseline.`,
     priority && `Priority score fulfillment increased from ${priority.baseline_value.toFixed(1)}${priority.unit} to ${priority.optimized_value.toFixed(1)}${priority.unit}.`,
-    availability && `Simulated asset availability moved from ${availability.baseline_value.toFixed(1)}${availability.unit} to ${availability.optimized_value.toFixed(1)}${availability.unit} within the synthetic demo.`,
+    availability && `Track availability (corridor-hours not under possession) moved from ${availability.baseline_value.toFixed(1)}${availability.unit} to ${availability.optimized_value.toFixed(1)}${availability.unit} within the synthetic demo.`,
     `The optimized plan schedules ${dashboard.tasks.scheduled_optimized} of ${dashboard.tasks.total} maintenance tasks while preserving ${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} total possession hours.`,
     'Emergency replanning can displace lower-priority work while preserving unaffected commitments.',
   ].filter(Boolean) as string[];

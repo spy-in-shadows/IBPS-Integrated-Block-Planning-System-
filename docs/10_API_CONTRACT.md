@@ -92,15 +92,28 @@
       "label": "+66.7%"
     },
     {
-      "metric_name": "simulated_asset_availability_pct",
-      "display_name": "Simulated Asset Availability",
-      "baseline_value": 95.3,
-      "optimized_value": 96.2,
-      "delta": 0.9,
-      "percentage_change": 0.9,
+      "metric_name": "track_availability_pct",
+      "display_name": "Track Availability",
+      "baseline_value": 68.7,
+      "optimized_value": 68.7,
+      "delta": 0.0,
+      "percentage_change": 0.0,
       "unit": "%",
       "higher_is_better": true,
-      "label": "+0.9%"
+      "label": "No change",
+      "formula": "(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; horizon per corridor = earliest block start to latest block end"
+    },
+    {
+      "metric_name": "average_time_utilization_pct",
+      "display_name": "Average Block Time Utilization",
+      "baseline_value": 38.17,
+      "optimized_value": 50.38,
+      "delta": 12.21,
+      "percentage_change": 31.99,
+      "unit": "%",
+      "higher_is_better": true,
+      "label": "+32.0%",
+      "formula": "mean over used blocks of min(100, sum of task durations / (block duration x available capacity) x 100)"
     }
   ],
   "departments": ["ENGINEERING", "S&T", "TRD"],
@@ -404,15 +417,28 @@
       "label": "+23.6%"
     },
     {
-      "metric_name": "simulated_asset_availability_pct",
-      "display_name": "Simulated Asset Availability",
-      "baseline_value": 95.3,
-      "optimized_value": 96.2,
-      "delta": 0.9,
-      "percentage_change": 0.9,
+      "metric_name": "track_availability_pct",
+      "display_name": "Track Availability",
+      "baseline_value": 68.7,
+      "optimized_value": 68.7,
+      "delta": 0.0,
+      "percentage_change": 0.0,
       "unit": "%",
       "higher_is_better": true,
-      "label": "+0.9%"
+      "label": "No change",
+      "formula": "(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; horizon per corridor = earliest block start to latest block end"
+    },
+    {
+      "metric_name": "average_time_utilization_pct",
+      "display_name": "Average Block Time Utilization",
+      "baseline_value": 38.17,
+      "optimized_value": 50.38,
+      "delta": 12.21,
+      "percentage_change": 31.99,
+      "unit": "%",
+      "higher_is_better": true,
+      "label": "+32.0%",
+      "formula": "mean over used blocks of min(100, sum of task durations / (block duration x available capacity) x 100)"
     }
   ],
   "human_in_the_loop_positioning": "IBPS provides AI-assisted decision support for maintenance block planning. Final approval and override remain with authorized railway personnel."

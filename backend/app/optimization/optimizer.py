@@ -449,10 +449,8 @@ class BlockPlanOptimizer:
             total_block_hours=sum(self.block_map[b_id].duration_hours for b_id in blocks_used),
             train_conflicts_count=0,
             total_train_disruption_penalty=0.0,
-            goods_traffic_penalty=0.0,
             average_block_utilization_pct=0.0,
             multi_department_clubbed_blocks_count=0,
-            simulated_asset_availability_pct=0.0,
         )
 
         warnings: List[str] = []
