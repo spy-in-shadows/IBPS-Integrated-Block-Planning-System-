@@ -16,7 +16,11 @@ class PlanGenerateRequest(BaseModel):
     horizon: PlanHorizon = Field(default=PlanHorizon.WEEKLY, description="Planning time horizon")
     objective_profile: str = Field(
         default="balanced",
-        description="Objective weighting profile: 'balanced', 'high_safety', 'high_traffic_penalty', 'pure_csp'"
+        description=(
+            "Objective weighting profile: 'balanced', 'high_safety', 'high_traffic_penalty', 'pure_csp'. "
+            "All profiles except 'pure_csp' run a second CP-SAT pass that minimises possession (block) hours "
+            "while keeping the first-pass objective within the configured retention ratio."
+        ),
     )
 
 
@@ -55,6 +59,10 @@ class PlanComparisonResponse(BaseModel):
     baseline_metrics: PlanMetrics
     optimized_metrics: PlanMetrics
     comparisons: List[MetricDetail]
+    possession_hours_saved: float = Field(
+        ...,
+        description="Baseline total block hours minus optimized total block hours (positive = IBPS uses fewer possession hours)",
+    )
     human_in_the_loop_positioning: str = (
         "IBPS provides AI-assisted decision support for maintenance block planning. "
         "Final approval and override remain with authorized railway personnel."

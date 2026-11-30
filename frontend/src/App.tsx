@@ -684,7 +684,7 @@ function DashboardPage() {
             <SummaryRow label="Maintenance tasks" value={dashboard.tasks.total} detail={`${dashboard.tasks.scheduled_optimized} scheduled by IBPS`} />
             <SummaryRow label="Critical / High priority" value={`${dashboard.tasks.critical} / ${dashboard.tasks.high}`} detail="Priority tasks in active dataset" />
             <SummaryRow label="Available blocks" value={dashboard.blocks.available} detail={`${dashboard.blocks.used_optimized} used in optimized plan`} />
-            <SummaryRow label="Possession hours" value={`${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} hrs`} detail="Same possession budget as baseline" />
+            <SummaryRow label="Possession hours" value={`${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} hrs`} detail={possessionDeltaDetail(dashboard.blocks.total_possession_hours_baseline, dashboard.blocks.total_possession_hours_optimized)} />
           </div>
         </Card>
       </div>
@@ -923,6 +923,14 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
 
 const TRACK_AVAILABILITY_FORMULA =
   '(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; horizon per corridor = earliest block start to latest block end';
+
+function possessionDeltaDetail(baselineHours: number, optimizedHours: number) {
+  const saved = baselineHours - optimizedHours;
+  if (Math.abs(saved) < 0.05) return 'Same possession hours as baseline';
+  return saved > 0
+    ? `${saved.toFixed(1)} hrs fewer than baseline (${baselineHours.toFixed(1)} hrs)`
+    : `${(-saved).toFixed(1)} hrs more than baseline (${baselineHours.toFixed(1)} hrs)`;
+}
 
 function formatMetric(value: number, unit: string) {
   const decimals = unit === '%' || unit === 'hrs' ? 1 : 0;
@@ -1973,7 +1981,7 @@ function buildInsights(comparison: PlanComparisonResponse, dashboard: DashboardS
     clubbing && `IBPS coordinated ${clubbing.optimized_value.toFixed(0)} cross-department blocks compared with ${clubbing.baseline_value.toFixed(0)} in the fragmented baseline.`,
     priority && `Priority score fulfillment increased from ${priority.baseline_value.toFixed(1)}${priority.unit} to ${priority.optimized_value.toFixed(1)}${priority.unit}.`,
     availability && `Track availability (corridor-hours not under possession) moved from ${availability.baseline_value.toFixed(1)}${availability.unit} to ${availability.optimized_value.toFixed(1)}${availability.unit} within the synthetic demo.`,
-    `The optimized plan schedules ${dashboard.tasks.scheduled_optimized} of ${dashboard.tasks.total} maintenance tasks while preserving ${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} total possession hours.`,
+    `The optimized plan schedules ${dashboard.tasks.scheduled_optimized} of ${dashboard.tasks.total} maintenance tasks using ${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} possession hours (baseline: ${dashboard.blocks.total_possession_hours_baseline.toFixed(1)}).`,
     'Emergency replanning can displace lower-priority work while preserving unaffected commitments.',
   ].filter(Boolean) as string[];
 }

@@ -331,6 +331,8 @@
 }
 ```
 *(Options for `objective_profile`: `"balanced"`, `"high_safety"`, `"high_traffic_penalty"`, `"pure_csp"`)*
+
+*(All profiles except `"pure_csp"` run a second CP-SAT pass that minimises possession (block) hours while keeping the first-pass objective at or above `possession_pass.objective_retention_ratio` (default 0.97) of its value. `possession_hours_saved` in the comparison response is baseline minus optimized total block hours.)*
 - **Response (`200 OK`):**
 ```json
 {
@@ -371,6 +373,7 @@
   "optimized_plan_id": "PLAN-OPT-9A3F10",
   "baseline_metrics": { ... },
   "optimized_metrics": { ... },
+  "possession_hours_saved": 2.0,
   "comparisons": [
     {
       "metric_name": "critical_tasks_completed",

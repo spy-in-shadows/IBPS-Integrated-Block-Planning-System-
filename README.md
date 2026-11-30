@@ -26,7 +26,7 @@ Indian Railways maintains over 68,000 km of track, overhead electrification, and
 
 The result: critical safety tasks frequently go unscheduled, track possessions overlap wastefully, and planners spend 3–5 hours per week on coordination that should be automated.
 
-**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in **about 10 milliseconds** on the 21-task demo fixture; on the 200-task synthetic dataset the solver returns its best feasible plan within its **30-second** time limit.
+**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in **about 10 milliseconds** on the 21-task demo fixture; on the 200-task synthetic dataset the solver returns its best feasible plan in about **40 seconds** (a 30 s priority pass plus a 10 s possession-minimising pass).
 
 > **Human-in-the-Loop Notice:** IBPS provides AI-assisted decision support. Final approval and override authority remain with authorized railway controllers and sectional engineers.
 
@@ -50,16 +50,19 @@ All numbers are computed on the 200-task, 72-block synthetic dataset in this rep
 | Metric | Manual Baseline | IBPS Optimized | Improvement |
 |---|---|---|---|
 | Critical Safety Tasks Cleared | 24 | **32** | **+33.3%** |
-| Cross-Department Coordinated Blocks | 16 | **36** | **+125.0%** |
-| Average Block Slot Utilization | 89.6% | **98.6%** | **+10.1%** |
-| Average Block Time Utilization | 33.3% | **34.6%** | **+4.0%** |
-| Track Availability | 80.3% | 80.3% | No change |
-| Priority Score Fulfilled | 67.5% | **83.4%** | **+23.6%** |
-| Schedule Generation Time | 3–5 hours (human) | **30 s (solver time limit)** | **~360–600×** |
+| Total Track Possession Hours Used | 144 h (36 blocks) | **136 h (34 blocks)** | **8 h saved (−5.6%)** |
+| Cross-Department Coordinated Blocks | 16 | **34** | **+112.5%** |
+| Average Block Slot Utilization | 89.6% | **100.0%** | **+11.6%** |
+| Average Block Time Utilization | 33.3% | **35.0%** | **+5.0%** |
+| Track Availability | 80.3% | **81.4%** | **+1.4%** |
+| Priority Score Fulfilled | 67.5% | **81.3%** | **+20.5%** |
+| Schedule Generation Time | 3–5 hours (human) | **~40 s (30 s + 10 s solver time limits)** | **~270–450×** |
+
+On the 21-task demo fixture the optimizer uses 16 possession hours (5 blocks) against the baseline's 18 hours (6 blocks), clears all 4 critical tasks, as the baseline does, and fulfils 87.3% of the priority score against 76.6%.
 
 How the time-based metrics are computed (every KPI is a count, a sum of hours/minutes, or a ratio of those; none uses hand-picked weights):
 
-- **Track Availability** = (corridor-hours in the planning horizon − possession hours of the blocks used) / corridor-hours × 100. The horizon of each corridor runs from its earliest block start to its latest block end; overlapping used blocks are counted once. The API also returns it per corridor (`track_availability_pct_by_corridor`). Both plans use all 144 possession hours on this dataset, so availability is equal; the gain comes from what is done inside those hours.
+- **Track Availability** = (corridor-hours in the planning horizon − possession hours of the blocks used) / corridor-hours × 100. The horizon of each corridor runs from its earliest block start to its latest block end; overlapping used blocks are counted once. The API also returns it per corridor (`track_availability_pct_by_corridor`). The baseline uses all 144 usable possession hours; the optimizer's second pass releases two 4-hour blocks (136 h), which is where its availability gain comes from.
 - **Block Time Utilization** = sum of the estimated durations of the tasks in a used block / (block duration × `available_capacity`), capped at 100%, averaged over used blocks (`average_time_utilization_pct`; per block in `time_utilization_pct_by_block`).
 - **Block Slot Utilization** = tasks placed / `available_capacity`, capped at 100%, averaged over used blocks. It counts slots, not minutes, so it reads higher than time utilization.
 
@@ -259,6 +262,18 @@ $$\max \; \underbrace{10 \sum_{i,j} P_i \cdot x_{i,j}}_{\text{priority completio
 
 Where $P_i$ = task priority score, $C$ = critical tasks, $e_j$ = extra departments per block beyond first (clubbing), $H_j$ = block duration in hours, $D_j$ = train disruption penalty, $G_j$ = goods traffic cost.
 
+### Second Pass: Minimise Possession Hours (lexicographic)
+
+The weighted objective alone leaves every usable block open, because a block's tasks are worth more than its hour penalty. A second CP-SAT solve, seeded with the first solution (`AddHint`), then trades a small, bounded amount of that objective for shorter track possession:
+
+$$\min \; \sum_j \text{minutes}_j \cdot u_j \quad \text{s.t.} \quad \text{Obj} \ge Z^*_1 - (1-\rho)\,|Z^*_1|, \quad \sum_{i \in C} \text{sched}_i \ge \text{critical scheduled in pass 1}$$
+
+where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_retention_ratio` in `backend/app/config.py` (default **0.97**, so pass 2 may give up at most 3% of the pass-1 objective). Ties on block-minutes are broken by the original objective. If pass 2 finds no solution, the pass-1 plan is kept. In what-if replans, every pinned assignment that pass 1 kept is fixed in pass 2, so the second pass never moves or drops unaffected commitments to save hours. Settings: `possession_pass.enabled` (default on), `objective_retention_ratio`, `time_limit_seconds` (default 10 s). The `objective_breakdown` of a plan reports `primary_pass_objective_value`, `primary_pass_objective_floor`, `primary_pass_block_hours` and `possession_pass_applied`.
+
+`objective_profile` values `balanced` (default), `high_safety` and `high_traffic_penalty` run the second pass; `pure_csp` (feasibility only, no objective) does not.
+
+`tests/integration/test_full_dataset_possession.py` (marked `slow`, about 40 s) checks on the full dataset that the optimizer uses fewer block-hours than the baseline, clears at least as many critical tasks, and finishes within 60 s. Skip it with `pytest -m "not slow"`.
+
 ---
 
 ## API Reference
@@ -273,7 +288,7 @@ Full OpenAPI specification: [`/docs`](https://ibps-api-1d5z.onrender.com/docs)
 | `GET` | `/api/blocks` | List all block windows |
 | `POST` | `/api/plans/baseline` | Generate greedy baseline plan |
 | `POST` | `/api/plans/optimize` | Run CP-SAT optimizer |
-| `GET` | `/api/plans/comparison` | Baseline vs optimized comparison |
+| `GET` | `/api/plans/comparison` | Baseline vs optimized comparison (includes `possession_hours_saved` = baseline − optimized block hours) |
 | `POST` | `/api/plans/what-if` | Emergency task replanning with diff |
 | `POST` | `/api/plans/contingency` | Contingency scenario simulation |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |
