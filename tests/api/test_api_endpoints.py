@@ -206,7 +206,10 @@ def test_api_what_if_emergency_replanning(client):
     assert data["status"] == "replanned"
     assert data["diff"]["emergency_task_id"] == "EMERGENCY-ENG-999"
     assert any(t["task_id"] == "EMERGENCY-ENG-999" for t in data["diff"]["tasks_added"])
-    assert len(data["diff"]["tasks_displaced"]) >= 1
+    # The possession-minimising pass leaves a spare block in the fixture's base plan, so the
+    # emergency can be absorbed by reopening it instead of displacing pinned work.
+    # Displacement under full capacity is covered by tests/unit/test_what_if_replanning.py.
+    assert not any(t["task_id"] == "EMERGENCY-ENG-999" for t in data["diff"]["tasks_displaced"])
     assert len(data["diff"]["tasks_unchanged"]) >= 15
 
 
@@ -245,3 +248,23 @@ def test_api_dataset_switching(client):
     assert res_demo.status_code == 200
     assert res_demo.json()["active_dataset"] == "demo_fixture"
     assert res_demo.json()["task_count"] == 21
+
+
+def test_api_plan_comparison_reports_possession_hours_saved(client):
+    """The balanced profile runs the possession-minimising pass and saves block-hours vs baseline."""
+    client.post("/api/plans/baseline?horizon=WEEKLY")
+    opt = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "balanced"}).json()
+    assert opt["objective_breakdown"]["possession_pass_applied"] == 1.0
+
+    data = client.get("/api/plans/comparison").json()
+    saved = data["baseline_metrics"]["total_block_hours"] - data["optimized_metrics"]["total_block_hours"]
+    assert data["possession_hours_saved"] == pytest.approx(saved)
+    assert data["possession_hours_saved"] > 0
+    assert data["optimized_metrics"]["critical_tasks_completed"] >= data["baseline_metrics"]["critical_tasks_completed"]
+
+
+def test_api_pure_csp_profile_skips_possession_pass(client):
+    opt = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "pure_csp"}).json()
+    assert "possession_pass_applied" not in (opt["objective_breakdown"] or {})
+    # Restore the default balanced plan for later tests in this module.
+    client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "balanced"})

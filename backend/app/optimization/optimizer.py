@@ -6,6 +6,7 @@ Includes solver audit/diagnostic reporting and what-if replanning diff generatio
 """
 
 from collections import defaultdict
+import math
 from datetime import datetime
 from typing import List, Dict, Tuple, Optional, Any, Set
 import uuid
@@ -36,6 +37,7 @@ from app.domain.enums import (
 from app.config import (
     AppConfig,
     OptimizationObjectiveWeights,
+    PossessionPassSettings,
     SolverSettings,
     settings,
 )
@@ -99,15 +101,22 @@ class BlockPlanOptimizer:
         horizon: PlanHorizon = PlanHorizon.WEEKLY,
         enable_objective: bool = True,
         pinned_assignments: Optional[Dict[str, str]] = None,
+        minimize_possession: Optional[bool] = None,
     ) -> BlockPlan:
         """
         Builds and solves the CP-SAT model.
         - enable_objective: If False, solves purely as a Constraint Satisfaction Problem (CSP).
         - pinned_assignments: Optional task_id -> block_id map for what-if soft pinning.
+        - minimize_possession: Run the lexicographic second pass that minimises block-hours
+          while keeping the pass-1 objective within the configured retention ratio.
+          None uses `config.possession_pass.enabled`. Ignored when enable_objective is False.
         """
         model = cp_model.CpModel()
         obj_weights: OptimizationObjectiveWeights = self.config.objective_weights
         solver_settings: SolverSettings = self.config.solver_settings
+        possession_settings: PossessionPassSettings = self.config.possession_pass
+        if minimize_possession is None:
+            minimize_possession = possession_settings.enabled
 
         # -------------------------------------------------------------
         # 1. CANDIDATE FEASIBILITY & DECISION VARIABLES x[i, j]
@@ -239,6 +248,7 @@ class BlockPlanOptimizer:
         # -------------------------------------------------------------
         objective_terms = []
         obj_breakdown: Dict[str, float] = {}
+        objective_expr = None
 
         if enable_objective:
             # Term A: Priority-weighted task completion (scaled integer)
@@ -315,18 +325,105 @@ class BlockPlanOptimizer:
                 if pin_terms:
                     objective_terms.append(sum(pin_terms))
 
-            model.Maximize(sum(objective_terms))
+            if objective_terms:
+                objective_expr = sum(objective_terms)
+                model.Maximize(objective_expr)
 
         # -------------------------------------------------------------
         # 5. SOLVE
         # -------------------------------------------------------------
-        solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = solver_settings.time_limit_seconds
-        solver.parameters.num_workers = solver_settings.num_search_workers
-        solver.parameters.log_search_progress = solver_settings.log_search_progress
-        solver.parameters.random_seed = solver_settings.random_seed
+        def make_solver(time_limit: float) -> cp_model.CpSolver:
+            s = cp_model.CpSolver()
+            s.parameters.max_time_in_seconds = time_limit
+            s.parameters.num_workers = solver_settings.num_search_workers
+            s.parameters.log_search_progress = solver_settings.log_search_progress
+            s.parameters.random_seed = solver_settings.random_seed
+            return s
 
+        solver = make_solver(solver_settings.time_limit_seconds)
         status_code = solver.Solve(model)
+        primary_wall_time = float(solver.WallTime())
+        total_wall_time = primary_wall_time
+
+        # -------------------------------------------------------------
+        # 5b. LEXICOGRAPHIC SECOND PASS: minimise possession (block) hours
+        # -------------------------------------------------------------
+        # Keep the pass-1 objective within the retention ratio and keep at least as many
+        # critical tasks scheduled, then minimise the total duration of the blocks used.
+        # The pass-1 solution is passed as a hint, so pass 2 starts from a feasible point.
+        # If pass 2 finds nothing, the pass-1 solution is kept.
+        possession_pass_applied = False
+        if (
+            enable_objective
+            and minimize_possession
+            and objective_expr is not None
+            and status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+        ):
+            primary_best = int(round(solver.ObjectiveValue()))
+            primary_bound = int(round(solver.BestObjectiveBound()))
+            ratio = possession_settings.objective_retention_ratio
+            allowed_loss = int(math.floor(abs(primary_best) * (1.0 - ratio)))
+            objective_floor = primary_best - allowed_loss
+
+            block_minutes = {
+                b_id: int(round((blk.end_time - blk.start_time).total_seconds() / 60.0))
+                for b_id, blk in self.block_map.items()
+            }
+            pass1_block_minutes = sum(solver.Value(block_used[b]) * block_minutes[b] for b in block_used)
+            critical_ids = [
+                t for t in is_scheduled
+                if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
+            ]
+            pass1_critical = sum(solver.Value(is_scheduled[t]) for t in critical_ids)
+
+            model.ClearHints()
+            for var in x.values():
+                model.AddHint(var, solver.Value(var))
+            for var in is_scheduled.values():
+                model.AddHint(var, solver.Value(var))
+            for var in block_used.values():
+                model.AddHint(var, solver.Value(var))
+
+            model.Add(objective_expr >= objective_floor)
+            if critical_ids:
+                model.Add(sum(is_scheduled[t] for t in critical_ids) >= pass1_critical)
+
+            # What-if stability: every pinned assignment that pass 1 kept stays in place.
+            # Pass 1 decides which commitments an emergency must break; pass 2 may not
+            # move or drop further pinned work just to save possession hours.
+            if pinned_assignments:
+                kept_pins = 0
+                for t_id, b_id in pinned_assignments.items():
+                    pin_var = x.get((t_id, b_id))
+                    if pin_var is not None and solver.Value(pin_var) == 1:
+                        model.Add(pin_var == 1)
+                        kept_pins += 1
+                obj_breakdown["primary_pass_pinned_kept"] = float(kept_pins)
+
+            # Strictly lexicographic within pass 2: block-minutes first, then the original
+            # objective as a tie-breaker. The objective can only range over
+            # [objective_floor, primary_bound], so a weight larger than that span makes one
+            # block-minute always worth more than any objective gain.
+            tie_break_weight = max(1, primary_bound - objective_floor + 1)
+            total_block_minutes = sum(block_used[b] * block_minutes[b] for b in block_used)
+            model.Minimize(total_block_minutes * tie_break_weight - objective_expr)
+
+            solver2 = make_solver(possession_settings.time_limit_seconds)
+            status2 = solver2.Solve(model)
+            total_wall_time += float(solver2.WallTime())
+
+            obj_breakdown["primary_pass_objective_value"] = float(primary_best)
+            obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
+            obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0
+            obj_breakdown["primary_pass_wall_time_seconds"] = primary_wall_time
+
+            if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                possession_pass_applied = True
+                solver = solver2
+                # Report OPTIMAL only when both passes were proven optimal.
+                if status2 != cp_model.OPTIMAL:
+                    status_code = cp_model.FEASIBLE
+            obj_breakdown["possession_pass_applied"] = 1.0 if possession_pass_applied else 0.0
 
         # Map CP-SAT solver status
         solver_status = SolverStatus.UNKNOWN
@@ -371,8 +468,8 @@ class BlockPlanOptimizer:
                     )
 
             if enable_objective:
-                obj_breakdown["total_objective_value"] = float(solver.ObjectiveValue())
-                obj_breakdown["wall_time_seconds"] = float(solver.WallTime())
+                obj_breakdown["total_objective_value"] = float(solver.Value(objective_expr)) if objective_expr is not None else 0.0
+                obj_breakdown["wall_time_seconds"] = total_wall_time
                 
                 # Compute individual term contributions
                 val_prio = sum(solver.Value(x[(t, b)]) * int(round((self.task_map[t].priority_score or 50.0) * obj_weights.priority_completion_multiplier)) for (t, b) in x)
@@ -433,7 +530,7 @@ class BlockPlanOptimizer:
             blocks_used=blocks_used,
             department_combinations_by_block=dept_combos,
             objective_contributions=obj_breakdown,
-            solver_wall_time_seconds=float(solver.WallTime()),
+            solver_wall_time_seconds=total_wall_time,
         )
 
         dummy_metrics = PlanMetrics(

@@ -67,9 +67,16 @@ class PlanService:
                 goods_traffic_penalty_multiplier=25,
             )
         
+        # "pure_csp" is a feasibility-only solve: no objective, so no possession-minimising
+        # second pass. Every weighted profile ("balanced", "high_safety",
+        # "high_traffic_penalty") runs the lexicographic second pass.
         enable_obj = request.objective_profile != "pure_csp"
         optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods, config=cfg)
-        plan = optimizer.solve(horizon=request.horizon, enable_objective=enable_obj)
+        plan = optimizer.solve(
+            horizon=request.horizon,
+            enable_objective=enable_obj,
+            minimize_possession=enable_obj,
+        )
         state.evaluator.evaluate_plan(plan)
         state.optimized_plan = plan
         state.register_plan(plan, make_active=True)
@@ -121,4 +128,7 @@ class PlanService:
             baseline_metrics=baseline.metrics,
             optimized_metrics=optimized.metrics,
             comparisons=metric_details,
+            possession_hours_saved=round(
+                baseline.metrics.total_block_hours - optimized.metrics.total_block_hours, 2
+            ),
         )

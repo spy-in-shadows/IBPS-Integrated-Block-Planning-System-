@@ -239,6 +239,8 @@ export interface PlanComparisonResponse {
   baseline_metrics: PlanMetrics;
   optimized_metrics: PlanMetrics;
   comparisons: MetricDetail[];
+  /** Baseline total block hours minus optimized total block hours (positive = IBPS uses fewer). */
+  possession_hours_saved: number;
   human_in_the_loop_positioning: string;
 }
 
