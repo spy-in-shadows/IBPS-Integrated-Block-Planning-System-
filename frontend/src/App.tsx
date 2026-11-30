@@ -72,6 +72,7 @@ import {
   humanizePruneReason,
   humanizeReason,
   KNOWN_DEFECT_TYPES,
+  titleStatus,
 } from './lib/labels';
 import './App.css';
 
@@ -1446,6 +1447,8 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
     { label: 'Objective Score', value: plan.objective_value?.toFixed(0) ?? 'NA' },
     { label: 'Scheduled Tasks', value: plan.scheduled_tasks_count },
     { label: 'Unscheduled Tasks', value: plan.unscheduled_tasks_count },
+    ...(plan.optimality_gap_pct != null ? [{ label: 'Optimality Gap', value: `${plan.optimality_gap_pct.toFixed(2)}%` }] : []),
+    ...(plan.wall_time_seconds != null ? [{ label: 'Solve Time', value: `${plan.wall_time_seconds.toFixed(2)}s` }] : []),
   ];
 
   return (
@@ -1700,12 +1703,23 @@ function DiagnosticsPage() {
 
   const diagnostics = state.data;
 
+  const status = diagnostics.solver_status ?? 'UNKNOWN';
+  const hasSolution = status === 'OPTIMAL' || status === 'FEASIBLE';
+  const gap = diagnostics.optimality_gap_pct;
+  const wallTime = diagnostics.wall_time_seconds ?? diagnostics.solver_wall_time_seconds;
   const items = [
-    { label: 'Optimization Status', value: 'OPTIMAL', tone: 'success' as const },
-    { label: 'Hard Constraints', value: 'Satisfied' },
+    { label: 'Optimization Status', value: titleStatus(status), tone: status === 'OPTIMAL' ? ('success' as const) : ('warning' as const) },
+    { label: 'Optimality Gap', value: gap == null ? 'NA' : `${gap.toFixed(2)}%`, tone: gap === 0 ? ('success' as const) : ('default' as const) },
+    { label: 'Hard Constraints', value: hasSolution ? 'Satisfied' : 'No solution' },
     { label: 'Candidate Pairs', value: diagnostics.total_candidate_pairs },
-    { label: 'Solver Wall Time', value: `${diagnostics.solver_wall_time_seconds.toFixed(2)}s` },
+    { label: 'Wall Time', value: `${wallTime.toFixed(2)}s` },
   ];
+  const timingDetail = [
+    diagnostics.model_build_seconds != null ? `model build ${diagnostics.model_build_seconds.toFixed(3)}s` : null,
+    `CP-SAT ${diagnostics.solver_wall_time_seconds.toFixed(2)}s`,
+    diagnostics.num_search_workers != null ? `${diagnostics.num_search_workers} worker${diagnostics.num_search_workers === 1 ? '' : 's'}` : null,
+    diagnostics.time_limit_seconds != null ? `${diagnostics.time_limit_seconds.toFixed(0)}s first-pass limit` : null,
+  ].filter(Boolean).join(' · ');
 
   return (
     <Page>
@@ -1729,8 +1743,11 @@ function DiagnosticsPage() {
           }
         />
         <div className="explain-text">
-          Objective Score: <strong>16,378</strong> — Solver objective decomposition terms and profile parameters are managed on the Planning page.
+          Objective Score: <strong>{diagnostics.objective_value != null ? diagnostics.objective_value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : 'NA'}</strong>
+          {gap != null && <> ({gap === 0 ? 'proven optimal' : `within ${gap.toFixed(2)}% of the proven bound`})</>}
+          {' '}— Solver objective decomposition terms and profile parameters are managed on the Planning page.
         </div>
+        <div className="explain-text dim tiny">Timing: {timingDetail}</div>
       </Card>
 
       <div className="two-col">

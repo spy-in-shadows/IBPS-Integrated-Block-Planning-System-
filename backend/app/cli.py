@@ -55,7 +55,12 @@ def main():
     # 4. CP-SAT Optimization
     optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods)
     opt_plan = optimizer.solve(horizon=PlanHorizon.WEEKLY, enable_objective=True)
-    print(f"[4/5] CP-SAT Optimizer Status: {opt_plan.solver_status.value} (Optimal Objective: {opt_plan.objective_breakdown.get('total_objective_value', 0):.1f})")
+    gap = f"{opt_plan.optimality_gap_pct:.2f}%" if opt_plan.optimality_gap_pct is not None else "n/a"
+    print(
+        f"[4/5] CP-SAT Optimizer Status: {opt_plan.solver_status.value} "
+        f"(Objective: {opt_plan.objective_breakdown.get('total_objective_value', 0):.1f}, gap {gap}, "
+        f"wall time {opt_plan.wall_time_seconds:.2f}s incl. {opt_plan.model_build_seconds:.3f}s model build)"
+    )
 
     # 5. Metrics & Comparison
     evaluator = MetricsEvaluator(tasks, blocks, trains, goods)

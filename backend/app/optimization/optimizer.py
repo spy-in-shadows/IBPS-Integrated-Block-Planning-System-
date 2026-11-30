@@ -7,6 +7,7 @@ Includes solver audit/diagnostic reporting and what-if replanning diff generatio
 
 from collections import defaultdict
 import math
+import time
 from datetime import datetime
 from typing import List, Dict, Tuple, Optional, Any, Set
 import uuid
@@ -96,6 +97,11 @@ class BlockPlanOptimizer:
                         cost += 5
         return cost
 
+    @staticmethod
+    def _gap_pct(objective: float, bound: float) -> float:
+        """Relative gap between the best objective and CP-SAT's best bound, in percent."""
+        return round(abs(bound - objective) / max(1.0, abs(objective)) * 100.0, 4)
+
     def solve(
         self,
         horizon: PlanHorizon = PlanHorizon.WEEKLY,
@@ -111,6 +117,7 @@ class BlockPlanOptimizer:
           while keeping the pass-1 objective within the configured retention ratio.
           None uses `config.possession_pass.enabled`. Ignored when enable_objective is False.
         """
+        solve_started = time.perf_counter()
         model = cp_model.CpModel()
         obj_weights: OptimizationObjectiveWeights = self.config.objective_weights
         solver_settings: SolverSettings = self.config.solver_settings
@@ -124,14 +131,24 @@ class BlockPlanOptimizer:
         x: Dict[Tuple[str, str], cp_model.IntVar] = {}
         feasible_pairs: Set[Tuple[str, str]] = set()
         rejected_reasons_tally: Dict[str, int] = defaultdict(int)
+        # Per-task and per-block indexes over the feasible pairs, built once so the
+        # constraint loops below do not rescan every feasible pair for every task/block.
+        # Lists follow task_map / block_map order, so constraints are added in a fixed
+        # order (the old code iterated the feasible_pairs set, whose order depends on
+        # string hashing and could change between processes).
+        x_by_task: Dict[str, List[Tuple[str, cp_model.IntVar]]] = {t_id: [] for t_id in self.task_map}
+        x_by_block: Dict[str, List[Tuple[str, cp_model.IntVar]]] = {b_id: [] for b_id in self.block_map}
 
         total_pairs = len(self.task_map) * len(self.block_map)
         for t_id, task in self.task_map.items():
             for b_id, block in self.block_map.items():
                 eval_res = self.candidate_model.evaluate_pair(task, block)
                 if eval_res.feasible:
-                    x[(t_id, b_id)] = model.NewBoolVar(f"x_{t_id}_{b_id}")
+                    var = model.NewBoolVar(f"x_{t_id}_{b_id}")
+                    x[(t_id, b_id)] = var
                     feasible_pairs.add((t_id, b_id))
+                    x_by_task[t_id].append((b_id, var))
+                    x_by_block[b_id].append((t_id, var))
                 else:
                     for reason in eval_res.reasons:
                         category = reason.split(":")[0] if ":" in reason else reason
@@ -140,7 +157,7 @@ class BlockPlanOptimizer:
         # Auxiliary: is_scheduled[i] for each task
         is_scheduled: Dict[str, cp_model.IntVar] = {}
         for t_id in self.task_map:
-            assigned_blocks = [x[(t_id, b_id)] for (t, b_id) in feasible_pairs if t == t_id]
+            assigned_blocks = [var for _, var in x_by_task[t_id]]
             if assigned_blocks:
                 is_sch_var = model.NewBoolVar(f"is_scheduled_{t_id}")
                 model.Add(is_sch_var == sum(assigned_blocks))
@@ -153,7 +170,7 @@ class BlockPlanOptimizer:
         # Auxiliary: block_used[j] for each block
         block_used: Dict[str, cp_model.IntVar] = {}
         for b_id, block in self.block_map.items():
-            tasks_in_block = [x[(t_id, b_id)] for (t_id, b) in feasible_pairs if b == b_id]
+            tasks_in_block = [var for _, var in x_by_block[b_id]]
             b_used_var = model.NewBoolVar(f"block_used_{b_id}")
             if tasks_in_block:
                 for t_var in tasks_in_block:
@@ -169,22 +186,22 @@ class BlockPlanOptimizer:
 
         # Constraint 1: Each task assigned to AT MOST ONE block
         for t_id in self.task_map:
-            assigned_vars = [x[(t_id, b_id)] for (t, b_id) in feasible_pairs if t == t_id]
+            assigned_vars = [var for _, var in x_by_task[t_id]]
             if assigned_vars:
                 model.Add(sum(assigned_vars) <= 1)
 
         # Constraint 2: Resource / Crew capacity per block
         for b_id, block in self.block_map.items():
             crew_terms = [
-                x[(t_id, b_id)] * self.task_map[t_id].crew_required
-                for (t_id, b) in feasible_pairs if b == b_id
+                var * self.task_map[t_id].crew_required
+                for t_id, var in x_by_block[b_id]
             ]
             if crew_terms:
                 model.Add(sum(crew_terms) <= block.resource_capacity)
 
         # Constraint 3: Available task slots capacity per block
         for b_id, block in self.block_map.items():
-            slot_terms = [x[(t_id, b_id)] for (t_id, b) in feasible_pairs if b == b_id]
+            slot_terms = [var for _, var in x_by_block[b_id]]
             if slot_terms:
                 model.Add(sum(slot_terms) <= block.available_capacity)
 
@@ -196,17 +213,13 @@ class BlockPlanOptimizer:
                     model.Add(is_scheduled[t_id] <= is_scheduled[pred_id])
 
                     # b) Temporal ordering
-                    for (t_b, b_B_id) in feasible_pairs:
-                        if t_b != t_id:
-                            continue
+                    for b_B_id, var_B in x_by_task[t_id]:
                         block_B = self.block_map[b_B_id]
-                        for (t_a, b_A_id) in feasible_pairs:
-                            if t_a != pred_id:
-                                continue
+                        for b_A_id, var_A in x_by_task[pred_id]:
                             block_A = self.block_map[b_A_id]
                             # If block B starts before block A ends, they cannot be chosen together
                             if block_B.start_time < block_A.end_time:
-                                model.Add(x[(t_id, b_B_id)] + x[(pred_id, b_A_id)] <= 1)
+                                model.Add(var_B + var_A <= 1)
 
         # Constraint 5: Safety Incompatibility & Equipment Mutual Exclusions
         for t_id, task in self.task_map.items():
@@ -224,8 +237,8 @@ class BlockPlanOptimizer:
             dept_vars = []
             for dept in [Department.ENGINEERING, Department.S_AND_T, Department.TRD]:
                 dept_tasks = [
-                    x[(t_id, b_id)] for (t_id, b) in feasible_pairs 
-                    if b == b_id and self.task_map[t_id].department == dept
+                    var for t_id, var in x_by_block[b_id]
+                    if self.task_map[t_id].department == dept
                 ]
                 if dept_tasks:
                     d_act = model.NewBoolVar(f"dept_{dept.value}_{b_id}")
@@ -242,6 +255,11 @@ class BlockPlanOptimizer:
                 model.Add(extra_dept_var <= num_depts_var)
                 model.Add(extra_dept_var <= 2 * block_used[b_id])
                 extra_depts_list.append((b_id, extra_dept_var))
+
+        # Per-block train-disruption and goods-traffic costs, computed once and reused by
+        # the objective and the breakdown (each scans every train / forecast).
+        block_train_disruption = {b_id: self._compute_block_train_disruption(b) for b_id, b in self.block_map.items()}
+        block_goods_cost = {b_id: self._compute_block_goods_traffic_cost(b) for b_id, b in self.block_map.items()}
 
         # -------------------------------------------------------------
         # 4. SOFT OBJECTIVE FUNCTION
@@ -298,7 +316,7 @@ class BlockPlanOptimizer:
             train_penalty_terms = []
             for b_id, b_used_var in block_used.items():
                 block = self.block_map[b_id]
-                disruption = self._compute_block_train_disruption(block)
+                disruption = block_train_disruption[b_id]
                 if disruption > 0:
                     scaled_disp = int(round(disruption * obj_weights.train_disruption_penalty_multiplier / 10.0))
                     train_penalty_terms.append(b_used_var * scaled_disp)
@@ -309,7 +327,7 @@ class BlockPlanOptimizer:
             goods_penalty_terms = []
             for b_id, b_used_var in block_used.items():
                 block = self.block_map[b_id]
-                cost = self._compute_block_goods_traffic_cost(block)
+                cost = block_goods_cost[b_id]
                 if cost > 0:
                     scaled_goods = cost * obj_weights.goods_traffic_penalty_multiplier
                     goods_penalty_terms.append(b_used_var * scaled_goods)
@@ -332,6 +350,8 @@ class BlockPlanOptimizer:
         # -------------------------------------------------------------
         # 5. SOLVE
         # -------------------------------------------------------------
+        model_build_seconds = time.perf_counter() - solve_started
+
         def make_solver(time_limit: float) -> cp_model.CpSolver:
             s = cp_model.CpSolver()
             s.parameters.max_time_in_seconds = time_limit
@@ -344,6 +364,15 @@ class BlockPlanOptimizer:
         status_code = solver.Solve(model)
         primary_wall_time = float(solver.WallTime())
         total_wall_time = primary_wall_time
+
+        # Optimality gap of the weighted planning objective (pass 1): how far the best
+        # solution found is from CP-SAT's proven upper bound. 0.0 means proven optimal.
+        # None when there is no objective (pure CSP) or no solution.
+        optimality_gap_pct: Optional[float] = None
+        if objective_expr is not None and status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            optimality_gap_pct = self._gap_pct(solver.ObjectiveValue(), solver.BestObjectiveBound())
+            if status_code == cp_model.OPTIMAL:
+                optimality_gap_pct = 0.0
 
         # -------------------------------------------------------------
         # 5b. LEXICOGRAPHIC SECOND PASS: minimise possession (block) hours
@@ -411,11 +440,17 @@ class BlockPlanOptimizer:
             solver2 = make_solver(possession_settings.time_limit_seconds)
             status2 = solver2.Solve(model)
             total_wall_time += float(solver2.WallTime())
+            if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                obj_breakdown["possession_pass_gap_pct"] = (
+                    0.0 if status2 == cp_model.OPTIMAL
+                    else self._gap_pct(solver2.ObjectiveValue(), solver2.BestObjectiveBound())
+                )
 
             obj_breakdown["primary_pass_objective_value"] = float(primary_best)
             obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
             obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0
             obj_breakdown["primary_pass_wall_time_seconds"] = primary_wall_time
+            obj_breakdown["primary_pass_gap_pct"] = optimality_gap_pct if optimality_gap_pct is not None else 0.0
 
             if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                 possession_pass_applied = True
@@ -469,7 +504,7 @@ class BlockPlanOptimizer:
 
             if enable_objective:
                 obj_breakdown["total_objective_value"] = float(solver.Value(objective_expr)) if objective_expr is not None else 0.0
-                obj_breakdown["wall_time_seconds"] = total_wall_time
+                obj_breakdown["solver_wall_time_seconds"] = total_wall_time
                 
                 # Compute individual term contributions
                 val_prio = sum(solver.Value(x[(t, b)]) * int(round((self.task_map[t].priority_score or 50.0) * obj_weights.priority_completion_multiplier)) for (t, b) in x)
@@ -485,8 +520,8 @@ class BlockPlanOptimizer:
                 )
                 val_club = sum(solver.Value(extra_var) * obj_weights.clubbing_bonus_per_extra_dept for b, extra_var in extra_depts_list)
                 val_b_hour = sum(solver.Value(block_used[b]) * int(round(self.block_map[b].duration_hours * obj_weights.block_usage_penalty_per_hour)) for b in block_used)
-                val_train = sum(solver.Value(block_used[b]) * int(round(self._compute_block_train_disruption(self.block_map[b]) * obj_weights.train_disruption_penalty_multiplier / 10.0)) for b in block_used)
-                val_goods = sum(solver.Value(block_used[b]) * (self._compute_block_goods_traffic_cost(self.block_map[b]) * obj_weights.goods_traffic_penalty_multiplier) for b in block_used)
+                val_train = sum(solver.Value(block_used[b]) * int(round(block_train_disruption[b] * obj_weights.train_disruption_penalty_multiplier / 10.0)) for b in block_used)
+                val_goods = sum(solver.Value(block_used[b]) * (block_goods_cost[b] * obj_weights.goods_traffic_penalty_multiplier) for b in block_used)
 
                 obj_breakdown["priority_completion_term"] = float(val_prio)
                 obj_breakdown["critical_bonus_term"] = float(val_crit_bonus)
@@ -507,7 +542,7 @@ class BlockPlanOptimizer:
         # Diagnostic Report Generation
         unscheduled_reasons = {}
         for u_id in unscheduled_tasks:
-            feasible_blks = self.candidate_model.get_feasible_blocks_for_task(u_id)
+            feasible_blks = [b_id for b_id, _ in x_by_task[u_id]]
             if not feasible_blks:
                 unscheduled_reasons[u_id] = ["NO_FEASIBLE_BLOCKS_MEETING_PHYSICAL_OR_TRAIN_CONSTRAINTS"]
             else:
@@ -518,6 +553,9 @@ class BlockPlanOptimizer:
             b_tasks = [st for st in scheduled_tasks if st.block_id == b_id]
             depts = sorted(list({self.task_map[st.task_id].department.value for st in b_tasks}))
             dept_combos[b_id] = depts
+
+        # End-to-end optimizer time: model build + both CP-SAT passes + solution extraction.
+        wall_time_seconds = time.perf_counter() - solve_started
 
         self.last_diagnostic_report = SolverDiagnosticReport(
             total_candidate_pairs=total_pairs,
@@ -531,6 +569,12 @@ class BlockPlanOptimizer:
             department_combinations_by_block=dept_combos,
             objective_contributions=obj_breakdown,
             solver_wall_time_seconds=total_wall_time,
+            solver_status=solver_status,
+            optimality_gap_pct=optimality_gap_pct,
+            model_build_seconds=model_build_seconds,
+            wall_time_seconds=wall_time_seconds,
+            num_search_workers=solver_settings.num_search_workers,
+            time_limit_seconds=solver_settings.time_limit_seconds,
         )
 
         dummy_metrics = PlanMetrics(
@@ -571,6 +615,9 @@ class BlockPlanOptimizer:
             warnings=warnings,
             solver_status=solver_status,
             objective_breakdown=obj_breakdown,
+            wall_time_seconds=wall_time_seconds,
+            model_build_seconds=model_build_seconds,
+            optimality_gap_pct=optimality_gap_pct,
         )
 
     def compute_replan_diff(

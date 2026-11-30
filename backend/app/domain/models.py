@@ -178,6 +178,17 @@ class BlockPlan(BaseModel):
     warnings: List[str] = Field(default_factory=list)
     solver_status: SolverStatus
     objective_breakdown: Optional[Dict[str, float]] = None
+    wall_time_seconds: Optional[float] = Field(
+        default=None,
+        description="End-to-end optimizer time in seconds: model build + all CP-SAT passes + solution extraction",
+    )
+    model_build_seconds: Optional[float] = Field(
+        default=None, description="Time spent building the CP-SAT model before the first solve, in seconds",
+    )
+    optimality_gap_pct: Optional[float] = Field(
+        default=None,
+        description="Gap between the best weighted objective and CP-SAT's proven bound, in percent (0 = proven optimal)",
+    )
 
 
 class ReplanTaskChange(BaseModel):
@@ -214,3 +225,9 @@ class SolverDiagnosticReport(BaseModel):
     department_combinations_by_block: Dict[str, List[str]]
     objective_contributions: Dict[str, float]
     solver_wall_time_seconds: float
+    solver_status: Optional[SolverStatus] = None
+    optimality_gap_pct: Optional[float] = None
+    model_build_seconds: Optional[float] = None
+    wall_time_seconds: Optional[float] = None
+    num_search_workers: Optional[int] = None
+    time_limit_seconds: Optional[float] = None

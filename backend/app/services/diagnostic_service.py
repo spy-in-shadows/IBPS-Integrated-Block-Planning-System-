@@ -46,4 +46,11 @@ class DiagnosticService:
             department_combinations_by_block=diag.department_combinations_by_block,
             unscheduled_tasks_diagnostics=diag.unscheduled_tasks_details,
             solver_wall_time_seconds=diag.solver_wall_time_seconds,
+            solver_status=diag.solver_status,
+            optimality_gap_pct=diag.optimality_gap_pct,
+            wall_time_seconds=diag.wall_time_seconds,
+            model_build_seconds=diag.model_build_seconds,
+            objective_value=diag.objective_contributions.get("total_objective_value"),
+            num_search_workers=diag.num_search_workers,
+            time_limit_seconds=diag.time_limit_seconds,
         )
