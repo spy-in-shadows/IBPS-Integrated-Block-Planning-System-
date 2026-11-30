@@ -73,3 +73,6 @@ lerna-debug.log*
 *~
 .vercel
 /public/
+
+# Prompt pipeline logs and state (tools/pipeline)
+.pipeline/

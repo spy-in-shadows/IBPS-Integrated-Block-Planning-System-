@@ -1,0 +1,218 @@
+"""End-to-end tests for tools/pipeline/pipeline.py with stand-in claude and gh.
+
+Run from the repo root:  python -m pytest tools/pipeline/tests -q
+(They are outside tests/, so the app's own test run does not pick them up.)
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+PIPELINE = HERE.parent / "pipeline.py"
+FAKES = HERE / "fakes"
+
+CONFIG = """
+[git]
+base_branch = "main"
+remote = "origin"
+branch_prefix = "pipeline/"
+[models]
+builder = "fake-builder"
+reviewer = "fake-reviewer"
+[loop]
+max_rounds = 3
+builder_timeout_min = 1
+reviewer_timeout_min = 1
+max_budget_usd_per_call = 0
+[builder]
+permission_mode = "acceptEdits"
+allowed_tools = ["Read", "Edit", "Bash"]
+disallowed_tools = ["Bash(git commit:*)"]
+[reviewer]
+permission_mode = "dontAsk"
+allowed_tools = ["Read"]
+disallowed_tools = ["Edit"]
+[checks]
+backend = ["{python} -c \\"import sys; sys.exit('FAIL' in open('app.txt').read())\\""]
+frontend_mode = "never"
+frontend = []
+baseline = true
+timeout_min = 1
+[ship]
+merge_method = "squash"
+wait_for_ci = true
+ci_timeout_min = 1
+"""
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+@pytest.fixture
+def sandbox(tmp_path):
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "repo"
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(repo)], check=True,
+                   capture_output=True)
+    (repo / "app.txt").write_text("base ok\n")
+    git(repo, "checkout", "-q", "-b", "main")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "initial")
+    git(repo, "push", "-q", "-u", "origin", "main")
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(CONFIG)
+
+    env = dict(os.environ,
+               PIPELINE_CLAUDE_BIN=str(FAKES / "claude"),
+               PIPELINE_GH_BIN=str(FAKES / "gh"),
+               PIPELINE_CI_GRACE_SECONDS="0",
+               FAKE_DIR=str(fake), FAKE_REMOTE=str(remote),
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+
+    class Box:
+        pass
+
+    box = Box()
+    box.repo, box.remote, box.fake, box.env = repo, remote, fake, env
+
+    def run(*args, **extra_env):
+        e = dict(env, **{k: (json.dumps(v) if not isinstance(v, str) else v)
+                         for k, v in extra_env.items()})
+        p = subprocess.run([sys.executable, str(PIPELINE), "--repo", str(repo),
+                            "--config", str(cfg), *args],
+                           capture_output=True, text=True, env=e, timeout=120)
+        box.last = p.stdout + p.stderr
+        return p.returncode
+
+    def state():
+        return json.loads((repo / ".pipeline" / "state.json").read_text())["prompts"]
+
+    def prs():
+        p = fake / "prs.json"
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def remote_log():
+        return git(remote, "log", "--format=%s", "main").splitlines()
+
+    def calls():
+        p = fake / "calls.log"
+        return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+
+    box.run, box.state, box.prs, box.remote_log, box.calls = run, state, prs, remote_log, calls
+    return box
+
+
+def test_dry_run_touches_nothing(sandbox):
+    assert sandbox.run("--dry-run", "--to", "P03") == 0, sandbox.last
+    assert sandbox.calls() == []
+    assert sandbox.prs() == {}
+    assert git(sandbox.repo, "branch", "--format=%(refname:short)") == "main"
+    assert "would create branch pipeline/p01-" in sandbox.last
+    prompts = list((sandbox.repo / ".pipeline" / "runs").glob("*/P0*/builder-round1.prompt.md"))
+    assert len(prompts) == 3
+    text = sorted(prompts)[0].read_text()
+    assert "Repo: IBPS" in text and "Task P01" in text and "Do NOT run `git commit`" in text
+
+
+def test_review_loop_then_merge_and_continue(sandbox):
+    rc = sandbox.run("--to", "P02", FAKE_VERDICTS={"P01": ["CHANGES", "APPROVE"]})
+    assert rc == 0, sandbox.last
+    st = sandbox.state()
+    assert st["P01"]["status"] == "merged" and st["P02"]["status"] == "merged"
+    # P01 took two builder rounds, the second resumed the same session.
+    p01 = [c for c in sandbox.calls() if c["pid"] == "P01"]
+    assert [c["role"] for c in p01] == ["builder", "reviewer", "builder", "reviewer"]
+    assert "--resume" in p01[2]["args"]
+    assert sandbox.remote_log()[:2] == ["P02: Make the optimiser save possession time (#3)",
+                                         "P01: Replace the fake availability metric (#2, #9 metric part)"]
+    body = next(iter(sandbox.prs().values()))["body"]
+    assert "## Independent review" in body and "| It works | MET |" in body
+    # Rerunning skips merged prompts.
+    assert sandbox.run("--to", "P02") == 0
+    assert "P01: already merged" in sandbox.last
+
+
+def test_failing_checks_go_back_to_builder_without_reviewer(sandbox):
+    rc = sandbox.run("--only", "P01", FAKE_BREAK={"P01": [0]})
+    assert rc == 0, sandbox.last
+    roles = [c["role"] for c in sandbox.calls()]
+    assert roles == ["builder", "builder", "reviewer"]
+    assert "checks failed; sending results back to builder" in sandbox.last
+
+
+def test_stops_for_human_after_max_rounds_then_ship(sandbox):
+    rc = sandbox.run("--to", "P02", FAKE_VERDICTS={"P01": ["CHANGES"]})
+    assert rc == 1
+    assert "not approved after 3 rounds" in sandbox.last
+    assert sandbox.state()["P01"]["status"] == "needs_human"
+    assert sandbox.prs() == {}
+    # The work is left on the branch, uncommitted.
+    assert git(sandbox.repo, "rev-parse", "--abbrev-ref", "HEAD").startswith("pipeline/p01-")
+    # A plain rerun refuses to continue past it.
+    assert sandbox.run("--to", "P02") == 1
+    assert "--ship P01" in sandbox.last
+    # The human fixes it and ships; the pipeline then continues with P02.
+    rc = sandbox.run("--ship", "P01", "--to", "P02")
+    assert rc == 0, sandbox.last
+    st = sandbox.state()
+    assert st["P01"]["status"] == "merged" and st["P02"]["status"] == "merged"
+    assert "approved by a human" in list(sandbox.prs().values())[0]["body"]
+
+
+def test_restart_discards_and_reruns(sandbox):
+    assert sandbox.run("--only", "P01", FAKE_VERDICTS={"P01": ["BLOCKED"]}) == 1
+    assert "BLOCKED" in sandbox.last
+    rc = sandbox.run("--restart", "P01", "--only", "P01", FAKE_VERDICTS={"P01": ["APPROVE"]})
+    assert rc == 0, sandbox.last
+    assert sandbox.state()["P01"]["status"] == "merged"
+
+
+def test_prompt_without_auto_merge_stops_with_open_pr(sandbox):
+    rc = sandbox.run("--only", "P17")
+    assert rc == 1
+    assert sandbox.state()["P17"]["status"] == "pr_open"
+    assert list(sandbox.prs().values())[0]["state"] == "OPEN"
+    assert "needs you before it merges" in sandbox.last
+
+
+def test_ci_failure_leaves_pr_open(sandbox):
+    rc = sandbox.run("--only", "P01", FAKE_CI="fail")
+    assert rc == 1
+    assert "CI failed" in sandbox.last
+    assert sandbox.state()["P01"]["status"] == "pr_open"
+
+
+def test_reviewer_must_not_edit(sandbox):
+    rc = sandbox.run("--only", "P01", FAKE_REVIEWER_EDITS="1")
+    assert rc == 1
+    assert "reviewer changed files" in sandbox.last
+
+
+def test_no_push_commits_locally(sandbox):
+    rc = sandbox.run("--only", "P01", "--no-push")
+    assert rc == 1  # stops by design after the local commit
+    assert sandbox.state()["P01"]["status"] == "committed_locally"
+    assert sandbox.prs() == {}
+    assert git(sandbox.repo, "log", "-1", "--format=%s").startswith("P01: ")
+
+
+def test_parse_verdict_falls_back_to_json_block():
+    sys.path.insert(0, str(HERE.parent))
+    import pipeline
+    data = {"result": 'Looks fine.\n```json\n{"verdict": "APPROVE", "summary": "ok", '
+                      '"acceptance": [], "changes": [{"severity": "must", "issue": "x", '
+                      '"fix": "y"}]}\n```'}
+    v = pipeline.Pipeline.parse_verdict(data)
+    assert v["verdict"] == "CHANGES"  # an approval with must-fix items is downgraded
+    assert pipeline.Pipeline.parse_verdict({"result": "no json here"}) is None

@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "acceptance", "changes"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["APPROVE", "CHANGES", "BLOCKED"]},
+    "summary": {"type": "string", "description": "Two to five sentences for the PR description."},
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "status", "evidence"],
+        "properties": {
+          "check": {"type": "string"},
+          "status": {"type": "string", "enum": ["MET", "NOT_MET", "PARTLY", "UNVERIFIABLE"]},
+          "evidence": {"type": "string"}
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "issue", "fix"],
+        "properties": {
+          "severity": {"type": "string", "enum": ["must", "should"]},
+          "file": {"type": "string"},
+          "issue": {"type": "string"},
+          "fix": {"type": "string"}
+        }
+      }
+    },
+    "blocked_reason": {"type": "string"}
+  }
+}

@@ -1,0 +1,963 @@
+#!/usr/bin/env python3
+"""Build-review-ship pipeline for the IBPS Claude Code prompts.
+
+For each prompt in tools/pipeline/prompts (P01..P18, in order):
+
+1. A builder Claude Code session (`claude -p`) implements the prompt on a fresh
+   branch and writes a report.
+2. The pipeline runs the test suite itself.
+3. A reviewer session on a different model reads the prompt, the report, the
+   diff and the check results, and returns APPROVE, CHANGES or BLOCKED.
+4. CHANGES (or failing checks) go back to the builder, up to max_rounds.
+5. On APPROVE with green checks, the pipeline commits, pushes, opens a PR with
+   gh, waits for CI, merges it and moves to the next prompt.
+
+Everything is logged under .pipeline/ (git-ignored). Run with --help for options;
+see tools/pipeline/README.md for the walkthrough.
+
+Standard library only; needs Python 3.11+ (tomllib), git, gh and claude on PATH.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("pipeline.py needs Python 3.11 or newer (for tomllib).")
+
+import tomllib
+
+HERE = Path(__file__).resolve().parent
+PROMPTS_DIR = HERE / "prompts"
+TEMPLATES_DIR = HERE / "templates"
+STATE_DIRNAME = ".pipeline"
+
+# Prompt states recorded in .pipeline/state.json
+PENDING, RUNNING, NEEDS_HUMAN, PR_OPEN, MERGED, COMMITTED = (
+    "pending", "running", "needs_human", "pr_open", "merged", "committed_locally")
+
+
+class PipelineStop(Exception):
+    """Stop the run cleanly and tell the human what to do next."""
+
+
+# --------------------------------------------------------------------------- #
+# Prompts
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Prompt:
+    id: str
+    title: str
+    body: str
+    auto_merge: bool = True
+    note: str = ""
+
+    @property
+    def slug(self) -> str:
+        s = re.sub(r"\(.*?\)", "", self.title.lower())
+        s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+        return s[:40].rstrip("-")
+
+
+def load_prompts(directory: Path = PROMPTS_DIR) -> list[Prompt]:
+    prompts = []
+    for path in sorted(directory.glob("P[0-9][0-9].md")):
+        text = path.read_text(encoding="utf-8")
+        meta: dict[str, str] = {}
+        body = text
+        m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
+        if m:
+            for line in m.group(1).splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    meta[k.strip()] = v.strip()
+            body = m.group(2)
+        prompts.append(Prompt(
+            id=path.stem,
+            title=meta.get("title", path.stem),
+            body=body.strip(),
+            auto_merge=meta.get("auto_merge", "true").lower() != "false",
+            note=meta.get("note", ""),
+        ))
+    if not prompts:
+        raise SystemExit(f"No prompt files found in {directory}")
+    return prompts
+
+
+def normalise_id(raw: str) -> str:
+    m = re.fullmatch(r"[Pp]?0*(\d{1,2})", raw.strip())
+    if not m:
+        raise SystemExit(f"Not a prompt id: {raw!r} (use P5, P05 or 5)")
+    return f"P{int(m.group(1)):02d}"
+
+
+def render(template: str, **values) -> str:
+    text = (TEMPLATES_DIR / template).read_text(encoding="utf-8")
+    for k, v in values.items():
+        text = text.replace("{" + k + "}", str(v))
+    return text
+
+
+# --------------------------------------------------------------------------- #
+# Config
+# --------------------------------------------------------------------------- #
+
+def load_config(path: Path) -> dict:
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+# --------------------------------------------------------------------------- #
+# Logging and process helpers
+# --------------------------------------------------------------------------- #
+
+class Log:
+    def __init__(self, path: Path | None):
+        self.path = path
+
+    def __call__(self, msg: str, *, quiet: bool = False) -> None:
+        stamp = dt.datetime.now().strftime("%H:%M:%S")
+        line = f"[{stamp}] {msg}"
+        if not quiet:
+            print(line, flush=True)
+        if self.path:
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+
+
+@dataclass
+class Result:
+    code: int
+    out: str
+    err: str
+
+    @property
+    def ok(self) -> bool:
+        return self.code == 0
+
+    @property
+    def text(self) -> str:
+        return (self.out + ("\n" + self.err if self.err else "")).strip()
+
+
+def run(cmd: list[str] | str, cwd: Path, *, input: str | None = None,
+        timeout: float | None = None, shell: bool = False,
+        env: dict | None = None) -> Result:
+    try:
+        p = subprocess.run(cmd, cwd=cwd, input=input, capture_output=True,
+                           text=True, timeout=timeout, shell=shell, env=env)
+        return Result(p.returncode, p.stdout, p.stderr)
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return Result(124, out, f"Timed out after {timeout:.0f}s")
+    except FileNotFoundError as e:
+        return Result(127, "", str(e))
+
+
+def tail(text: str, lines: int = 120) -> str:
+    parts = text.splitlines()
+    if len(parts) <= lines:
+        return text
+    return f"... ({len(parts) - lines} earlier lines cut)\n" + "\n".join(parts[-lines:])
+
+
+# --------------------------------------------------------------------------- #
+# State
+# --------------------------------------------------------------------------- #
+
+class State:
+    def __init__(self, path: Path):
+        self.path = path
+        self.data = {"prompts": {}}
+        if path.exists():
+            self.data = json.loads(path.read_text(encoding="utf-8"))
+
+    def get(self, pid: str) -> dict:
+        return self.data["prompts"].get(pid, {"status": PENDING})
+
+    def set(self, pid: str, **fields) -> None:
+        entry = self.data["prompts"].setdefault(pid, {"status": PENDING})
+        entry.update(fields)
+        entry["updated"] = dt.datetime.now().isoformat(timespec="seconds")
+        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- #
+# Pipeline
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Opts:
+    repo: Path
+    cfg: dict
+    dry_run: bool = False
+    no_push: bool = False
+    confirm_merge: bool = False
+    claude_bin: str = "claude"
+    gh_bin: str = "gh"
+    python: str = sys.executable
+    prompts_dir: Path = PROMPTS_DIR
+
+
+@dataclass
+class RoundRecord:
+    round: int
+    checks_ok: bool | None = None
+    verdict: str | None = None
+    cost_usd: float = 0.0
+    notes: list[str] = field(default_factory=list)
+
+
+class Pipeline:
+    def __init__(self, opts: Opts):
+        self.o = opts
+        self.cfg = opts.cfg
+        self.repo = opts.repo
+        self.state_dir = self.repo / STATE_DIRNAME
+        self.state_dir.mkdir(exist_ok=True)
+        # Self-ignoring, so logs never get committed even without a .gitignore entry.
+        (self.state_dir / ".gitignore").write_text("*\n", encoding="utf-8")
+        self.run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.run_dir = self.state_dir / "runs" / self.run_id
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.log = Log(self.run_dir / "pipeline.log")
+        self.state = State(self.state_dir / "state.json")
+        self.preamble = (opts.prompts_dir / "preamble.md").read_text(encoding="utf-8").strip()
+        self.base = self.cfg["git"]["base_branch"]
+        self.remote = self.cfg["git"]["remote"]
+        self.total_cost = 0.0
+
+    # ---- small helpers --------------------------------------------------- #
+
+    def git(self, *args: str, check: bool = True, timeout: float = 300) -> Result:
+        r = run(["git", *args], self.repo, timeout=timeout)
+        if check and not r.ok:
+            raise PipelineStop(f"git {' '.join(args)} failed:\n{r.text}")
+        return r
+
+    def gh(self, *args: str, check: bool = True, timeout: float = 300) -> Result:
+        r = run([self.o.gh_bin, *args], self.repo, timeout=timeout)
+        if check and not r.ok:
+            raise PipelineStop(f"gh {' '.join(args)} failed:\n{r.text}")
+        return r
+
+    def mutate(self, desc: str, fn, *args, **kwargs):
+        """Run a side-effecting step, or only describe it in dry-run mode."""
+        if self.o.dry_run:
+            self.log(f"[dry-run] would {desc}")
+            return None
+        return fn(*args, **kwargs)
+
+    def branch_for(self, p: Prompt) -> str:
+        return f"{self.cfg['git']['branch_prefix']}{p.id.lower()}-{p.slug}"
+
+    def worktree_fingerprint(self) -> str:
+        status = self.git("status", "--porcelain", "--untracked-files=all").out
+        diff = self.git("diff", "HEAD").out
+        return hashlib.sha256((status + diff).encode()).hexdigest()
+
+    # ---- preflight -------------------------------------------------------- #
+
+    def preflight(self, *, allow_dirty: bool = False) -> None:
+        self.log("Preflight checks")
+        if not (self.repo / ".git").exists():
+            raise PipelineStop(f"{self.repo} is not a git repository root.")
+        r = run([self.o.claude_bin, "--version"], self.repo, timeout=60)
+        if not r.ok:
+            raise PipelineStop(f"Cannot run `{self.o.claude_bin} --version`: {r.text}")
+        self.log(f"  claude: {r.out.strip()}")
+        if not self.o.no_push:
+            r = run([self.o.gh_bin, "auth", "status"], self.repo, timeout=60)
+            if not r.ok:
+                raise PipelineStop("gh is not signed in. Run `gh auth login` first.\n" + r.text)
+            self.log("  gh: signed in")
+        if not allow_dirty:
+            dirty = self.git("status", "--porcelain").out.strip()
+            if dirty:
+                raise PipelineStop(
+                    "The working tree has uncommitted changes. Commit or stash them first:\n"
+                    + dirty)
+        if not self.o.dry_run and not allow_dirty:
+            self.git("fetch", self.remote, self.base)
+            self.git("checkout", self.base)
+            self.git("merge", "--ff-only", f"{self.remote}/{self.base}")
+            self.log(f"  {self.base} is up to date with {self.remote}")
+        if (self.repo / "frontend" / "package.json").exists() and not (
+                self.repo / "frontend" / "node_modules").exists():
+            self.mutate("run `npm ci` in frontend/ (node_modules is missing)",
+                        self._npm_ci)
+
+    def _npm_ci(self):
+        self.log("  installing frontend dependencies (npm ci)")
+        r = run(["npm", "ci"], self.repo / "frontend", timeout=1200)
+        if not r.ok:
+            raise PipelineStop("npm ci failed in frontend/:\n" + tail(r.text, 40))
+
+    # ---- checks ----------------------------------------------------------- #
+
+    def run_checks(self, out_path: Path, *, frontend: bool) -> tuple[bool, str]:
+        c = self.cfg["checks"]
+        timeout = c.get("timeout_min", 20) * 60
+        sections, all_ok = [], True
+        plan = [(cmd, self.repo) for cmd in c.get("backend", [])]
+        if frontend:
+            plan += [(cmd, self.repo / "frontend") for cmd in c.get("frontend", [])]
+        for cmd_t, cwd in plan:
+            cmd = cmd_t.replace("{python}", shlex.quote(self.o.python))
+            t0 = time.time()
+            r = run(cmd, cwd, shell=True, timeout=timeout)
+            secs = time.time() - t0
+            status = "PASS" if r.ok else f"FAIL (exit {r.code})"
+            all_ok &= r.ok
+            where = cwd.relative_to(self.repo) if cwd != self.repo else Path(".")
+            self.log(f"    check `{cmd_t}` in {where}: {status} ({secs:.0f}s)")
+            sections.append(f"### `{cmd_t}` in `{where}`: {status} ({secs:.0f}s)\n\n"
+                            f"```\n{tail(r.text, 80 if r.ok else 200)}\n```\n")
+        body = "# Pipeline check results\n\n" + "\n".join(sections)
+        out_path.write_text(body, encoding="utf-8")
+        summary = "all checks passed" if all_ok else "SOME CHECKS FAILED"
+        return all_ok, summary
+
+    def frontend_touched(self) -> bool:
+        mode = self.cfg["checks"].get("frontend_mode", "auto")
+        if mode == "always":
+            return True
+        if mode == "never":
+            return False
+        names = self.git("diff", "--cached", "--name-only", self.base).out.split()
+        return any(n.startswith("frontend/") for n in names)
+
+    # ---- claude ----------------------------------------------------------- #
+
+    def claude(self, *, prompt: str, model: str, section: str, log_prefix: Path,
+               resume: str | None = None, schema: str | None = None,
+               timeout_min: float) -> dict:
+        s = self.cfg[section]
+        cmd = [self.o.claude_bin, "-p", "--model", model, "--output-format", "json",
+               "--permission-mode", s["permission_mode"]]
+        if s.get("allowed_tools"):
+            cmd += ["--allowedTools", ",".join(s["allowed_tools"])]
+        if s.get("disallowed_tools"):
+            cmd += ["--disallowedTools", ",".join(s["disallowed_tools"])]
+        budget = self.cfg["loop"].get("max_budget_usd_per_call", 0)
+        if budget:
+            cmd += ["--max-budget-usd", str(budget)]
+        if resume:
+            cmd += ["--resume", resume]
+        if schema:
+            cmd += ["--json-schema", schema]
+        log_prefix.with_suffix(".prompt.md").write_text(prompt, encoding="utf-8")
+        (log_prefix.parent / (log_prefix.name + ".cmd.txt")).write_text(
+            shlex.join(cmd) + "  < prompt on stdin\n", encoding="utf-8")
+        r = run(cmd, self.repo, input=prompt, timeout=timeout_min * 60)
+        log_prefix.with_suffix(".out.json").write_text(r.out, encoding="utf-8")
+        if r.err:
+            log_prefix.with_suffix(".stderr.txt").write_text(r.err, encoding="utf-8")
+        try:
+            data = json.loads(r.out)
+        except json.JSONDecodeError:
+            data = {"is_error": True, "result": tail(r.text, 60)}
+        if not r.ok:
+            data["is_error"] = True
+            data.setdefault("result", tail(r.text, 60))
+        cost = float(data.get("total_cost_usd") or 0)
+        self.total_cost += cost
+        data["_cost"] = cost
+        return data
+
+    # ---- reviewer verdict parsing ----------------------------------------- #
+
+    @staticmethod
+    def parse_verdict(data: dict) -> dict | None:
+        cand = data.get("structured_output")
+        if not isinstance(cand, dict):
+            text = data.get("result") or ""
+            blocks = re.findall(r"```json\s*(\{.*?\})\s*```", text, re.S)
+            for b in reversed(blocks):
+                try:
+                    cand = json.loads(b)
+                    break
+                except json.JSONDecodeError:
+                    continue
+        if not isinstance(cand, dict):
+            return None
+        if cand.get("verdict") not in ("APPROVE", "CHANGES", "BLOCKED"):
+            return None
+        cand.setdefault("summary", "")
+        cand.setdefault("acceptance", [])
+        cand.setdefault("changes", [])
+        # Belt and braces: an APPROVE that still lists "must" changes is not an approval.
+        if cand["verdict"] == "APPROVE" and any(
+                c.get("severity") == "must" for c in cand["changes"]):
+            cand["verdict"] = "CHANGES"
+            cand["summary"] += " (Pipeline: verdict downgraded, 'must' changes were listed.)"
+        return cand
+
+    @staticmethod
+    def feedback_from_verdict(v: dict) -> str:
+        lines = ["The independent reviewer asked for changes.", "",
+                 f"Reviewer summary: {v.get('summary', '').strip()}", ""]
+        must = [c for c in v["changes"] if c.get("severity") == "must"]
+        should = [c for c in v["changes"] if c.get("severity") != "must"]
+        if must:
+            lines.append("Must fix (blocking):")
+            for i, c in enumerate(must, 1):
+                where = f" [{c['file']}]" if c.get("file") else ""
+                lines.append(f"{i}. {c['issue']}{where}\n   Fix: {c['fix']}")
+        unmet = [a for a in v["acceptance"] if a.get("status") in ("NOT_MET", "PARTLY")]
+        if unmet:
+            lines += ["", "Acceptance checks not yet met:"]
+            lines += [f"- {a['check']}: {a['status']}. {a['evidence']}" for a in unmet]
+        if should:
+            lines += ["", "Should fix (non-blocking, do them if cheap):"]
+            lines += [f"- {c['issue']} Fix: {c['fix']}" for c in should]
+        return "\n".join(lines)
+
+    # ---- one prompt ------------------------------------------------------- #
+
+    def run_prompt(self, p: Prompt, *, restart: bool = False) -> str:
+        pdir = self.run_dir / p.id
+        pdir.mkdir(parents=True, exist_ok=True)
+        branch = self.branch_for(p)
+        report_path = pdir / "report.md"
+        max_rounds = int(self.cfg["loop"]["max_rounds"])
+        rel_report = report_path.relative_to(self.repo)
+
+        self.log(f"=== {p.id}: {p.title} ===")
+        self.log(f"  branch {branch}, logs in {pdir.relative_to(self.repo)}")
+
+        builder_prompt = render(
+            "builder.md", preamble=self.preamble, branch=branch, report_path=rel_report,
+            prompt_id=p.id, title=p.title, body=p.body)
+
+        if self.o.dry_run:
+            (pdir / "builder-round1.prompt.md").write_text(builder_prompt, encoding="utf-8")
+            self.log(f"[dry-run] would create branch {branch} from {self.base}")
+            self.log(f"[dry-run] would run builder ({self.cfg['models']['builder']}); "
+                     f"prompt saved to {(pdir / 'builder-round1.prompt.md').relative_to(self.repo)}")
+            self.log(f"[dry-run] would run checks, then reviewer "
+                     f"({self.cfg['models']['reviewer']}), up to {max_rounds} rounds")
+            if self.o.no_push:
+                self.log("[dry-run] would commit locally and stop (--no-push)")
+            else:
+                merge = ("merge it" if p.auto_merge else
+                         f"leave it open for you ({p.note or 'auto_merge: false'})")
+                self.log(f"[dry-run] would commit, push, open a PR and {merge}")
+            return "dry-run"
+
+        if self.cfg["checks"].get("baseline", True):
+            self.log(f"  baseline checks on {self.base}")
+            ok, _ = self.run_checks(pdir / "baseline-checks.md", frontend=False)
+            if not ok:
+                raise PipelineStop(
+                    f"Backend checks fail on {self.base} before {p.id} even started. "
+                    f"See {(pdir / 'baseline-checks.md').relative_to(self.repo)}. "
+                    "Fix main first (or set checks.baseline = false).")
+
+        # Fresh branch from an up-to-date base.
+        if self.git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}",
+                    check=False).ok:
+            if not restart:
+                raise PipelineStop(
+                    f"Branch {branch} already exists from an earlier run.\n"
+                    f"  To start {p.id} over (discards that branch): --restart {p.id}\n"
+                    f"  To ship what is on it after fixing it by hand: --ship {p.id}")
+            self.log(f"  --restart: deleting old branch {branch}")
+            self.git("checkout", self.base)
+            self.git("branch", "-D", branch)
+        self.git("checkout", "-b", branch, self.base)
+        self.state.set(p.id, status=RUNNING, branch=branch, run=self.run_id)
+
+        session: str | None = None
+        feedback: str | None = None
+        last_verdict: dict | None = None
+        records: list[RoundRecord] = []
+
+        for rnd in range(1, max_rounds + 1):
+            rec = RoundRecord(rnd)
+            records.append(rec)
+            rdir = pdir / f"round-{rnd}"
+            rdir.mkdir(exist_ok=True)
+
+            # 1. Builder
+            if rnd == 1:
+                prompt, resume = builder_prompt, None
+            else:
+                fix = render("fix.md", round=rnd, max_rounds=max_rounds, prompt_id=p.id,
+                             title=p.title, feedback=feedback, report_path=rel_report)
+                prompt, resume = fix, session
+                if not session:  # could not resume: send everything again
+                    prompt = builder_prompt + "\n\n---\n\n" + fix
+            self.log(f"  round {rnd}/{max_rounds}: builder ({self.cfg['models']['builder']}) working")
+            t0 = time.time()
+            data = self.claude(prompt=prompt, model=self.cfg["models"]["builder"],
+                               section="builder", log_prefix=rdir / "builder",
+                               resume=resume,
+                               timeout_min=self.cfg["loop"]["builder_timeout_min"])
+            if data.get("is_error") and resume:
+                self.log("    resume failed; retrying with a fresh builder session")
+                data = self.claude(prompt=builder_prompt + "\n\n---\n\n" + prompt,
+                                   model=self.cfg["models"]["builder"], section="builder",
+                                   log_prefix=rdir / "builder-fresh",
+                                   timeout_min=self.cfg["loop"]["builder_timeout_min"])
+            rec.cost_usd += data["_cost"]
+            session = data.get("session_id") or session
+            self.log(f"    builder finished in {(time.time() - t0) / 60:.1f} min, "
+                     f"${data['_cost']:.2f}{' (reported an error)' if data.get('is_error') else ''}")
+
+            # Make sure the pipeline is still on the branch the builder was told to use.
+            current = self.git("rev-parse", "--abbrev-ref", "HEAD").out.strip()
+            if current != branch:
+                self.state.set(p.id, status=NEEDS_HUMAN, reason=f"builder left branch for {current}")
+                raise PipelineStop(f"The builder switched to branch {current}; expected {branch}.")
+            if self.git("rev-list", "--count", f"{self.base}..HEAD").out.strip() != "0":
+                self.state.set(p.id, status=NEEDS_HUMAN, reason="builder made commits")
+                raise PipelineStop("The builder made its own commits, which it is told not to do. "
+                                   f"Inspect branch {branch}.")
+
+            if not report_path.exists():
+                report_path.write_text(
+                    "## Summary\n\n_(The builder did not write a report file; this is its "
+                    "final message.)_\n\n" + (data.get("result") or ""), encoding="utf-8")
+                rec.notes.append("builder wrote no report")
+            shutil.copy(report_path, rdir / "report.md")
+
+            # 2. Stage everything and capture the diff.
+            self.git("add", "-A")
+            stat = self.git("diff", "--cached", "--stat", self.base).out
+            diff = self.git("diff", "--cached", self.base).out
+            (rdir / "diff.patch").write_text(diff, encoding="utf-8")
+            if not diff.strip():
+                rec.notes.append("empty diff")
+                feedback = ("You did not change any files. Implement the task; if you believe "
+                            "nothing needs to change, explain why with evidence in the report.")
+                self.log("    no changes made; sending back to builder")
+                continue
+
+            # 3. Checks (run by the pipeline, not trusted from the report).
+            checks_path = rdir / "checks.md"
+            ok, summary = self.run_checks(checks_path, frontend=self.frontend_touched())
+            self.git("add", "-A")  # build steps may touch tracked files
+            rec.checks_ok = ok
+            if not ok:
+                feedback = ("The pipeline ran the checks and some FAILED. Fix them before "
+                            "anything else.\n\n" + checks_path.read_text(encoding="utf-8"))
+                self.log("    checks failed; sending results back to builder")
+                continue
+
+            # 4. Reviewer
+            prev = ""
+            if last_verdict:
+                prev = ("\n- Your previous review (the builder was asked to address it): "
+                        f"`{(pdir / f'round-{rnd - 1}' / 'verdict.json').relative_to(self.repo)}`")
+            review_prompt = render(
+                "reviewer.md", prompt_id=p.id, title=p.title, body=p.body,
+                preamble=self.preamble, report_path=rel_report, base=self.base,
+                diff_path=(rdir / "diff.patch").relative_to(self.repo),
+                diff_stat_lines=max(0, len(stat.strip().splitlines()) - 1),
+                checks_path=checks_path.relative_to(self.repo), checks_summary=summary,
+                round=rnd, max_rounds=max_rounds, previous_review_note=prev)
+            schema = (TEMPLATES_DIR / "verdict.schema.json").read_text(encoding="utf-8")
+            schema = json.dumps(json.loads(schema), separators=(",", ":"))
+            self.log(f"    reviewer ({self.cfg['models']['reviewer']}) reviewing")
+            before = self.worktree_fingerprint()
+            verdict = None
+            for attempt in (1, 2):
+                vdata = self.claude(prompt=review_prompt, model=self.cfg["models"]["reviewer"],
+                                    section="reviewer",
+                                    log_prefix=rdir / ("reviewer" if attempt == 1 else "reviewer-retry"),
+                                    schema=schema,
+                                    timeout_min=self.cfg["loop"]["reviewer_timeout_min"])
+                rec.cost_usd += vdata["_cost"]
+                verdict = self.parse_verdict(vdata)
+                if verdict:
+                    break
+                self.log("    reviewer gave no usable verdict; asking once more")
+            if self.worktree_fingerprint() != before:
+                self.state.set(p.id, status=NEEDS_HUMAN, reason="reviewer modified files")
+                raise PipelineStop("The reviewer changed files in the working tree, which it must "
+                                   f"not do. Inspect branch {branch}.")
+            if not verdict:
+                self.state.set(p.id, status=NEEDS_HUMAN, reason="no reviewer verdict")
+                raise PipelineStop(f"The reviewer did not return a verdict twice. See {rdir}.")
+            (rdir / "verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
+            rec.verdict = verdict["verdict"]
+            last_verdict = verdict
+            must = sum(1 for c in verdict["changes"] if c.get("severity") == "must")
+            self.log(f"    verdict: {verdict['verdict']} ({must} must-fix) "
+                     f"${rec.cost_usd:.2f} this round")
+
+            if verdict["verdict"] == "APPROVE":
+                self.write_round_log(pdir, records)
+                return self.ship(p, branch, report_path, verdict, records)
+            if verdict["verdict"] == "BLOCKED":
+                self.write_round_log(pdir, records)
+                self.state.set(p.id, status=NEEDS_HUMAN,
+                               reason="reviewer: " + verdict.get("blocked_reason", verdict["summary"]))
+                raise PipelineStop(
+                    f"Reviewer marked {p.id} BLOCKED: "
+                    f"{verdict.get('blocked_reason') or verdict['summary']}\n"
+                    f"Work is left uncommitted on {branch}. "
+                    f"Fix it by hand and run --ship {p.id}, or --restart {p.id}.")
+            feedback = self.feedback_from_verdict(verdict)
+
+        self.write_round_log(pdir, records)
+        self.state.set(p.id, status=NEEDS_HUMAN, reason=f"not approved after {max_rounds} rounds")
+        raise PipelineStop(
+            f"{p.id} was not approved after {max_rounds} rounds.\n"
+            f"  Last feedback: {(pdir / f'round-{max_rounds}').relative_to(self.repo)}\n"
+            f"  The work is left uncommitted on {branch} for you to inspect.\n"
+            f"  Fix it by hand, then: --ship {p.id}   (runs checks, commits, opens and merges the PR)\n"
+            f"  Or start over:        --restart {p.id}")
+
+    def write_round_log(self, pdir: Path, records: list[RoundRecord]) -> None:
+        (pdir / "rounds.json").write_text(
+            json.dumps([r.__dict__ for r in records], indent=2), encoding="utf-8")
+
+    # ---- shipping --------------------------------------------------------- #
+
+    def pr_body(self, p: Prompt, report_path: Path, verdict: dict | None,
+                records: list[RoundRecord], approved_by: str) -> str:
+        parts = [report_path.read_text(encoding="utf-8").strip() if report_path.exists()
+                 else "_(no builder report)_", ""]
+        if verdict:
+            parts += ["## Independent review", "",
+                      f"**{verdict['verdict']}** by `{self.cfg['models']['reviewer']}` "
+                      f"after {len(records)} round(s). {verdict.get('summary', '')}", ""]
+            if verdict.get("acceptance"):
+                parts += ["| Acceptance check | Status | Evidence |", "|---|---|---|"]
+                for a in verdict["acceptance"]:
+                    cell = lambda s: str(s).replace("|", "\\|").replace("\n", " ")
+                    parts.append(f"| {cell(a['check'])} | {a['status']} | {cell(a['evidence'])} |")
+                parts.append("")
+            should = [c for c in verdict["changes"] if c.get("severity") != "must"]
+            if should:
+                parts += ["Non-blocking suggestions:", ""]
+                parts += [f"- {c['issue']} ({c['fix']})" for c in should]
+                parts.append("")
+        parts += ["---", f"_Built by `tools/pipeline` from prompt {p.id}. Builder "
+                  f"`{self.cfg['models']['builder']}`; approved by {approved_by}._"]
+        return "\n".join(parts)
+
+    def ship(self, p: Prompt, branch: str, report_path: Path, verdict: dict | None,
+             records: list[RoundRecord], approved_by: str | None = None) -> str:
+        approved_by = approved_by or f"reviewer `{self.cfg['models']['reviewer']}`"
+        pdir = report_path.parent
+        msg = f"{p.id}: {p.title}\n\n"
+        if verdict and verdict.get("summary"):
+            msg += verdict["summary"].strip() + "\n\n"
+        msg += (f"Automated pipeline: builder {self.cfg['models']['builder']}, "
+                f"approved by {approved_by.replace('`', '')}, {len(records)} round(s).\n")
+        self.git("add", "-A")
+        r = run(["git", "commit", "-q", "-F", "-"], self.repo, input=msg)
+        if not r.ok and "nothing to commit" not in r.text:
+            raise PipelineStop("git commit failed:\n" + r.text)
+        sha = self.git("rev-parse", "--short", "HEAD").out.strip()
+        self.log(f"  committed {sha} on {branch}")
+
+        if self.o.no_push:
+            self.state.set(p.id, status=COMMITTED, commit=sha)
+            raise PipelineStop(f"--no-push: {p.id} is committed on {branch} ({sha}) and not pushed. "
+                               "Push and open the PR yourself, or rerun without --no-push and "
+                               f"--ship {p.id}.")
+
+        for attempt in range(4):
+            r = self.git("push", "-u", self.remote, branch, check=False, timeout=300)
+            if r.ok:
+                break
+            self.log(f"    push failed (attempt {attempt + 1}); retrying")
+            time.sleep(2 ** (attempt + 1))
+        else:
+            raise PipelineStop("git push failed:\n" + r.text)
+        self.log(f"  pushed {branch}")
+
+        body_path = pdir / "pr-body.md"
+        body_path.write_text(self.pr_body(p, report_path, verdict, records, approved_by),
+                             encoding="utf-8")
+        existing = self.gh("pr", "view", branch, "--json", "url,state", check=False)
+        url = None
+        if existing.ok:
+            info = json.loads(existing.out)
+            if info.get("state") == "OPEN":
+                url = info["url"]
+                self.gh("pr", "edit", url, "--body-file", str(body_path))
+        if not url:
+            r = self.gh("pr", "create", "--base", self.base, "--head", branch,
+                        "--title", f"{p.id}: {p.title}", "--body-file", str(body_path))
+            url = r.out.strip().splitlines()[-1]
+        self.log(f"  PR: {url}")
+        self.state.set(p.id, status=PR_OPEN, pr=url, commit=sha)
+
+        if not p.auto_merge:
+            raise PipelineStop(
+                f"{p.id} needs you before it merges: {p.note or 'auto_merge is off for it'}\n"
+                f"  Review {url}, merge it yourself, then rerun the pipeline to continue.")
+
+        if self.cfg["ship"].get("wait_for_ci", True):
+            self.wait_for_ci(p, url)
+
+        if self.o.confirm_merge:
+            ans = input(f"  Merge {url}? [y/N] ").strip().lower()
+            if ans not in ("y", "yes"):
+                raise PipelineStop(f"Not merged. {url} is open; merge it and rerun to continue.")
+
+        method = self.cfg["ship"].get("merge_method", "squash")
+        self.gh("pr", "merge", url, f"--{method}", "--delete-branch")
+        self.log(f"  merged {url}")
+        self.state.set(p.id, status=MERGED, pr=url)
+        self.sync_base()
+        return url
+
+    def wait_for_ci(self, p: Prompt, url: str) -> None:
+        deadline = time.time() + self.cfg["ship"].get("ci_timeout_min", 30) * 60
+        time.sleep(int(os.environ.get("PIPELINE_CI_GRACE_SECONDS", "20")))
+        announced = False
+        while True:
+            r = self.gh("pr", "checks", url, check=False, timeout=120)
+            if "no checks reported" in r.text.lower():
+                self.log("  no CI checks on this PR; merging without waiting")
+                return
+            if r.code == 0:
+                self.log("  CI checks passed")
+                return
+            if r.code == 8:  # gh: checks pending
+                if not announced:
+                    self.log("  waiting for CI checks")
+                    announced = True
+                if time.time() > deadline:
+                    self.state.set(p.id, status=PR_OPEN, reason="CI timed out")
+                    raise PipelineStop(f"CI did not finish in time on {url}. "
+                                       "Merge it once green, then rerun to continue.")
+                time.sleep(30)
+                continue
+            self.state.set(p.id, status=PR_OPEN, reason="CI failed")
+            raise PipelineStop(f"CI failed on {url}:\n{tail(r.text, 30)}\n"
+                               "Fix it on the branch (or let the pipeline rerun with "
+                               f"--restart {p.id}), merge, then rerun to continue.")
+
+    def sync_base(self) -> None:
+        self.git("checkout", self.base)
+        self.git("pull", "--ff-only", self.remote, self.base)
+
+    def refresh_open_pr(self, pid: str) -> str:
+        """If a PR we left open has been merged by a human, record that."""
+        entry = self.state.get(pid)
+        if entry.get("status") != PR_OPEN or not entry.get("pr") or self.o.no_push:
+            return entry.get("status", PENDING)
+        r = self.gh("pr", "view", entry["pr"], "--json", "state", check=False)
+        if r.ok and json.loads(r.out).get("state") == "MERGED":
+            self.state.set(pid, status=MERGED)
+            self.log(f"{pid}: PR was merged by hand; continuing")
+            if not self.o.dry_run:
+                self.sync_base()
+            return MERGED
+        return PR_OPEN
+
+    # ---- manual ship ------------------------------------------------------- #
+
+    def ship_by_hand(self, p: Prompt) -> str:
+        branch = self.branch_for(p)
+        current = self.git("rev-parse", "--abbrev-ref", "HEAD").out.strip()
+        if current != branch:
+            if self.git("status", "--porcelain").out.strip():
+                raise PipelineStop(f"You are on {current} with uncommitted changes; "
+                                   f"--ship {p.id} expects branch {branch}.")
+            self.git("checkout", branch)
+        pdir = self.run_dir / p.id
+        pdir.mkdir(parents=True, exist_ok=True)
+        # Reuse the latest report from an earlier run, if any.
+        reports = sorted(self.state_dir.glob(f"runs/*/{p.id}/report.md"))
+        report_path = pdir / "report.md"
+        if reports and reports[-1] != report_path:
+            shutil.copy(reports[-1], report_path)
+        self.git("add", "-A")
+        ok, _ = self.run_checks(pdir / "checks.md", frontend=self.frontend_touched())
+        if not ok:
+            raise PipelineStop(f"Checks fail, so {p.id} was not shipped. See "
+                               f"{(pdir / 'checks.md').relative_to(self.repo)}.")
+        if self.o.dry_run:
+            self.log(f"[dry-run] checks pass; would commit, push, open and merge {p.id}")
+            return "dry-run"
+        return self.ship(p, branch, report_path, None, [RoundRecord(0)],
+                         approved_by="a human (--ship)")
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(
+        description="Run the IBPS prompts through a builder -> reviewer -> PR pipeline.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples:\n"
+               "  python tools/pipeline/pipeline.py --dry-run\n"
+               "  python tools/pipeline/pipeline.py --only P01\n"
+               "  python tools/pipeline/pipeline.py --from P05 --to P08\n"
+               "  python tools/pipeline/pipeline.py --status\n")
+    sel = ap.add_argument_group("which prompts")
+    sel.add_argument("--from", dest="start", help="start at this prompt (e.g. P05)")
+    sel.add_argument("--to", dest="end", help="stop after this prompt")
+    sel.add_argument("--only", help="run just this one prompt")
+    act = ap.add_argument_group("actions")
+    act.add_argument("--dry-run", action="store_true",
+                     help="show what would happen; no claude calls, no git changes, no GitHub")
+    act.add_argument("--status", action="store_true", help="print each prompt's state and exit")
+    act.add_argument("--ship", metavar="PID",
+                     help="you fixed this prompt by hand: run checks, then commit, push, PR, merge")
+    act.add_argument("--restart", metavar="PID",
+                     help="delete this prompt's old branch and run it from scratch")
+    act.add_argument("--no-push", action="store_true",
+                     help="commit locally after approval and stop; nothing is pushed")
+    act.add_argument("--confirm-merge", action="store_true",
+                     help="ask y/N in the terminal before every merge")
+    cfg = ap.add_argument_group("overrides (defaults come from config.toml)")
+    cfg.add_argument("--config", type=Path, default=HERE / "config.toml")
+    cfg.add_argument("--repo", type=Path, help="repository root (default: this repo)")
+    cfg.add_argument("--prompts-dir", type=Path, default=PROMPTS_DIR,
+                     help="folder with preamble.md and P01.md.. (default: tools/pipeline/prompts)")
+    cfg.add_argument("--builder-model")
+    cfg.add_argument("--reviewer-model")
+    cfg.add_argument("--max-rounds", type=int)
+    cfg.add_argument("--base")
+    cfg.add_argument("--no-wait-ci", action="store_true")
+    cfg.add_argument("--claude-bin", default=os.environ.get("PIPELINE_CLAUDE_BIN", "claude"))
+    cfg.add_argument("--gh-bin", default=os.environ.get("PIPELINE_GH_BIN", "gh"))
+    cfg.add_argument("--python", default=sys.executable,
+                     help="python used for the test checks (default: this interpreter)")
+    return ap.parse_args(argv)
+
+
+def default_repo() -> Path:
+    r = run(["git", "rev-parse", "--show-toplevel"], HERE)
+    if not r.ok:
+        raise SystemExit("Cannot find the repository root; pass --repo.")
+    return Path(r.out.strip())
+
+
+def print_status(state: State, prompts: list[Prompt]) -> None:
+    for p in prompts:
+        e = state.get(p.id)
+        extra = e.get("pr") or e.get("reason") or ""
+        print(f"{p.id}  {e['status']:<18} {p.title}{'  ' + extra if extra else ''}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parse_args(argv)
+    cfg = load_config(a.config)
+    if a.builder_model:
+        cfg["models"]["builder"] = a.builder_model
+    if a.reviewer_model:
+        cfg["models"]["reviewer"] = a.reviewer_model
+    if a.max_rounds:
+        cfg["loop"]["max_rounds"] = a.max_rounds
+    if a.base:
+        cfg["git"]["base_branch"] = a.base
+    if a.no_wait_ci:
+        cfg["ship"]["wait_for_ci"] = False
+    if cfg["models"]["builder"] == cfg["models"]["reviewer"]:
+        print("Warning: builder and reviewer use the same model.", file=sys.stderr)
+
+    repo = (a.repo or default_repo()).resolve()
+    prompts = load_prompts(a.prompts_dir)
+    by_id = {p.id: p for p in prompts}
+
+    if a.status:
+        print_status(State(repo / STATE_DIRNAME / "state.json"), prompts)
+        return 0
+
+    opts = Opts(repo=repo, cfg=cfg, dry_run=a.dry_run, no_push=a.no_push,
+                confirm_merge=a.confirm_merge, claude_bin=a.claude_bin, gh_bin=a.gh_bin,
+                python=a.python, prompts_dir=a.prompts_dir.resolve())
+    pl = Pipeline(opts)
+    lock = pl.state_dir / "lock"
+    if lock.exists() and not a.dry_run:
+        print(f"Another run seems to be active ({lock} exists, pid {lock.read_text().strip()}). "
+              "Delete the file if that run is gone.", file=sys.stderr)
+        return 2
+    if not a.dry_run:
+        lock.write_text(str(os.getpid()))
+    pl.log(f"Run {pl.run_id}: builder={cfg['models']['builder']} "
+           f"reviewer={cfg['models']['reviewer']} max_rounds={cfg['loop']['max_rounds']}"
+           f"{' DRY RUN' if a.dry_run else ''}")
+    try:
+        if a.ship:
+            pid = normalise_id(a.ship)
+            pl.preflight(allow_dirty=True)
+            pl.ship_by_hand(by_id[pid])
+            start_after = pid
+        else:
+            start_after = None
+
+        restart = normalise_id(a.restart) if a.restart else None
+        ids = [p.id for p in prompts]
+        lo = normalise_id(a.only or a.start) if (a.only or a.start) else (restart or ids[0])
+        hi = normalise_id(a.only or a.end) if (a.only or a.end) else ids[-1]
+        if lo not in by_id or hi not in by_id:
+            raise PipelineStop(f"Unknown prompt in range {lo}..{hi}")
+        selected = [p for p in prompts if lo <= p.id <= hi]
+        if start_after:
+            selected = [p for p in selected if p.id > start_after]
+
+        # Before touching git, make sure nothing earlier is waiting for a human.
+        todo = []
+        for p in selected:
+            status = pl.refresh_open_pr(p.id)
+            if status == MERGED:
+                pl.log(f"{p.id}: already merged, skipping")
+                continue
+            if status in (PR_OPEN, COMMITTED) and p.id != restart:
+                where = pl.state.get(p.id).get("pr") or pl.branch_for(p)
+                raise PipelineStop(f"{p.id} is waiting for you to merge it ({where}). "
+                                   "Merge it, then rerun to continue.")
+            if status in (NEEDS_HUMAN, RUNNING) and p.id != restart and not todo:
+                reason = pl.state.get(p.id).get("reason") or "an earlier run stopped mid-way"
+                raise PipelineStop(f"{p.id} is waiting for you ({reason}).\n"
+                                   f"  Fixed it by hand?  --ship {p.id}\n"
+                                   f"  Start it over?     --restart {p.id}")
+            todo.append(p)
+
+        if restart:
+            # Throw away the uncommitted work the pipeline left on that branch.
+            branch = pl.branch_for(by_id[restart])
+            cur = pl.git("rev-parse", "--abbrev-ref", "HEAD").out.strip()
+            if cur == branch and not a.dry_run:
+                pl.git("reset", "--hard", "-q")
+                pl.git("clean", "-fdq")
+            if not a.dry_run:
+                pl.state.set(restart, status=PENDING, reason="")
+
+        if not a.ship:
+            pl.preflight()
+
+        for p in todo:
+            pl.run_prompt(p, restart=(p.id == restart))
+        pl.log(f"Done. Total spend this run: ${pl.total_cost:.2f}")
+        return 0
+    except PipelineStop as e:
+        pl.log(f"STOPPED: {e}")
+        pl.log(f"Total spend this run: ${pl.total_cost:.2f}. Logs: {pl.run_dir}")
+        return 1
+    except KeyboardInterrupt:
+        pl.log("Interrupted. The current prompt's work is left uncommitted on its branch.")
+        return 130
+    finally:
+        if not a.dry_run and lock.exists():
+            lock.unlink()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
