@@ -6,13 +6,18 @@ from typing import List, Optional, Dict, Any
 from app.domain.location import is_clubbed
 from app.domain.models import BlockWindow, MaintenanceTask, ScheduledTask
 from app.domain.enums import Department
+from app.config import settings
+from app.domain.models import BlockPlan
 from app.optimization.block_timing import crew_in_use
+from app.optimization.traffic_gaps import build_block_slot_grid, corridor_traffic_gaps
 from app.schemas.blocks import (
     BlockItemResponse,
     BlockDetailResponse,
     BlockTaskAssignmentSummary,
     BlockTrainImpactSummary,
     BlockFreightImpactSummary,
+    TimeWindowResponse,
+    TrainPathResponse,
 )
 from app.services.state_service import get_state
 
@@ -32,11 +37,58 @@ def _peak_crew(block: BlockWindow, b_tasks: List[ScheduledTask], tasks: Dict[str
     return max(crew_in_use(placed, s, e) for s, e, _ in placed)
 
 
+def _traffic_gaps(blocks: List[BlockWindow], trains) -> Dict[str, List[TimeWindowResponse]]:
+    """Usable traffic gaps (no priority-1 train, on the slot grid, >= minimum length) per block."""
+    timing = settings.block_timing
+    corridor_gaps = corridor_traffic_gaps(blocks, trains)
+    result: Dict[str, List[TimeWindowResponse]] = {}
+    for block in blocks:
+        grid = build_block_slot_grid(
+            block, trains, [], corridor_gaps,
+            slot_minutes=timing.slot_minutes, min_block_minutes=timing.min_block_minutes,
+        )
+        result[block.block_id] = [TimeWindowResponse(start_time=s, end_time=e) for s, e in grid.gap_windows()]
+    return result
+
+
+def _possession(plan: Optional[BlockPlan], block: BlockWindow, used: bool) -> Dict[str, Any]:
+    """Possession fields of a block in the active plan."""
+    if plan is None or not used:
+        return {}
+    chosen = plan.block_windows.get(block.block_id)
+    start, end = (chosen.start_time, chosen.end_time) if chosen else (block.start_time, block.end_time)
+    return {
+        "possession_start_time": start,
+        "possession_end_time": end,
+        "possession_hours": round((end - start).total_seconds() / 3600.0, 2),
+        "timing_chosen_by_solver": chosen is not None,
+    }
+
+
 def _is_clubbed(b_tasks: List[ScheduledTask], tasks: Dict[str, MaintenanceTask]) -> bool:
     return is_clubbed((tasks[st.task_id].department, tasks[st.task_id].section_id) for st in b_tasks if st.task_id in tasks)
 
 
 class BlockService:
+    @staticmethod
+    def get_train_paths(corridor: Optional[str] = None) -> List[TrainPathResponse]:
+        """Timetabled train paths, optionally for one corridor, sorted by start time."""
+        state = get_state()
+        return [
+            TrainPathResponse(
+                train_id=t.train_id,
+                corridor_id=t.corridor_id,
+                train_type=t.train_type,
+                direction=t.direction,
+                start_time=t.start_time,
+                end_time=t.end_time,
+                operational_priority=t.operational_priority,
+                disruption_penalty=t.disruption_penalty,
+            )
+            for t in sorted(state.trains, key=lambda t: (t.start_time, t.train_id))
+            if not corridor or t.corridor_id.lower() == corridor.lower()
+        ]
+
     @staticmethod
     def get_blocks(corridor: Optional[str] = None) -> List[BlockItemResponse]:
         state = get_state()
@@ -46,6 +98,7 @@ class BlockService:
         opt_plan = state.optimized_plan
         scheduled_tasks = opt_plan.scheduled_tasks if opt_plan else []
 
+        gaps = _traffic_gaps(blocks, trains)
         results = []
         for block in blocks:
             if corridor and block.corridor_id.lower() != corridor.lower():
@@ -87,6 +140,8 @@ class BlockService:
                 is_multi_department_clubbed=_is_clubbed(b_tasks, tasks),
                 scheduled_tasks_count=len(b_tasks),
                 train_disruption_cost=round(train_cost, 1),
+                traffic_gaps=gaps.get(block.block_id, []),
+                **_possession(opt_plan, block, bool(b_tasks)),
             ))
 
         # Sort by start_time ascending
@@ -186,6 +241,8 @@ class BlockService:
             is_multi_department_clubbed=clubbed,
             scheduled_tasks_count=len(b_tasks),
             train_disruption_cost=round(train_cost, 1),
+            traffic_gaps=_traffic_gaps([block], trains).get(block.block_id, []),
+            **_possession(opt_plan, block, bool(b_tasks)),
         )
 
         if clubbed:

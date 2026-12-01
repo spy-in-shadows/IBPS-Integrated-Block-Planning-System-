@@ -17,6 +17,8 @@ from ortools.sat.python import cp_model
 from app.domain.models import (
     MaintenanceTask,
     BlockWindow,
+    CandidateEvaluation,
+    ChosenBlockWindow,
     TrainMovement,
     GoodsForecast,
     ScheduledTask,
@@ -36,6 +38,8 @@ from app.domain.enums import (
     TrafficDensity,
 )
 from app.config import (
+    BLOCK_TIMING_FIXED,
+    BLOCK_TIMING_FLEXIBLE,
     AppConfig,
     OptimizationObjectiveWeights,
     PossessionPassSettings,
@@ -45,6 +49,7 @@ from app.config import (
 from app.domain.location import clubbing_key
 from app.optimization.block_timing import left_shift
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.traffic_gaps import BlockSlotGrid, build_block_slot_grid, corridor_traffic_gaps
 from app.scoring.priority_engine import PriorityEngine
 
 
@@ -75,6 +80,70 @@ class BlockPlanOptimizer:
         self.block_map = {b.block_id: b for b in self.blocks}
         self.candidate_model = CandidateModel(self.tasks, self.blocks, self.trains, self.goods)
         self.last_diagnostic_report: Optional[SolverDiagnosticReport] = None
+        # Flexible block timing: slot grids per block (built on first use) and, after a
+        # flexible solve, the optional interval variable of each block (for inspection).
+        self._slot_grids: Optional[Dict[str, BlockSlotGrid]] = None
+        self._gap_candidate_model: Optional[CandidateModel] = None
+        self.block_intervals: Dict[str, cp_model.IntervalVar] = {}
+
+    # -----------------------------------------------------------------
+    # Flexible block timing helpers
+    # -----------------------------------------------------------------
+    def slot_grids(self) -> Dict[str, BlockSlotGrid]:
+        """Per-block slot grid with usable traffic gaps and per-slot costs (flexible mode)."""
+        if self._slot_grids is None:
+            timing = self.config.block_timing
+            gaps = corridor_traffic_gaps(self.blocks, self.trains)
+            self._slot_grids = {
+                b_id: build_block_slot_grid(
+                    b, self.trains, self.goods, gaps,
+                    slot_minutes=timing.slot_minutes, min_block_minutes=timing.min_block_minutes,
+                )
+                for b_id, b in self.block_map.items()
+            }
+        return self._slot_grids
+
+    def evaluate_flexible_pair(self, task: MaintenanceTask, block: BlockWindow) -> CandidateEvaluation:
+        """Candidate check for flexible timing.
+
+        Same checks as the fixed-window candidate model, except that premium trains do
+        not reject the whole window: the possession only has to fit in a traffic gap.
+        The task must fit in the longest gap, and the time-window checks use the span
+        from the first gap start to the last gap end.
+        """
+        grid = self.slot_grids()[block.block_id]
+        timing = self.config.block_timing
+        if not grid.gaps:
+            _, premium = self.candidate_model.has_hard_train_conflict(block)
+            return CandidateEvaluation(
+                task_id=task.task_id,
+                block_id=block.block_id,
+                feasible=False,
+                reasons=[
+                    f"TRAIN_CONFLICT: No gap of at least {timing.min_block_minutes} min without a "
+                    f"priority-1 train inside block '{block.block_id}'"
+                ] + premium,
+            )
+        if self._gap_candidate_model is None:
+            # Premium trains are handled by the gaps, so the train check is left out here.
+            self._gap_candidate_model = CandidateModel(self.tasks, self.blocks, [], self.goods)
+        hull_start, hull_end = grid.hull
+        span = block.model_copy(update={"start_time": hull_start, "end_time": hull_end})
+        evaluation = self._gap_candidate_model.evaluate_pair(task, span)
+        reasons = [
+            r for r in evaluation.reasons
+            if not r.startswith("FEASIBLE_CANDIDATE") and not r.startswith("DURATION_EXCEEDED")
+        ]
+        longest = grid.max_gap_slots * grid.slot_minutes
+        if task.estimated_duration_min > longest:
+            reasons.append(
+                f"DURATION_EXCEEDED: Task requires {task.estimated_duration_min} min, longest traffic gap "
+                f"in block is {longest} min"
+            )
+        feasible = not reasons
+        if feasible:
+            reasons.append("FEASIBLE_CANDIDATE: All physical, temporal, safety and operational checks passed.")
+        return CandidateEvaluation(task_id=task.task_id, block_id=block.block_id, feasible=feasible, reasons=reasons)
 
     def _compute_block_train_disruption(self, block: BlockWindow) -> float:
         """Calculates total disruption penalty if block is activated."""
@@ -100,6 +169,53 @@ class BlockPlanOptimizer:
         return cost
 
     @staticmethod
+    def _slot_goods_cost(grid: BlockSlotGrid, slot: int, obj_weights: OptimizationObjectiveWeights) -> int:
+        """Scaled goods-traffic penalty of possessing one slot."""
+        return int(round(grid.goods_cost[slot] * obj_weights.goods_traffic_penalty_multiplier))
+
+    def _slot_signatures(self, grid: BlockSlotGrid, obj_weights: OptimizationObjectiveWeights) -> List[Tuple[int, frozenset]]:
+        """Per slot: (goods cost, trains running in it). Slots with equal signatures cost the same."""
+        trains_by_slot: Dict[int, Set[int]] = defaultdict(set)
+        for trn_idx, trn_slots in grid.train_slots.items():
+            for k in trn_slots:
+                trains_by_slot[k].add(trn_idx)
+        return [
+            (self._slot_goods_cost(grid, k, obj_weights), frozenset(trains_by_slot.get(k, ())))
+            for k in range(grid.n_slots)
+        ]
+
+    def _window_cost(self, grid: BlockSlotGrid, start: int, end: int, obj_weights: OptimizationObjectiveWeights) -> int:
+        """Scaled train + goods penalty of possessing slots [start, end) (as in the objective)."""
+        goods = sum(self._slot_goods_cost(grid, k, obj_weights) for k in range(start, end))
+        trains = sum(
+            int(round(self.trains[idx].disruption_penalty * obj_weights.train_disruption_penalty_multiplier / 10.0))
+            for idx, trn_slots in grid.train_slots.items()
+            if any(start <= k < end for k in trn_slots)
+        )
+        return goods + trains
+
+    def _shift_left_at_equal_cost(
+        self, grid: BlockSlotGrid, start: int, end: int, obj_weights: OptimizationObjectiveWeights
+    ) -> int:
+        """Earliest start slot reachable by one-slot left shifts inside the gap, each keeping
+        the possession's cost unchanged."""
+        cost = self._window_cost(grid, start, end, obj_weights)
+        while start > 0 and grid.allowed[start - 1]:
+            if self._window_cost(grid, start - 1, end - 1, obj_weights) != cost:
+                break
+            start, end = start - 1, end - 1
+        return start
+
+    @staticmethod
+    def _value(solver: cp_model.CpSolver, expr: Any) -> int:
+        """Solver value of a linear expression; None counts as 0 and plain ints pass through."""
+        if expr is None:
+            return 0
+        if isinstance(expr, int):
+            return expr
+        return int(solver.Value(expr))
+
+    @staticmethod
     def _gap_pct(objective: float, bound: float) -> float:
         """Relative gap between the best objective and CP-SAT's best bound, in percent."""
         return round(abs(bound - objective) / max(1.0, abs(objective)) * 100.0, 4)
@@ -112,6 +228,7 @@ class BlockPlanOptimizer:
         minimize_possession: Optional[bool] = None,
         hard_pins: Optional[Dict[str, str]] = None,
         solution_hint: Optional[Dict[str, str]] = None,
+        block_timing: Optional[str] = None,
     ) -> BlockPlan:
         """
         Builds and solves the CP-SAT model.
@@ -125,6 +242,9 @@ class BlockPlanOptimizer:
         - minimize_possession: Run the lexicographic second pass that minimises block-hours
           while keeping the pass-1 objective within the configured retention ratio.
           None uses `config.possession_pass.enabled`. Ignored when enable_objective is False.
+        - block_timing: "flexible" (the solver chooses each used block's start and length
+          inside a traffic gap of its window) or "fixed" (a used block is possessed for its
+          whole window). None uses `config.block_timing.mode`.
         """
         solve_started = time.perf_counter()
         model = cp_model.CpModel()
@@ -133,6 +253,14 @@ class BlockPlanOptimizer:
         possession_settings: PossessionPassSettings = self.config.possession_pass
         if minimize_possession is None:
             minimize_possession = possession_settings.enabled
+        timing_mode = block_timing or self.config.block_timing.mode
+        if timing_mode not in (BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE):
+            raise ValueError(f"block_timing must be 'fixed' or 'flexible', got {timing_mode!r}")
+        flexible = timing_mode == BLOCK_TIMING_FLEXIBLE
+        grids = self.slot_grids() if flexible else {}
+        slot_min = self.config.block_timing.slot_minutes
+        min_slots = max(1, -(-self.config.block_timing.min_block_minutes // slot_min))
+        self.block_intervals = {}
 
         # -------------------------------------------------------------
         # 1. CANDIDATE FEASIBILITY & DECISION VARIABLES x[i, j]
@@ -151,7 +279,10 @@ class BlockPlanOptimizer:
         total_pairs = len(self.task_map) * len(self.block_map)
         for t_id, task in self.task_map.items():
             for b_id, block in self.block_map.items():
-                eval_res = self.candidate_model.evaluate_pair(task, block)
+                eval_res = (
+                    self.evaluate_flexible_pair(task, block) if flexible
+                    else self.candidate_model.evaluate_pair(task, block)
+                )
                 if eval_res.feasible:
                     var = model.NewBoolVar(f"x_{t_id}_{b_id}")
                     x[(t_id, b_id)] = var
@@ -189,6 +320,74 @@ class BlockPlanOptimizer:
                 model.Add(b_used_var == 0)
             block_used[b_id] = b_used_var
 
+        # Flexible block timing: each block is an optional interval on its slot grid.
+        # blk_start / blk_end are slot indexes, blk_len the number of slots possessed
+        # (min_slots .. longest gap when used, 0 when not). active[b][k] is 1 exactly
+        # for the slots in [blk_start, blk_end): every active slot lies in that range and
+        # there are blk_len of them. Slots outside the traffic gaps have no variable (they
+        # are never active), so a chosen possession always lies inside one gap.
+        blk_start: Dict[str, cp_model.IntVar] = {}
+        blk_end: Dict[str, cp_model.IntVar] = {}
+        blk_len: Dict[str, cp_model.IntVar] = {}
+        active: Dict[str, Dict[int, cp_model.IntVar]] = {}
+        timing_vars: List[cp_model.IntVar] = []
+        if flexible:
+            for b_id in self.block_map:
+                grid = grids[b_id]
+                used = block_used[b_id]
+                n = grid.n_slots
+                max_len = grid.max_gap_slots
+                start_v = model.NewIntVar(0, n, f"blk_start_{b_id}")
+                end_v = model.NewIntVar(0, n, f"blk_end_{b_id}")
+                len_v = model.NewIntVar(0, max_len, f"blk_len_{b_id}")
+                model.Add(end_v == start_v + len_v)
+                if max_len < min_slots:
+                    model.Add(used == 0)
+                else:
+                    model.Add(len_v >= min_slots).OnlyEnforceIf(used)
+                model.Add(len_v == 0).OnlyEnforceIf(used.Not())
+                model.Add(start_v == 0).OnlyEnforceIf(used.Not())
+                self.block_intervals[b_id] = model.NewOptionalIntervalVar(
+                    start_v, len_v, end_v, used, f"blk_iv_{b_id}"
+                )
+                slots: Dict[int, cp_model.IntVar] = {}
+                for k in range(n):
+                    if not grid.allowed[k]:
+                        continue
+                    a = model.NewBoolVar(f"active_{b_id}_{k}")
+                    model.Add(start_v <= k).OnlyEnforceIf(a)
+                    model.Add(end_v >= k + 1).OnlyEnforceIf(a)
+                    model.AddImplication(a, used)
+                    slots[k] = a
+                if slots:
+                    model.Add(sum(slots.values()) == len_v)
+                else:
+                    model.Add(len_v == 0)
+                blk_start[b_id], blk_end[b_id], blk_len[b_id], active[b_id] = start_v, end_v, len_v, slots
+                timing_vars += [start_v, end_v, len_v, *slots.values()]
+
+                # Symmetry breaking (dominance). Split each gap into segments of slots with
+                # the same cost (same goods cost, same trains). If both ends of a possession
+                # sit inside a segment, shifting it one slot left or right keeps every task
+                # feasible (tasks move with it; time-window and precedence checks use the
+                # whole window) and one of the two shifts does not raise the cost. So some
+                # optimal plan starts on a segment start or ends on a segment end.
+                sigs = self._slot_signatures(grid, obj_weights)
+                seg_starts, seg_ends = [], []
+                for g_start, g_end in grid.gaps:
+                    for k in range(g_start, g_end):
+                        if k == g_start or sigs[k] != sigs[k - 1]:
+                            seg_starts.append(k)
+                        if k + 1 == g_end or sigs[k + 1] != sigs[k]:
+                            seg_ends.append(k + 1)
+                if seg_starts:
+                    at_start = model.NewBoolVar(f"blk_seg_start_{b_id}")
+                    at_end = model.NewBoolVar(f"blk_seg_end_{b_id}")
+                    model.AddLinearExpressionInDomain(start_v, cp_model.Domain.FromValues(seg_starts)).OnlyEnforceIf(at_start)
+                    model.AddLinearExpressionInDomain(end_v, cp_model.Domain.FromValues(seg_ends)).OnlyEnforceIf(at_end)
+                    model.AddBoolOr([at_start, at_end, used.Not()])
+                    timing_vars += [at_start, at_end]
+
         # -------------------------------------------------------------
         # 2. HARD CONSTRAINTS
         # -------------------------------------------------------------
@@ -219,8 +418,23 @@ class BlockPlanOptimizer:
                 )
                 demands.append(task.crew_required)
                 start_vars[(t_id, b_id)] = start
+                if flexible:
+                    # The task works inside the chosen possession, not just the window.
+                    offset = grids[b_id].offset_minutes
+                    model.Add(start >= offset + slot_min * blk_start[b_id]).OnlyEnforceIf(var)
+                    model.Add(start + duration <= offset + slot_min * blk_end[b_id]).OnlyEnforceIf(var)
+                    # Same fact as a plain linear cut (strong in the LP relaxation).
+                    model.Add(slot_min * blk_len[b_id] >= duration * var)
             if not intervals:
                 continue
+            energy = sum(
+                var * self.task_map[t_id].crew_required * self.task_map[t_id].estimated_duration_min
+                for t_id, var in x_by_block[b_id]
+            )
+            if flexible:
+                # Crew-minutes used fit in capacity x chosen length (redundant, helps the LP
+                # tie the possession length to the work in it).
+                model.Add(energy <= block.resource_capacity * slot_min * blk_len[b_id])
             # The cumulative can only bind if the largest crews that fit in the block's
             # task slots add up to more than the capacity; otherwise skip it (and the
             # search over start times it would add).
@@ -230,19 +444,41 @@ class BlockPlanOptimizer:
             model.AddCumulative(intervals, demands, block.resource_capacity)
             # Redundant energy cut (crew-minutes used <= capacity x block minutes); it
             # implies nothing new but gives the LP relaxation the time limit directly.
-            model.Add(
-                sum(
-                    var * self.task_map[t_id].crew_required * self.task_map[t_id].estimated_duration_min
-                    for t_id, var in x_by_block[b_id]
-                )
-                <= block.resource_capacity * block_minutes
-            )
+            model.Add(energy <= block.resource_capacity * block_minutes)
 
         # Constraint 3: Available task slots capacity per block
         for b_id, block in self.block_map.items():
             slot_terms = [var for _, var in x_by_block[b_id]]
             if slot_terms:
                 model.Add(sum(slot_terms) <= block.available_capacity)
+                if flexible and b_id in blk_len:
+                    # Redundant cuts for flexible timing (tighten the LP bound on possession
+                    # length): the slots exist only if the block is used, and at most
+                    # available_capacity tasks, each no longer than the possession, fit in it.
+                    model.Add(sum(slot_terms) <= block.available_capacity * block_used[b_id])
+                    model.Add(
+                        sum(var * self.task_map[t_id].estimated_duration_min for t_id, var in x_by_block[b_id])
+                        <= block.available_capacity * slot_min * blk_len[b_id]
+                    )
+                    # Order encoding of the length: ge[L] <=> possession >= L slots. A task
+                    # needing L slots only fits if ge[L], and at most available_capacity
+                    # tasks needing >= L slots fit in the block.
+                    max_len = grids[b_id].max_gap_slots
+                    ge = [model.NewBoolVar(f"blk_ge_{b_id}_{lvl}") for lvl in range(1, max_len + 1)]
+                    for lvl in range(1, len(ge)):
+                        model.AddImplication(ge[lvl], ge[lvl - 1])
+                    model.Add(blk_len[b_id] == sum(ge))
+                    timing_vars.extend(ge)
+                    need = {
+                        t_id: max(min_slots, -(-self.task_map[t_id].estimated_duration_min // slot_min))
+                        for t_id, _ in x_by_block[b_id]
+                    }
+                    for t_id, var in x_by_block[b_id]:
+                        model.AddImplication(var, ge[need[t_id] - 1])
+                    for lvl in sorted(set(need.values())):
+                        long_tasks = [var for t_id, var in x_by_block[b_id] if need[t_id] >= lvl]
+                        if len(long_tasks) > 1:
+                            model.Add(sum(long_tasks) <= block.available_capacity * ge[lvl - 1])
 
         # Constraint 4: Precedence Dependencies
         for t_id, task in self.task_map.items():
@@ -317,10 +553,58 @@ class BlockPlanOptimizer:
                 model.Add(extra_dept_var == sum(dept_vars) - any_dept)
                 extra_depts_list.append((b_id, extra_dept_var))
 
-        # Per-block train-disruption and goods-traffic costs, computed once and reused by
-        # the objective and the breakdown (each scans every train / forecast).
-        block_train_disruption = {b_id: self._compute_block_train_disruption(b) for b_id, b in self.block_map.items()}
-        block_goods_cost = {b_id: self._compute_block_goods_traffic_cost(b) for b_id, b in self.block_map.items()}
+        # -------------------------------------------------------------
+        # 3b. INTERVAL-DEPENDENT COSTS (block hours, train disruption, goods traffic)
+        # -------------------------------------------------------------
+        # Fixed windows: a used block costs its whole window. Flexible timing: the costs
+        # follow the chosen interval. Block hours = possessed slots; each lower-priority
+        # train is disrupted (once) if any slot it runs in is possessed; goods cost is
+        # pro-rated per possessed slot (precomputed per 15-min slot in the slot grid).
+        # Each term is one linear expression, reused by the objective, pass 2 and the
+        # objective breakdown.
+        block_hours_terms = []
+        train_terms = []
+        goods_terms = []
+        block_minutes_terms = []
+        if flexible:
+            per_slot_hour_cost = int(round(obj_weights.block_usage_penalty_per_hour * slot_min / 60.0))
+            for b_id in self.block_map:
+                grid = grids[b_id]
+                if not active[b_id]:
+                    continue
+                block_minutes_terms.append(blk_len[b_id] * slot_min)
+                block_hours_terms.append(blk_len[b_id] * per_slot_hour_cost)
+                for trn_idx, trn_slots in grid.train_slots.items():
+                    trn = self.trains[trn_idx]
+                    cost = int(round(trn.disruption_penalty * obj_weights.train_disruption_penalty_multiplier / 10.0))
+                    if cost <= 0:
+                        continue
+                    hit = model.NewBoolVar(f"train_hit_{b_id}_{trn.train_id}_{trn_idx}")
+                    hit_slots = [active[b_id][k] for k in trn_slots if k in active[b_id]]
+                    for a in hit_slots:
+                        model.AddImplication(a, hit)
+                    model.Add(hit <= sum(hit_slots))
+                    timing_vars.append(hit)
+                    train_terms.append(hit * cost)
+                for k, a in active[b_id].items():
+                    cost = self._slot_goods_cost(grid, k, obj_weights)
+                    if cost > 0:
+                        goods_terms.append(a * cost)
+        else:
+            for b_id, block in self.block_map.items():
+                used = block_used[b_id]
+                block_minutes_terms.append(used * int(round(block.duration_minutes)))
+                block_hours_terms.append(used * int(round(block.duration_hours * obj_weights.block_usage_penalty_per_hour)))
+                disruption = self._compute_block_train_disruption(block)
+                if disruption > 0:
+                    train_terms.append(used * int(round(disruption * obj_weights.train_disruption_penalty_multiplier / 10.0)))
+                goods_cost = self._compute_block_goods_traffic_cost(block)
+                if goods_cost > 0:
+                    goods_terms.append(used * (goods_cost * obj_weights.goods_traffic_penalty_multiplier))
+        block_hours_expr = sum(block_hours_terms) if block_hours_terms else None
+        train_expr = sum(train_terms) if train_terms else None
+        goods_expr = sum(goods_terms) if goods_terms else None
+        total_block_minutes_expr = sum(block_minutes_terms) if block_minutes_terms else 0
 
         # -------------------------------------------------------------
         # 4. SOFT OBJECTIVE FUNCTION
@@ -364,36 +648,11 @@ class BlockPlanOptimizer:
             if clubbing_terms:
                 objective_terms.append(sum(clubbing_terms))
 
-            # Term E: Penalty for total block hours used
-            block_hour_penalty_terms = []
-            for b_id, b_used_var in block_used.items():
-                block = self.block_map[b_id]
-                dur_hours_scaled = int(round(block.duration_hours * obj_weights.block_usage_penalty_per_hour))
-                block_hour_penalty_terms.append(b_used_var * dur_hours_scaled)
-            if block_hour_penalty_terms:
-                objective_terms.append(-sum(block_hour_penalty_terms))
-
-            # Term F: Penalty for train operational disruption
-            train_penalty_terms = []
-            for b_id, b_used_var in block_used.items():
-                block = self.block_map[b_id]
-                disruption = block_train_disruption[b_id]
-                if disruption > 0:
-                    scaled_disp = int(round(disruption * obj_weights.train_disruption_penalty_multiplier / 10.0))
-                    train_penalty_terms.append(b_used_var * scaled_disp)
-            if train_penalty_terms:
-                objective_terms.append(-sum(train_penalty_terms))
-
-            # Term G: Penalty for goods traffic density
-            goods_penalty_terms = []
-            for b_id, b_used_var in block_used.items():
-                block = self.block_map[b_id]
-                cost = block_goods_cost[b_id]
-                if cost > 0:
-                    scaled_goods = cost * obj_weights.goods_traffic_penalty_multiplier
-                    goods_penalty_terms.append(b_used_var * scaled_goods)
-            if goods_penalty_terms:
-                objective_terms.append(-sum(goods_penalty_terms))
+            # Terms E, F, G: penalties for block hours, train disruption and goods traffic
+            # (whole window when fixed, chosen interval when flexible; see 3b).
+            for penalty_expr in (block_hours_expr, train_expr, goods_expr):
+                if penalty_expr is not None:
+                    objective_terms.append(-penalty_expr)
 
             # Term H: Soft pinning for what-if re-planning
             if pinned_assignments:
@@ -457,11 +716,7 @@ class BlockPlanOptimizer:
             allowed_loss = int(math.floor(abs(primary_best) * (1.0 - ratio)))
             objective_floor = primary_best - allowed_loss
 
-            block_minutes = {
-                b_id: int(round((blk.end_time - blk.start_time).total_seconds() / 60.0))
-                for b_id, blk in self.block_map.items()
-            }
-            pass1_block_minutes = sum(solver.Value(block_used[b]) * block_minutes[b] for b in block_used)
+            pass1_block_minutes = self._value(solver, total_block_minutes_expr)
             critical_ids = [
                 t for t in is_scheduled
                 if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
@@ -476,6 +731,8 @@ class BlockPlanOptimizer:
             for var in block_used.values():
                 model.AddHint(var, solver.Value(var))
             for var in start_vars.values():
+                model.AddHint(var, solver.Value(var))
+            for var in timing_vars:
                 model.AddHint(var, solver.Value(var))
 
             model.Add(objective_expr >= objective_floor)
@@ -499,8 +756,7 @@ class BlockPlanOptimizer:
             # [objective_floor, primary_bound], so a weight larger than that span makes one
             # block-minute always worth more than any objective gain.
             tie_break_weight = max(1, primary_bound - objective_floor + 1)
-            total_block_minutes = sum(block_used[b] * block_minutes[b] for b in block_used)
-            model.Minimize(total_block_minutes * tie_break_weight - objective_expr)
+            model.Minimize(total_block_minutes_expr * tie_break_weight - objective_expr)
 
             solver2 = make_solver(possession_settings.time_limit_seconds)
             status2 = solver2.Solve(model)
@@ -544,33 +800,66 @@ class BlockPlanOptimizer:
         scheduled_tasks: List[ScheduledTask] = []
         unscheduled_tasks: List[str] = []
         blocks_used_set: Set[str] = set()
+        chosen_windows: Dict[str, ChosenBlockWindow] = {}
 
         if status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            # Task start times inside each block. CP-SAT returns some feasible start for
-            # every assigned task; shift each task as early as the crew limit allows so the
-            # reported times are compact and do not depend on which start the solver picked.
+            # Possession of each used block: the chosen interval (flexible) or the whole
+            # window (fixed), as (start datetime, minutes from block start, length minutes).
+            possession: Dict[str, Tuple[datetime, int, int]] = {}
+            for b_id, block in self.block_map.items():
+                if solver.Value(block_used[b_id]) != 1:
+                    continue
+                if flexible:
+                    grid = grids[b_id]
+                    s_slot, e_slot = solver.Value(blk_start[b_id]), solver.Value(blk_end[b_id])
+                    # Report the earliest placement of the same cost: the possession (and the
+                    # tasks in it) moves left while that leaves its cost unchanged.
+                    shifted = self._shift_left_at_equal_cost(grid, s_slot, e_slot, obj_weights)
+                    win_start = grid.slot_time(shifted)
+                    win_end = grid.slot_time(shifted + e_slot - s_slot)
+                    chosen_windows[b_id] = ChosenBlockWindow(block_id=b_id, start_time=win_start, end_time=win_end)
+                    possession[b_id] = (
+                        win_start, grid.offset_minutes + slot_min * s_slot, slot_min * (e_slot - s_slot)
+                    )
+                else:
+                    possession[b_id] = (block.start_time, 0, block.duration_minutes)
+
+            # Task start times inside each possession. CP-SAT returns some feasible start
+            # for every assigned task; shift each task as early as the crew limit allows so
+            # the reported times are compact and do not depend on which start the solver picked.
             task_start_min: Dict[str, int] = {}
             for b_id, block in self.block_map.items():
+                if b_id not in possession:
+                    continue
+                _, offset, length = possession[b_id]
                 items = [
-                    (t_id, solver.Value(start_vars[(t_id, b_id)]),
+                    (t_id, solver.Value(start_vars[(t_id, b_id)]) - offset,
                      self.task_map[t_id].estimated_duration_min, self.task_map[t_id].crew_required)
                     for t_id, var in x_by_block[b_id]
                     if solver.Value(var) == 1
                 ]
                 if items:
-                    task_start_min.update(left_shift(items, block.resource_capacity, block.duration_minutes))
+                    task_start_min.update(left_shift(items, block.resource_capacity, length))
 
             for (t_id, b_id), var in x.items():
                 if solver.Value(var) == 1:
                     block = self.block_map[b_id]
                     task = self.task_map[t_id]
                     blocks_used_set.add(b_id)
-                    task_start = block.start_time + timedelta(minutes=task_start_min[t_id])
+                    win_start = possession[b_id][0]
+                    task_start = win_start + timedelta(minutes=task_start_min[t_id])
                     task_end = task_start + timedelta(minutes=task.estimated_duration_min)
                     pin_note = (
                         " Pinned by planner (hard constraint)."
                         if hard_pins and hard_pins.get(t_id) == b_id else ""
                     )
+                    window_note = ""
+                    if b_id in chosen_windows:
+                        cw = chosen_windows[b_id]
+                        window_note = (
+                            f", possession {cw.start_time.strftime('%H:%M')}-{cw.end_time.strftime('%H:%M')} "
+                            f"chosen inside window {block.start_time.strftime('%H:%M')}-{block.end_time.strftime('%H:%M')}"
+                        )
 
                     scheduled_tasks.append(
                         ScheduledTask(
@@ -580,7 +869,8 @@ class BlockPlanOptimizer:
                             scheduled_end=task_end,
                             status=TaskStatus.SCHEDULED,
                             explanation=(
-                                f"Assigned to {b_id} on corridor {block.corridor_id} ({block.traffic_density.value} traffic), "
+                                f"Assigned to {b_id} on corridor {block.corridor_id} ({block.traffic_density.value} traffic)"
+                                f"{window_note}, "
                                 f"working {task_start.strftime('%H:%M')}-{task_end.strftime('%H:%M')}"
                                 f"{' in section ' + task.section_id if task.section_id else ''}. "
                                 f"Task Priority: {task.priority_score:.1f} ({task.priority_band.value if task.priority_band else 'ROUTINE'}). "
@@ -607,9 +897,9 @@ class BlockPlanOptimizer:
                     if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
                 )
                 val_club = sum(solver.Value(extra_var) * obj_weights.clubbing_bonus_per_extra_dept for b, extra_var in extra_depts_list)
-                val_b_hour = sum(solver.Value(block_used[b]) * int(round(self.block_map[b].duration_hours * obj_weights.block_usage_penalty_per_hour)) for b in block_used)
-                val_train = sum(solver.Value(block_used[b]) * int(round(block_train_disruption[b] * obj_weights.train_disruption_penalty_multiplier / 10.0)) for b in block_used)
-                val_goods = sum(solver.Value(block_used[b]) * (block_goods_cost[b] * obj_weights.goods_traffic_penalty_multiplier) for b in block_used)
+                val_b_hour = self._value(solver, block_hours_expr)
+                val_train = self._value(solver, train_expr)
+                val_goods = self._value(solver, goods_expr)
 
                 obj_breakdown["priority_completion_term"] = float(val_prio)
                 obj_breakdown["critical_bonus_term"] = float(val_crit_bonus)
@@ -675,7 +965,10 @@ class BlockPlanOptimizer:
             completed_priority_score=0.0,
             priority_score_completion_pct=0.0,
             blocks_used_count=len(blocks_used),
-            total_block_hours=sum(self.block_map[b_id].duration_hours for b_id in blocks_used),
+            total_block_hours=sum(
+                chosen_windows[b_id].duration_hours if b_id in chosen_windows else self.block_map[b_id].duration_hours
+                for b_id in blocks_used
+            ),
             train_conflicts_count=0,
             total_train_disruption_penalty=0.0,
             average_block_utilization_pct=0.0,
@@ -700,6 +993,8 @@ class BlockPlanOptimizer:
             unscheduled_tasks=unscheduled_tasks,
             blocks_used=blocks_used,
             metrics=dummy_metrics,
+            block_timing=timing_mode,
+            block_windows=chosen_windows,
             warnings=warnings,
             solver_status=solver_status,
             objective_breakdown=obj_breakdown,

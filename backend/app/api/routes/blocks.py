@@ -5,7 +5,7 @@ API Router - Corridor Block Windows & Possession Details.
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.schemas.blocks import BlockItemResponse, BlockDetailResponse
+from app.schemas.blocks import BlockItemResponse, BlockDetailResponse, TrainPathResponse
 from app.services.block_service import BlockService
 
 router = APIRouter(tags=["Block Windows"])
@@ -21,6 +21,18 @@ def list_blocks(
     corridor: Optional[str] = Query(None, description="Filter by corridor ID (e.g. CSTM-KYN, KYN-PUN, NDLS-GZB)"),
 ):
     return BlockService.get_blocks(corridor=corridor)
+
+
+@router.get(
+    "/trains",
+    response_model=List[TrainPathResponse],
+    summary="List Train Paths",
+    description="Lists timetabled train paths (sorted by start time) so block possessions can be drawn over them.",
+)
+def list_train_paths(
+    corridor: Optional[str] = Query(None, description="Filter by corridor ID"),
+):
+    return BlockService.get_train_paths(corridor=corridor)
 
 
 @router.get(

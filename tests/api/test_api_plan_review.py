@@ -5,7 +5,8 @@ A plan moves DRAFT -> REVIEWED -> APPROVED (or REJECTED). While DRAFT the planne
 pin, unpin and move tasks; moves are checked against candidate feasibility and block
 capacity. Re-optimising keeps every pin as a hard constraint. Every action is logged.
 
-Demo-fixture facts used below: the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
+Demo-fixture facts used below hold for the fixed-window plan (objective_profile
+"fixed_windows"), which each test client generates first: the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
 empty, and TASK-ENG-002 (scheduled in BLK-KP-NIGHT-02) and the unscheduled TASK-ENG-006
 both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
 """
@@ -34,7 +35,10 @@ UNSCHEDULED_TASK = "TASK-ENG-006"
 
 @pytest.fixture
 def client():
-    return TestClient(app, headers={WORKSPACE_HEADER: f"review-{uuid.uuid4().hex[:12]}"})
+    test_client = TestClient(app, headers={WORKSPACE_HEADER: f"review-{uuid.uuid4().hex[:12]}"})
+    res = test_client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "fixed_windows"})
+    assert res.status_code == 200, res.text
+    return test_client
 
 
 def _plan(client):

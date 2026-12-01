@@ -10,7 +10,9 @@ from app.schemas.tasks import (
     TaskDetailResponse,
     CandidateFeasibilityItem,
 )
+from app.config import BLOCK_TIMING_FLEXIBLE
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.optimizer import BlockPlanOptimizer
 from app.services.state_service import get_state
 
 
@@ -114,12 +116,17 @@ class TaskService:
         scheduled_map = {st.task_id: st for st in (opt_plan.scheduled_tasks if opt_plan else [])}
         item = TaskService._to_item_response(task, scheduled_map)
 
-        candidate_model = CandidateModel(state.tasks, state.blocks, state.trains, state.goods)
+        # Check candidates the way the active plan was solved: with flexible block timing a
+        # premium train only rules out the part of a window it runs in (traffic gaps).
+        if opt_plan is not None and opt_plan.block_timing == BLOCK_TIMING_FLEXIBLE:
+            evaluate_pair = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods).evaluate_flexible_pair
+        else:
+            evaluate_pair = CandidateModel(state.tasks, state.blocks, state.trains, state.goods).evaluate_pair
         cand_evals = []
         feasible_blocks = []
 
         for block in state.blocks:
-            eval_res = candidate_model.evaluate_pair(task, block)
+            eval_res = evaluate_pair(task, block)
             if eval_res.feasible:
                 feasible_blocks.append(block.block_id)
             cand_evals.append(CandidateFeasibilityItem(
@@ -169,6 +176,11 @@ class TaskService:
                     "duration_hours": blk.duration_hours,
                     "traffic_density": blk.traffic_density.value,
                 }
+                chosen = opt_plan.block_windows.get(blk.block_id) if opt_plan else None
+                if chosen is not None:
+                    current_block_info["possession_start_time"] = chosen.start_time.isoformat()
+                    current_block_info["possession_end_time"] = chosen.end_time.isoformat()
+                    current_block_info["possession_hours"] = chosen.duration_hours
 
         return TaskDetailResponse(
             task=item,

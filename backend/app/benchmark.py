@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from app.config import AppConfig, PossessionPassSettings, SolverSettings
+from app.config import BLOCK_TIMING_FIXED, AppConfig, BlockTimingSettings, PossessionPassSettings, SolverSettings
 from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data, SYNTHETIC_CORRIDORS
 from app.domain.models import BlockPlan, PlanMetrics
 from app.metrics.evaluator import MetricsEvaluator
@@ -133,8 +133,15 @@ def strip_timings(obj: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 def benchmark_config(workers: int, time_limit_seconds: float) -> AppConfig:
-    """Optimiser config used by the benchmark. Explicit values, so IBPS_* env vars do not apply."""
+    """Optimiser config used by the benchmark. Explicit values, so IBPS_* env vars do not apply.
+
+    The benchmark runs the fixed-window model (each used block possessed for its whole
+    window). With flexible block timing the possession-hour pass on these 60-task
+    scenarios does not reach a proven optimum within the per-pass limit, so the
+    deterministic (reproducible) results the README quotes would not hold.
+    """
     return AppConfig(
+        block_timing=BlockTimingSettings(mode=BLOCK_TIMING_FIXED),
         solver_settings=SolverSettings(
             num_search_workers=workers,
             time_limit_seconds=time_limit_seconds,

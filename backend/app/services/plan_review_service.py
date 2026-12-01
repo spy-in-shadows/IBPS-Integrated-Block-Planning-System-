@@ -11,14 +11,29 @@ placed at the earliest time inside the block where its crew fits next to the tas
 already there. Re-optimising a plan solves it again with
 every pin as a hard constraint and stores the result as a new DRAFT plan version.
 
+Plans with flexible block timing (`plan.block_timing == "flexible"`) are checked the
+way the optimiser built them: a block window only has to hold a traffic gap without
+priority-1 trains, and a moved task goes inside the block's chosen possession if it
+fits there, else the possession is widened (on the slot grid, inside the same traffic
+gap) to take it. Re-optimising keeps the source plan's block timing mode.
+
 Every action is written to the plan's audit log (who, what, when, before/after).
 """
 
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple, Union
 
 from app.domain.enums import PlanStatus, SolverStatus, TaskStatus
-from app.domain.models import BlockPlan, BlockWindow, MaintenanceTask, PlanAuditEntry, ScheduledTask
+from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
+from app.domain.models import (
+    BlockPlan,
+    BlockWindow,
+    CandidateEvaluation,
+    ChosenBlockWindow,
+    MaintenanceTask,
+    PlanAuditEntry,
+    ScheduledTask,
+)
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
@@ -153,6 +168,97 @@ def _fit_start(
     )
 
 
+class PlacementContext:
+    """Candidate checks and task placement for one plan, in the plan's block timing mode."""
+
+    def __init__(
+        self,
+        state: StateService,
+        plan: BlockPlan,
+        tasks: Dict[str, MaintenanceTask],
+        candidate_model: Optional[CandidateModel] = None,
+    ):
+        self.flexible = plan.block_timing == BLOCK_TIMING_FLEXIBLE
+        task_list = list(tasks.values())
+        self._candidate_model = candidate_model or CandidateModel(task_list, state.blocks, state.trains, state.goods)
+        self._optimizer = (
+            BlockPlanOptimizer(task_list, state.blocks, state.trains, state.goods) if self.flexible else None
+        )
+
+    def evaluate_pair(self, task: MaintenanceTask, block: BlockWindow) -> CandidateEvaluation:
+        if self._optimizer is not None:
+            return self._optimizer.evaluate_flexible_pair(task, block)
+        return self._candidate_model.evaluate_pair(task, block)
+
+    def longest_fit_minutes(self, block: BlockWindow) -> int:
+        """Longest task the block can hold: its window, or its longest traffic gap if flexible."""
+        if self._optimizer is not None:
+            grid = self._optimizer.slot_grids()[block.block_id]
+            return grid.max_gap_slots * grid.slot_minutes
+        return block.duration_minutes
+
+    def place(
+        self, plan: BlockPlan, task: MaintenanceTask, block: BlockWindow, tasks: Dict[str, MaintenanceTask]
+    ) -> Optional[Tuple[datetime, Optional[ChosenBlockWindow]]]:
+        """Where `task` would start in `block`, and the block's possession afterwards.
+
+        Fixed plans: earliest crew fit in the whole window (possession None = whole window).
+        Flexible plans: earliest fit inside the current possession; otherwise the earliest
+        fit in the traffic gap holding it (any gap if the block is unused), with the
+        possession widened on the slot grid to cover the task and kept at least the
+        minimum block length. None when the task fits nowhere.
+        """
+        if self._optimizer is None:
+            start_min = _fit_start(plan, task, block, tasks)
+            if start_min is None:
+                return None
+            return block.start_time + timedelta(minutes=start_min), None
+
+        grid = self._optimizer.slot_grids()[block.block_id]
+        slot = grid.slot_minutes
+        min_minutes = -(-self._optimizer.config.block_timing.min_block_minutes // slot) * slot
+
+        def rel(dt: datetime) -> int:
+            return int((dt - grid.grid_start).total_seconds() // 60)
+
+        timeline: List[Placed] = [
+            (rel(st.scheduled_start), rel(st.scheduled_end), tasks[st.task_id].crew_required)
+            for st in plan.scheduled_tasks
+            if st.block_id == block.block_id and st.task_id != task.task_id and st.task_id in tasks
+        ]
+        current = plan.block_windows.get(block.block_id) if timeline else None
+        duration, crew, capacity = task.estimated_duration_min, task.crew_required, block.resource_capacity
+
+        if current is not None:
+            ws, we = rel(current.start_time), rel(current.end_time)
+            start = earliest_start(timeline, duration, crew, capacity, we, not_before=ws)
+            if start is not None:
+                return grid.grid_start + timedelta(minutes=start), current
+
+        for gap_start, gap_end in grid.gaps:
+            gs, ge = gap_start * slot, gap_end * slot
+            if current is not None and not (gs <= ws and we <= ge):
+                continue
+            start = earliest_start(timeline, duration, crew, capacity, ge, not_before=gs)
+            if start is None:
+                continue
+            lo, hi = start, start + duration
+            if current is not None:
+                lo, hi = min(lo, ws), max(hi, we)
+            lo = (lo // slot) * slot
+            hi = -(-hi // slot) * slot
+            if hi - lo < min_minutes:
+                hi = min(ge, lo + min_minutes)
+                lo = max(gs, hi - min_minutes)
+            window = ChosenBlockWindow(
+                block_id=block.block_id,
+                start_time=grid.grid_start + timedelta(minutes=lo),
+                end_time=grid.grid_start + timedelta(minutes=hi),
+            )
+            return grid.grid_start + timedelta(minutes=start), window
+        return None
+
+
 def check_assignment(
     state: StateService,
     plan: BlockPlan,
@@ -160,15 +266,16 @@ def check_assignment(
     block: BlockWindow,
     tasks: Dict[str, MaintenanceTask],
     blocks: Dict[str, BlockWindow],
-    candidate_model: Optional[CandidateModel] = None,
+    context: Optional[Union[PlacementContext, CandidateModel]] = None,
 ) -> List[str]:
     """Reasons why `task` cannot be placed in `block` in this plan (empty list = allowed).
 
     The task's own current assignment is ignored, so this answers "what if it moved there".
+    `context` may be a PlacementContext, or a CandidateModel to reuse for the pair checks.
     """
-    if candidate_model is None:
-        candidate_model = CandidateModel(list(tasks.values()), state.blocks, state.trains, state.goods)
-    evaluation = candidate_model.evaluate_pair(task, block)
+    if not isinstance(context, PlacementContext):
+        context = PlacementContext(state, plan, tasks, candidate_model=context)
+    evaluation = context.evaluate_pair(task, block)
     reasons = [] if evaluation.feasible else list(evaluation.reasons)
 
     others = [
@@ -184,11 +291,12 @@ def check_assignment(
         )
     if (
         task.crew_required <= block.resource_capacity
-        and task.estimated_duration_min <= block.duration_minutes
-        and _fit_start(plan, task, block, tasks) is None
+        and task.estimated_duration_min <= context.longest_fit_minutes(block)
+        and context.place(plan, task, block, tasks) is None
     ):
+        where = "inside a traffic gap of" if context.flexible else "in"
         reasons.append(
-            f"CREW_CAPACITY_EXCEEDED: No {task.estimated_duration_min}-minute slot in block '{block.block_id}' "
+            f"CREW_CAPACITY_EXCEEDED: No {task.estimated_duration_min}-minute slot {where} block '{block.block_id}' "
             f"has {task.crew_required} crew free next to the tasks already there "
             f"(capacity {block.resource_capacity} at a time)"
         )
@@ -240,12 +348,16 @@ def _apply_assignment(
     block: BlockWindow,
     tasks: Dict[str, MaintenanceTask],
     explanation: str,
+    context: Optional[PlacementContext] = None,
 ) -> None:
     """Put `task` in `block` and recompute the plan's metrics."""
-    start_min = _fit_start(plan, task, block, tasks)
-    if start_min is None:  # check_assignment rejects this case; keep the block start as a fallback
-        start_min = 0
-    task_start = block.start_time + timedelta(minutes=start_min)
+    if context is None:
+        context = PlacementContext(state, plan, tasks)
+    placement = context.place(plan, task, block, tasks)
+    if placement is None:  # check_assignment rejects this case; keep the block start as a fallback
+        placement = (block.start_time, None)
+    task_start, window = placement
+    previous_block = _current_block(plan, task.task_id)
     plan.scheduled_tasks = [st for st in plan.scheduled_tasks if st.task_id != task.task_id]
     plan.scheduled_tasks.append(
         ScheduledTask(
@@ -257,6 +369,10 @@ def _apply_assignment(
             explanation=explanation,
         )
     )
+    if window is not None:
+        plan.block_windows[block.block_id] = window
+    if previous_block and not any(st.block_id == previous_block for st in plan.scheduled_tasks):
+        plan.block_windows.pop(previous_block, None)  # block left empty: no possession
     evaluator = MetricsEvaluator(list(tasks.values()), state.blocks, state.trains, state.goods)
     evaluator.evaluate_plan(plan)  # also refreshes blocks_used and unscheduled_tasks
     if MANUAL_EDIT_WARNING not in plan.warnings:
@@ -281,11 +397,11 @@ class PlanReviewService:
         tasks = _task_map(state, plan)
         task = _require_task(tasks, plan, task_id)
         blocks = _block_map(state)
-        candidate_model = CandidateModel(list(tasks.values()), state.blocks, state.trains, state.goods)
+        context = PlacementContext(state, plan, tasks)
         current = _current_block(plan, task_id)
         options = []
         for block in state.blocks:
-            reasons = check_assignment(state, plan, task, block, tasks, blocks, candidate_model)
+            reasons = check_assignment(state, plan, task, block, tasks, blocks, context)
             options.append(
                 FeasibleBlockOption(
                     block_id=block.block_id,
@@ -436,27 +552,35 @@ class PlanReviewService:
             pins = dict(source.pinned_assignments)
             hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
             block_list, trains, goods = list(state.blocks), list(state.trains), list(state.goods)
+            timing_mode = source.block_timing if source.block_timing in (
+                BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
+            ) else BLOCK_TIMING_FIXED
 
-        # Every pin must be a feasible candidate pair, or CP-SAT has no solution.
-        candidate_model = CandidateModel(tasks, block_list, trains, goods)
+        # Every pin must be a feasible candidate pair (in the plan's timing mode), or
+        # CP-SAT has no solution.
+        optimizer = BlockPlanOptimizer(tasks, block_list, trains, goods)
+        evaluate_pair = (
+            optimizer.evaluate_flexible_pair if timing_mode == BLOCK_TIMING_FLEXIBLE
+            else optimizer.candidate_model.evaluate_pair
+        )
         reasons: List[str] = []
         for t_id, b_id in pins.items():
             if t_id not in task_map or b_id not in blocks:
                 reasons.append(f"UNKNOWN_PIN: Pin {t_id} -> {b_id} refers to a missing task or block")
                 continue
-            evaluation = candidate_model.evaluate_pair(task_map[t_id], blocks[b_id])
+            evaluation = evaluate_pair(task_map[t_id], blocks[b_id])
             if not evaluation.feasible:
                 reasons += [f"PIN {t_id} -> {b_id}: {r}" for r in evaluation.reasons]
         if reasons:
             raise PlanReviewError(422, "Pinned assignments are not feasible; unpin them and retry.", reasons)
 
         # Solve outside the workspace lock: it can take seconds on large datasets.
-        optimizer = BlockPlanOptimizer(tasks, block_list, trains, goods)
         new_plan = optimizer.solve(
             horizon=source.horizon,
             enable_objective=True,
             hard_pins=pins,
             solution_hint=hint,
+            block_timing=timing_mode,
         )
         placed = {st.task_id: st.block_id for st in new_plan.scheduled_tasks}
         broken = [f"{t} -> {b}" for t, b in pins.items() if placed.get(t) != b]

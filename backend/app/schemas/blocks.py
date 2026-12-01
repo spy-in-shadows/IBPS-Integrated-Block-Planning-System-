@@ -45,6 +45,24 @@ class BlockFreightImpactSummary(BaseModel):
     traffic_density: TrafficDensity
 
 
+class TimeWindowResponse(BaseModel):
+    """A [start_time, end_time) period."""
+    start_time: datetime
+    end_time: datetime
+
+
+class TrainPathResponse(BaseModel):
+    """One timetabled train path on a corridor (for drawing blocks over train paths)."""
+    train_id: str
+    corridor_id: str
+    train_type: TrainType
+    direction: Direction
+    start_time: datetime
+    end_time: datetime
+    operational_priority: int = Field(..., description="1 = premium (blocks may not overlap it)")
+    disruption_penalty: float
+
+
 class BlockItemResponse(BaseModel):
     """Summary representation of a block possession window."""
     block_id: str
@@ -67,6 +85,21 @@ class BlockItemResponse(BaseModel):
     is_multi_department_clubbed: bool = Field(..., description="Two or more departments work in the same track section")
     scheduled_tasks_count: int
     train_disruption_cost: float
+    possession_start_time: Optional[datetime] = Field(
+        default=None,
+        description="Start of the possession the active optimized plan takes in this block "
+        "(the chosen interval for flexible timing, the whole window for fixed); None when the block is unused",
+    )
+    possession_end_time: Optional[datetime] = Field(default=None, description="End of that possession")
+    possession_hours: float = Field(default=0.0, description="Length of that possession in hours (0 when unused)")
+    timing_chosen_by_solver: bool = Field(
+        default=False, description="True when the optimiser chose the possession's start and length (flexible timing)"
+    )
+    traffic_gaps: List[TimeWindowResponse] = Field(
+        default_factory=list,
+        description="Periods inside the window, on the 15-min grid and at least the minimum block length, "
+        "with no priority-1 train: where a flexible possession can go",
+    )
 
 
 class BlockDetailResponse(BaseModel):

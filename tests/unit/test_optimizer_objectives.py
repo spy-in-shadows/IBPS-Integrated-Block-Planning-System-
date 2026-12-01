@@ -90,7 +90,7 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
     the baseline also runs crews one after another and fills the same five night blocks
     (16 h) as the optimiser, so the fixture no longer shows a strict block-hour saving.
     """
-    baseline, optimized = _evaluated_plans(demo_fixture)
+    baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
 
     assert optimized.solver_status in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE)
     assert optimized.objective_breakdown["possession_pass_applied"] == 1.0
@@ -182,7 +182,7 @@ def test_possession_pass_drops_redundant_block():
     })
 
     optimizer = BlockPlanOptimizer([task], [long_block, short_block], [], [], config=cfg)
-    plan = optimizer.solve(enable_objective=True)
+    plan = optimizer.solve(enable_objective=True, block_timing="fixed")
 
     assert plan.objective_breakdown["possession_pass_applied"] == 1.0
     assert plan.blocks_used == ["B-SHORT"]
@@ -239,14 +239,14 @@ def test_possession_pass_keeps_pinned_what_if_assignments():
     tasks = high_tasks + [low_task]
     blocks = [main_block, extra_block]
 
-    unpinned = BlockPlanOptimizer(tasks, blocks, [], [], config=cfg).solve(enable_objective=True)
+    unpinned = BlockPlanOptimizer(tasks, blocks, [], [], config=cfg).solve(enable_objective=True, block_timing="fixed")
     assert unpinned.objective_breakdown["primary_pass_block_hours"] == 9.0
     assert unpinned.blocks_used == ["B-MAIN"]  # control: pass 2 releases B-EXTRA without pins
 
     pins = {t.task_id: "B-MAIN" for t in high_tasks}
     pins["T-LOW"] = "B-EXTRA"
     pinned = BlockPlanOptimizer(tasks, blocks, [], [], config=cfg).solve(
-        enable_objective=True, pinned_assignments=pins
+        enable_objective=True, pinned_assignments=pins, block_timing="fixed"
     )
     assert pinned.objective_breakdown["possession_pass_applied"] == 1.0
     assert pinned.objective_breakdown["primary_pass_pinned_kept"] == 5.0

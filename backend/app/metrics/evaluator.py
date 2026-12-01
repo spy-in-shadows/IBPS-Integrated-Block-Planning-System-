@@ -11,10 +11,14 @@ Time-based KPIs:
   end (over all candidate blocks on that corridor, used or not).
 - Time utilisation of a used block = sum of the estimated durations of the
   tasks placed in it / (block duration x available_capacity), capped at 100%.
+
+When the optimiser chose the timing of a block (flexible plans, `plan.block_windows`),
+"block duration" and the possession, train and goods figures use the chosen interval,
+not the whole block window. The planning horizon still spans the whole windows.
 """
 
 from datetime import datetime
-from typing import List, Dict, Set, Tuple, Iterable
+from typing import List, Dict, Optional, Set, Tuple, Iterable
 from app.domain.models import (
     MaintenanceTask,
     BlockWindow,
@@ -62,17 +66,21 @@ def _merged_hours(intervals: Iterable[Tuple[datetime, datetime]]) -> float:
 
 
 def compute_track_availability(
-    blocks: Iterable[BlockWindow], used_block_ids: Iterable[str]
+    blocks: Iterable[BlockWindow],
+    used_block_ids: Iterable[str],
+    possession_windows: Optional[Dict[str, Tuple[datetime, datetime]]] = None,
 ) -> Tuple[float, Dict[str, float], float, float]:
     """
     Track availability from block possession time.
 
     Returns (overall_pct, per_corridor_pct, total_corridor_hours, total_possession_hours).
     For each corridor the horizon is min(block start) .. max(block end) over all of
-    its blocks; possession hours are the union of the used blocks' windows on it.
+    its blocks; possession hours are the union of the used blocks' windows on it
+    (a block in `possession_windows` counts with that interval instead of its window).
     Overall = (sum corridor-hours - sum possession hours) / sum corridor-hours.
     """
     used = set(used_block_ids)
+    windows = possession_windows or {}
     by_corridor: Dict[str, List[BlockWindow]] = {}
     for b in blocks:
         by_corridor.setdefault(b.corridor_id, []).append(b)
@@ -86,7 +94,7 @@ def compute_track_availability(
         end = max(b.end_time for b in corridor_blocks)
         horizon_h = (end - start).total_seconds() / 3600.0
         possession_h = _merged_hours(
-            (b.start_time, b.end_time) for b in corridor_blocks if b.block_id in used
+            windows.get(b.block_id, (b.start_time, b.end_time)) for b in corridor_blocks if b.block_id in used
         )
         total_horizon += horizon_h
         total_possession += possession_h
@@ -104,13 +112,16 @@ def compute_time_utilization(
     scheduled_tasks: Iterable[ScheduledTask],
     tasks: Dict[str, MaintenanceTask],
     blocks: Dict[str, BlockWindow],
+    possession_windows: Optional[Dict[str, Tuple[datetime, datetime]]] = None,
 ) -> Tuple[Dict[str, float], float]:
     """
     Time utilisation per used block and its mean.
 
     Per block = sum(task.estimated_duration_min) / (block.duration_minutes x available_capacity),
-    capped at 100%. Returns (per_block_pct, average_pct).
+    capped at 100%. A block in `possession_windows` uses the length of that interval.
+    Returns (per_block_pct, average_pct).
     """
+    windows = possession_windows or {}
     task_minutes: Dict[str, float] = {}
     for st in scheduled_tasks:
         if st.block_id in blocks and st.task_id in tasks:
@@ -121,7 +132,12 @@ def compute_time_utilization(
     per_block: Dict[str, float] = {}
     for block_id in sorted(task_minutes):
         block = blocks[block_id]
-        capacity_minutes = block.duration_minutes * block.available_capacity
+        if block_id in windows:
+            w_start, w_end = windows[block_id]
+            minutes = int((w_end - w_start).total_seconds() / 60)
+        else:
+            minutes = block.duration_minutes
+        capacity_minutes = minutes * block.available_capacity
         pct = task_minutes[block_id] / capacity_minutes * 100.0 if capacity_minutes > 0 else 100.0
         per_block[block_id] = round(min(100.0, pct), 2)
 
@@ -143,6 +159,18 @@ class MetricsEvaluator:
         self.blocks = {b.block_id: b for b in blocks}
         self.trains = trains
         self.goods = goods
+
+    def possession_windows(self, plan: BlockPlan, block_ids: Iterable[str]) -> Dict[str, Tuple[datetime, datetime]]:
+        """(start, end) possessed in each known block: the chosen interval when the plan has
+        one for the block, else the whole block window."""
+        result: Dict[str, Tuple[datetime, datetime]] = {}
+        for b_id in block_ids:
+            if b_id not in self.blocks:
+                continue
+            chosen = plan.block_windows.get(b_id)
+            block = self.blocks[b_id]
+            result[b_id] = (chosen.start_time, chosen.end_time) if chosen else (block.start_time, block.end_time)
+        return result
 
     def evaluate_plan(self, plan: BlockPlan) -> PlanMetrics:
         """Computes all PlanMetrics for a given BlockPlan."""
@@ -173,10 +201,12 @@ class MetricsEvaluator:
             if total_priority_score > 0 else 0.0
         )
 
-        # Blocks used & Block Hours
+        # Blocks used & Block Hours. Each used block is possessed for its chosen interval
+        # (flexible plans) or its whole window.
         blocks_used_ids = sorted(list({st.block_id for st in scheduled_tasks}))
+        windows = self.possession_windows(plan, blocks_used_ids)
         total_block_hours = sum(
-            self.blocks[b_id].duration_hours for b_id in blocks_used_ids if b_id in self.blocks
+            (end - start).total_seconds() / 3600.0 for start, end in windows.values()
         )
 
         # Operational Train Disruption on Used Blocks
@@ -186,9 +216,10 @@ class MetricsEvaluator:
             if b_id not in self.blocks:
                 continue
             block = self.blocks[b_id]
+            b_start, b_end = windows[b_id]
             for trn in self.trains:
                 if trn.corridor_id == block.corridor_id:
-                    if max(block.start_time, trn.start_time) < min(block.end_time, trn.end_time):
+                    if max(b_start, trn.start_time) < min(b_end, trn.end_time):
                         train_conflicts_count += 1
                         total_train_disruption_penalty += trn.disruption_penalty
 
@@ -199,10 +230,11 @@ class MetricsEvaluator:
             if b_id not in self.blocks:
                 continue
             block = self.blocks[b_id]
+            b_start, b_end = windows[b_id]
             for gf in self.goods:
                 if gf.corridor_id != block.corridor_id:
                     continue
-                overlap_s = (min(block.end_time, gf.end_time) - max(block.start_time, gf.start_time)).total_seconds()
+                overlap_s = (min(b_end, gf.end_time) - max(b_start, gf.start_time)).total_seconds()
                 window_s = (gf.end_time - gf.start_time).total_seconds()
                 if overlap_s > 0 and window_s > 0:
                     goods_exposure += gf.expected_goods_trains * gf.probability * (overlap_s / window_s)
@@ -236,10 +268,10 @@ class MetricsEvaluator:
 
         # Measured track availability and time-based block utilisation
         track_avail, track_avail_by_corridor, horizon_hours, possession_hours = compute_track_availability(
-            self.blocks.values(), blocks_used_ids
+            self.blocks.values(), blocks_used_ids, windows
         )
         time_util_by_block, avg_time_util = compute_time_utilization(
-            scheduled_tasks, self.tasks, self.blocks
+            scheduled_tasks, self.tasks, self.blocks, windows
         )
 
         metrics = PlanMetrics(
@@ -344,7 +376,7 @@ class MetricsEvaluator:
                 om.total_block_hours,
                 "hrs",
                 False,
-                "sum of durations of the blocks used",
+                "sum of possessed hours of the blocks used (the chosen interval when the optimiser timed the block, else the whole window)",
             ),
             make_comp(
                 "average_time_utilization_pct",

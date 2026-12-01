@@ -7,7 +7,7 @@ from datetime import datetime
 
 from app.domain.models import BlockPlan
 from app.domain.enums import PlanHorizon
-from app.config import AppConfig, OptimizationObjectiveWeights
+from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE, AppConfig, OptimizationObjectiveWeights
 from app.schemas.plans import (
     PlanGenerateRequest,
     PlanResponse,
@@ -36,6 +36,8 @@ class PlanService:
             scheduled_tasks=plan.scheduled_tasks,
             unscheduled_tasks=plan.unscheduled_tasks,
             metrics=plan.metrics,
+            block_timing=plan.block_timing,
+            block_windows=dict(plan.block_windows),
             objective_breakdown=plan.objective_breakdown,
             warnings=plan.warnings,
             wall_time_seconds=plan.wall_time_seconds,
@@ -77,13 +79,22 @@ class PlanService:
         
         # "pure_csp" is a feasibility-only solve: no objective, so no possession-minimising
         # second pass. Every weighted profile ("balanced", "high_safety",
-        # "high_traffic_penalty") runs the lexicographic second pass.
+        # "high_traffic_penalty", "fixed_windows") runs the lexicographic second pass.
         enable_obj = request.objective_profile != "pure_csp"
+        # Block timing: the weighted profiles let the solver choose each block's start and
+        # length inside the traffic gaps (flexible). "fixed_windows" keeps the old model
+        # (balanced weights, each used block possessed for its whole window); "pure_csp"
+        # has no objective to size blocks by, so it also uses whole windows.
+        if request.objective_profile in ("fixed_windows", "pure_csp"):
+            block_timing = BLOCK_TIMING_FIXED
+        else:
+            block_timing = BLOCK_TIMING_FLEXIBLE
         optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods, config=cfg)
         plan = optimizer.solve(
             horizon=request.horizon,
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
+            block_timing=block_timing,
         )
         state.evaluator.evaluate_plan(plan)
         state.register_plan(plan, make_active=True)
