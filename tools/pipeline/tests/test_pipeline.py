@@ -391,3 +391,50 @@ def test_classify_api_error_and_reset_time():
     assert (when.month, when.day, when.hour) == (12, 2, 15)
     assert pipeline.parse_reset_time("Claude AI usage limit reached|1764540000", now).year == 2025
     assert pipeline.parse_reset_time("no time here", now) is None
+
+
+def _load_pipeline():
+    sys.path.insert(0, str(HERE.parent))
+    import pipeline
+    return pipeline
+
+
+def test_run_does_not_hang_on_a_leftover_background_process(tmp_path):
+    # The command exits at once but leaves a child holding its stdout open. With
+    # pipes this blocked until the child exited; it must return straight away.
+    pipeline = _load_pipeline()
+    import time
+    t0 = time.time()
+    r = pipeline.run("sleep 60 & echo started", tmp_path, shell=True, timeout=30)
+    assert r.ok and r.out.strip() == "started"
+    assert time.time() - t0 < 10
+
+
+def test_run_timeout_stops_the_whole_process_group(tmp_path):
+    pipeline = _load_pipeline()
+    import time
+    marker = tmp_path / "child-alive"
+    script = f"(sleep 3; touch {marker}) & sleep 60"
+    t0 = time.time()
+    r = pipeline.run(script, tmp_path, shell=True, timeout=1)
+    assert r.code == 124 and "Timed out" in r.err
+    assert time.time() - t0 < 20
+    time.sleep(4)
+    assert not marker.exists()  # the background child was stopped too
+
+
+def test_run_prints_heartbeats_for_labelled_steps(tmp_path, monkeypatch):
+    pipeline = _load_pipeline()
+    beats = []
+    monkeypatch.setattr(pipeline, "HEARTBEAT", lambda label, secs: beats.append(label))
+    monkeypatch.setattr(pipeline, "HEARTBEAT_SEC", 0.3)
+    r = pipeline.run(["sleep", "1.2"], tmp_path, timeout=30, label="builder (x)")
+    assert r.ok
+    assert len(beats) >= 2 and beats[0] == "builder (x)"
+
+
+def test_run_passes_stdin_and_reports_missing_binary(tmp_path):
+    pipeline = _load_pipeline()
+    r = pipeline.run(["cat"], tmp_path, input="hello \u00e9", timeout=10)
+    assert r.out == "hello \u00e9"
+    assert pipeline.run(["no-such-binary-xyz"], tmp_path, timeout=10).code == 127

@@ -23,6 +23,11 @@ builder_timeout_min = 60
 reviewer_timeout_min = 20
 # Optional spend cap per claude call (USD). 0 = no cap.
 max_budget_usd_per_call = 0
+# While a builder, reviewer or check runs, print a "still running" line this often
+# (minutes), so a long step never looks like a hang. Every step also has a hard
+# wall-clock timeout above (checks: checks.timeout_min) that stops it and its
+# child processes.
+heartbeat_min = 10
 
 [retry]
 # When a claude call fails at the API (overloaded, 5xx, short rate limits), retry
