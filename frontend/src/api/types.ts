@@ -11,6 +11,7 @@ export interface HealthResponse {
 
 export type PriorityBand = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'ROUTINE';
 export type Department = 'ENGINEERING' | 'S&T' | 'TRD';
+export type Severity = 'CRITICAL' | 'MAJOR' | 'MINOR' | 'ROUTINE';
 export type TaskStatus = 'SCHEDULED' | 'UNSCHEDULED' | 'PENDING';
 export type SolverStatus = 'OPTIMAL' | 'FEASIBLE' | 'INFEASIBLE' | 'TIMEOUT' | 'MODEL_INVALID' | 'UNKNOWN' | 'ERROR';
 export type TrafficDensity = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -282,13 +283,13 @@ export interface PlanComparisonResponse {
 // ─── What-If ─────────────────────────────────────────────────────────────────
 export interface EmergencyTaskInput {
   task_id: string;
-  department: string;
+  department: Department;
   asset_id: string;
   asset_type: string;
   corridor_id: string;
   location: string;
   defect_type: string;
-  severity: string;
+  severity: Severity;
   criticality: number;
   safety_risk: number;
   duration_minutes: number;
