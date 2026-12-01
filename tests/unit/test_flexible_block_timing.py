@@ -232,8 +232,13 @@ def test_goods_penalty_follows_the_chosen_interval():
 def test_flexible_solve_is_deterministic_and_rejects_unknown_mode():
     tasks = [_task(f"T-{i}", duration=45 + 15 * i, crew=4) for i in range(4)]
     blocks = [_block("B1", start_h=1), _block("B2", start_h=25)]
-    first = BlockPlanOptimizer(tasks, blocks, [], []).solve(block_timing="flexible")
-    second = BlockPlanOptimizer(tasks, blocks, [], []).solve(block_timing="flexible")
+    # B1 and B2 tie on the objective, so with parallel workers CP-SAT may return either
+    # one (it did on CI). Repeatability is a property of deterministic search.
+    cfg = AppConfig()
+    cfg = cfg.model_copy(update={"solver_settings": cfg.solver_settings.model_copy(
+        update={"deterministic_search": True})})
+    first = BlockPlanOptimizer(tasks, blocks, [], [], config=cfg).solve(block_timing="flexible")
+    second = BlockPlanOptimizer(tasks, blocks, [], [], config=cfg).solve(block_timing="flexible")
     assert first.block_windows == second.block_windows
     assert [(s.task_id, s.scheduled_start) for s in first.scheduled_tasks] == [
         (s.task_id, s.scheduled_start) for s in second.scheduled_tasks
