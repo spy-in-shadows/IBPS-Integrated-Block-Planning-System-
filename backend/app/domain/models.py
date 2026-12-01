@@ -183,6 +183,10 @@ class MetricComparison(BaseModel):
     unit: str
     higher_is_better: bool
     formula: Optional[str] = None
+    # Set when the comparison is against several baselines: the strategy whose value is
+    # baseline_value (the strongest on this metric) and every baseline's value.
+    baseline_name: Optional[str] = None
+    baseline_values: Dict[str, float] = Field(default_factory=dict)
 
 
 class PlanAuditEntry(BaseModel):

@@ -1,16 +1,29 @@
 """
-Naive Baseline Scheduler.
-Simulates current fragmented, siloed railway maintenance scheduling:
-- Departments (Engineering, S&T, TRD) plan sequentially and independently.
-- Each department greedily takes the earliest available block window (First-Fit).
-- No cross-department co-scheduling or multi-objective global optimization.
-It follows the same hard rules as the optimiser: candidate checks (corridor, section,
-department, time, safety, trains), task slots per block, and the crew limit over time
-inside a block (a task starts at the earliest minute its crew fits).
+Greedy baseline schedulers (the comparison points for the CP-SAT optimiser).
+
+Three strategies share one first-fit engine and differ only in the order tasks are
+considered:
+
+- ``siloed`` (default): departments plan one after another and independently,
+  Engineering -> S&T -> TRD, each by priority. This is the fragmented practice IBPS
+  replaces.
+- ``priority_first``: one global queue over all departments, highest priority first.
+- ``round_robin``: departments take turns (Engineering, S&T, TRD, Engineering, ...),
+  each turn placing that department's next-highest-priority task.
+
+Every task in turn goes into the earliest block (first-fit) where it fits. All three
+follow the same hard rules as the optimiser: candidate checks (corridor, section,
+department, time, safety, trains), task slots per block, the crew limit over time inside
+a block (a task starts at the earliest minute its crew fits), incompatible tasks never
+share a block (in either direction of the ``incompatible_tasks`` lists), and precedence
+(a successor goes in a block that starts no earlier than its predecessor's block ends).
+A task whose predecessor has not been considered yet waits until it has been, so no
+strategy loses a task merely because of the order it walks the queue in; a task whose
+predecessor could not be scheduled stays unscheduled.
 """
 
 from datetime import datetime, timedelta
-from typing import List, Dict, Set
+from typing import Dict, List, Optional, Set
 import uuid
 
 from app.domain.models import (
@@ -28,9 +41,48 @@ from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
 from app.scoring.priority_engine import PriorityEngine
 
+BASELINE_SILOED = "siloed"
+BASELINE_PRIORITY_FIRST = "priority_first"
+BASELINE_ROUND_ROBIN = "round_robin"
+
+# Order matters: it is the tie-break when two baselines are equally strong on a KPI.
+BASELINE_STRATEGIES = (BASELINE_SILOED, BASELINE_PRIORITY_FIRST, BASELINE_ROUND_ROBIN)
+
+BASELINE_LABELS: Dict[str, str] = {
+    BASELINE_SILOED: "Siloed departments (Engineering -> S&T -> TRD)",
+    BASELINE_PRIORITY_FIRST: "Global priority-first greedy",
+    BASELINE_ROUND_ROBIN: "Department round-robin greedy",
+}
+
+_PLAN_ID_PREFIX: Dict[str, str] = {
+    BASELINE_SILOED: "PLAN-BASELINE",
+    BASELINE_PRIORITY_FIRST: "PLAN-BASELINE-PRIORITY",
+    BASELINE_ROUND_ROBIN: "PLAN-BASELINE-RR",
+}
+
+_WARNINGS: Dict[str, str] = {
+    BASELINE_SILOED: "Generated using siloed greedy baseline scheduler without cross-department optimization.",
+    BASELINE_PRIORITY_FIRST: "Generated using global priority-first greedy baseline (first-fit, all departments in one queue).",
+    BASELINE_ROUND_ROBIN: "Generated using department round-robin greedy baseline (first-fit, departments take turns).",
+}
+
+DEPARTMENT_ORDER = (Department.ENGINEERING, Department.S_AND_T, Department.TRD)
+
+
+def _priority_key(task: MaintenanceTask):
+    # Ties keep input order (sorts are stable), as the original siloed baseline did.
+    return (-(task.priority_score or 0), task.earliest_start)
+
+
+def _department_rank(task: MaintenanceTask) -> int:
+    try:
+        return DEPARTMENT_ORDER.index(task.department)
+    except ValueError:
+        return len(DEPARTMENT_ORDER)
+
 
 class BaselineScheduler:
-    """Greedy siloed baseline scheduler for benchmarking."""
+    """Greedy first-fit baseline scheduler for benchmarking (see module docstring)."""
 
     def __init__(
         self,
@@ -38,102 +90,141 @@ class BaselineScheduler:
         blocks: List[BlockWindow],
         trains: List[TrainMovement],
         goods: List[GoodsForecast],
+        strategy: str = BASELINE_SILOED,
     ):
+        if strategy not in BASELINE_STRATEGIES:
+            raise ValueError(f"Unknown baseline strategy {strategy!r}; expected one of {BASELINE_STRATEGIES}")
+        self.strategy = strategy
         self.priority_engine = PriorityEngine()
         self.tasks = [t.model_copy(deep=True) for t in tasks]
         # Score tasks first so priority values are available
         self.priority_engine.score_all(self.tasks)
-        
+
         self.blocks = sorted(blocks, key=lambda b: b.start_time)
         self.trains = trains
         self.goods = goods
         self.candidate_model = CandidateModel(self.tasks, self.blocks, self.trains, self.goods)
 
+        # Symmetric incompatibility: A and B conflict if either lists the other.
+        self.incompatible: Dict[str, Set[str]] = {t.task_id: set() for t in self.tasks}
+        for t in self.tasks:
+            for other in t.incompatible_tasks:
+                if other == t.task_id:
+                    continue
+                self.incompatible[t.task_id].add(other)
+                self.incompatible.setdefault(other, set()).add(t.task_id)
+
+    # ------------------------------------------------------------------
+    # Task order per strategy
+    # ------------------------------------------------------------------
+
+    def task_order(self) -> List[MaintenanceTask]:
+        """The order in which the strategy considers tasks (before precedence waits)."""
+        if self.strategy == BASELINE_PRIORITY_FIRST:
+            return sorted(self.tasks, key=_priority_key)
+        if self.strategy == BASELINE_ROUND_ROBIN:
+            queues: Dict[int, List[MaintenanceTask]] = {}
+            for t in sorted(self.tasks, key=_priority_key):
+                queues.setdefault(_department_rank(t), []).append(t)
+            ranks = sorted(queues)
+            order: List[MaintenanceTask] = []
+            turn = 0
+            while any(queues[r] for r in ranks):
+                q = queues[ranks[turn % len(ranks)]]
+                if q:
+                    order.append(q.pop(0))
+                turn += 1
+            return order
+        # Siloed: department by department, priority inside each department.
+        return sorted(self.tasks, key=lambda t: (_department_rank(t), _priority_key(t)))
+
+    # ------------------------------------------------------------------
+    # Greedy engine
+    # ------------------------------------------------------------------
+
     def solve(self, horizon: PlanHorizon = PlanHorizon.WEEKLY) -> BlockPlan:
-        """
-        Executes fragmented department-by-department first-fit scheduling.
-        """
+        """Place every task, in strategy order, into the earliest block where it fits."""
         scheduled_tasks: List[ScheduledTask] = []
         unscheduled_tasks: List[str] = []
-        
-        # Track dynamic block state during greedy allocation
+
         block_slots_used: Dict[str, int] = {b.block_id: 0 for b in self.blocks}
         # (start_min, end_min, crew) of the tasks already placed in each block
         block_timeline: Dict[str, List[Placed]] = {b.block_id: [] for b in self.blocks}
+        block_tasks: Dict[str, Set[str]] = {b.block_id: set() for b in self.blocks}
         block_map = {b.block_id: b for b in self.blocks}
-        
-        # Precedence tracker: map of task_id -> block_end_time
+        task_ids = {t.task_id for t in self.tasks}
+
+        # task_id -> end time of the block it was placed in (for precedence)
         completed_task_end_time: Dict[str, datetime] = {}
+        processed: Set[str] = set()
+        explanation = f"Assigned by baseline greedy ({BASELINE_LABELS[self.strategy]}, first-fit) to {{block}}"
 
-        # Siloed department execution order: Engineering -> S&T -> TRD
-        dept_order = [Department.ENGINEERING, Department.S_AND_T, Department.TRD]
-
-        for dept in dept_order:
-            dept_tasks = [t for t in self.tasks if t.department == dept]
-            # In current siloed practice, tasks are considered in arrival / order or priority
-            dept_tasks.sort(key=lambda t: (-(t.priority_score or 0), t.earliest_start))
-
-            for task in dept_tasks:
-                assigned = False
-
-                # Check precedence: have required predecessor tasks been scheduled?
-                precedence_satisfied = True
-                min_start_time = task.earliest_start
-                for pred_id in task.precedence:
-                    if pred_id not in completed_task_end_time:
-                        precedence_satisfied = False
-                        break
-                    else:
-                        min_start_time = max(min_start_time, completed_task_end_time[pred_id])
-
-                if not precedence_satisfied:
+        def place(task: MaintenanceTask) -> None:
+            processed.add(task.task_id)
+            min_start_time = task.earliest_start
+            for pred_id in task.precedence:
+                if pred_id not in completed_task_end_time:
                     unscheduled_tasks.append(task.task_id)
+                    return
+                min_start_time = max(min_start_time, completed_task_end_time[pred_id])
+
+            conflicts = self.incompatible.get(task.task_id, set())
+            for block in self.blocks:
+                if not self.candidate_model.evaluate_pair(task, block).feasible:
                     continue
+                if block.start_time < min_start_time:
+                    continue
+                if block_slots_used[block.block_id] + 1 > block.available_capacity:
+                    continue
+                if conflicts & block_tasks[block.block_id]:
+                    continue
+                timeline = block_timeline[block.block_id]
+                start_min = earliest_start(
+                    timeline,
+                    task.estimated_duration_min,
+                    task.crew_required,
+                    block.resource_capacity,
+                    block.duration_minutes,
+                )
+                if start_min is None:
+                    continue
+                block_slots_used[block.block_id] += 1
+                block_tasks[block.block_id].add(task.task_id)
+                end_min = start_min + task.estimated_duration_min
+                timeline.append((start_min, end_min, task.crew_required))
+                scheduled_tasks.append(ScheduledTask(
+                    task_id=task.task_id,
+                    block_id=block.block_id,
+                    scheduled_start=block.start_time + timedelta(minutes=start_min),
+                    scheduled_end=block.start_time + timedelta(minutes=end_min),
+                    status=TaskStatus.SCHEDULED,
+                    explanation=explanation.format(block=block.block_id),
+                ))
+                completed_task_end_time[task.task_id] = block.end_time
+                return
+            unscheduled_tasks.append(task.task_id)
 
-                # First-fit search across sorted blocks
-                for block in self.blocks:
-                    # Feasibility check via CandidateModel
-                    cand_eval = self.candidate_model.evaluate_pair(task, block)
-                    if not cand_eval.feasible:
-                        continue
+        def ready(task: MaintenanceTask) -> bool:
+            # Predecessors outside the task set can never be met; place() rejects them.
+            return all(p in processed or p not in task_ids for p in task.precedence)
 
-                    # Precedence time check with this block
-                    if block.start_time < min_start_time:
-                        continue
-
-                    # Capacity checks: a free task slot, and a time inside the block at
-                    # which the task's crew fits next to the tasks already placed there.
-                    if block_slots_used[block.block_id] + 1 > block.available_capacity:
-                        continue
-                    timeline = block_timeline[block.block_id]
-                    start_min = earliest_start(
-                        timeline,
-                        task.estimated_duration_min,
-                        task.crew_required,
-                        block.resource_capacity,
-                        block.duration_minutes,
-                    )
-                    if start_min is not None:
-                        # Assign to this block
-                        block_slots_used[block.block_id] += 1
-                        end_min = start_min + task.estimated_duration_min
-                        timeline.append((start_min, end_min, task.crew_required))
-
-                        sch_task = ScheduledTask(
-                            task_id=task.task_id,
-                            block_id=block.block_id,
-                            scheduled_start=block.start_time + timedelta(minutes=start_min),
-                            scheduled_end=block.start_time + timedelta(minutes=end_min),
-                            status=TaskStatus.SCHEDULED,
-                            explanation=f"Assigned by Baseline Greedy (First-Fit) to {block.block_id}",
-                        )
-                        scheduled_tasks.append(sch_task)
-                        completed_task_end_time[task.task_id] = block.end_time
-                        assigned = True
-                        break
-
-                if not assigned:
-                    unscheduled_tasks.append(task.task_id)
+        waiting: List[MaintenanceTask] = []
+        for task in self.task_order():
+            if not ready(task):
+                waiting.append(task)
+                continue
+            place(task)
+            # Release waiting successors whose predecessors have now all been considered.
+            released = True
+            while released:
+                released = False
+                for w in list(waiting):
+                    if ready(w):
+                        waiting.remove(w)
+                        place(w)
+                        released = True
+        # Anything still waiting is in a precedence cycle.
+        unscheduled_tasks.extend(w.task_id for w in waiting)
 
         blocks_used = [b_id for b_id, count in block_slots_used.items() if count > 0]
 
@@ -156,13 +247,28 @@ class BaselineScheduler:
         )
 
         return BlockPlan(
-            plan_id=f"PLAN-BASELINE-{uuid.uuid4().hex[:6].upper()}",
+            plan_id=f"{_PLAN_ID_PREFIX[self.strategy]}-{uuid.uuid4().hex[:6].upper()}",
             horizon=horizon,
             generated_at=datetime.now(),
             scheduled_tasks=scheduled_tasks,
             unscheduled_tasks=unscheduled_tasks,
             blocks_used=blocks_used,
             metrics=dummy_metrics,
-            warnings=["Generated using siloed greedy baseline scheduler without cross-department optimization."],
+            warnings=[_WARNINGS[self.strategy]],
             solver_status=SolverStatus.FEASIBLE,
         )
+
+
+def solve_all_baselines(
+    tasks: List[MaintenanceTask],
+    blocks: List[BlockWindow],
+    trains: List[TrainMovement],
+    goods: List[GoodsForecast],
+    horizon: PlanHorizon = PlanHorizon.WEEKLY,
+    strategies: Optional[List[str]] = None,
+) -> Dict[str, BlockPlan]:
+    """One plan per baseline strategy, keyed by strategy name, in BASELINE_STRATEGIES order."""
+    return {
+        s: BaselineScheduler(tasks, blocks, trains, goods, strategy=s).solve(horizon=horizon)
+        for s in (strategies or BASELINE_STRATEGIES)
+    }

@@ -153,6 +153,21 @@ def test_api_plan_comparison(client):
         assert isinstance(comp["delta"], (int, float))
 
 
+def test_api_plan_comparison_uses_the_strongest_of_three_baselines_per_kpi(client):
+    data = client.get("/api/plans/comparison").json()
+    strategies = [b["strategy"] for b in data["baselines"]]
+    assert strategies == ["siloed", "priority_first", "round_robin"]
+    # The stored baseline plan is the siloed one.
+    assert data["baselines"][0]["metrics"] == data["baseline_metrics"]
+    for comp in data["comparisons"]:
+        values = comp["baseline_values"]
+        assert list(values) == strategies
+        best = max(values.values()) if comp["higher_is_better"] else min(values.values())
+        assert comp["baseline_value"] == best
+        assert values[comp["baseline_name"]] == best
+        assert comp["delta"] == pytest.approx(round(comp["optimized_value"] - best, 2))
+
+
 def test_api_plan_comparison_reports_measured_availability_and_time_utilization(client):
     data = client.get("/api/plans/comparison").json()
     by_name = {c["metric_name"]: c for c in data["comparisons"]}
@@ -260,7 +275,9 @@ def test_api_plan_comparison_reports_possession_hours_saved(client):
     assert opt["objective_breakdown"]["possession_pass_applied"] == 1.0
 
     data = client.get("/api/plans/comparison").json()
-    saved = data["baseline_metrics"]["total_block_hours"] - data["optimized_metrics"]["total_block_hours"]
+    # Saved against the baseline with the fewest block-hours (the strongest one on this KPI).
+    fewest = min(b["total_block_hours"] for b in data["baselines"])
+    saved = fewest - data["optimized_metrics"]["total_block_hours"]
     assert data["possession_hours_saved"] == pytest.approx(saved)
     assert data["possession_hours_saved"] >= 0
     assert data["optimized_metrics"]["critical_tasks_completed"] >= data["baseline_metrics"]["critical_tasks_completed"]

@@ -18,6 +18,8 @@ from app.data.generator import (
 )
 from app.data.loader import GENERATED_PATH, serialize_model_list
 
+BASELINES = ["siloed", "priority_first", "round_robin"]
+
 KPI_KEYS = [
     "critical_tasks_done",
     "clubbed_blocks",
@@ -67,9 +69,32 @@ def test_smoke_run_reports_mean_median_and_interval_for_every_kpi(smoke_run):
             assert set(stats) == {"mean", "median", "p2_5", "p97_5"}
             assert stats["p2_5"] <= stats["median"] <= stats["p97_5"]
             assert stats["p2_5"] <= stats["mean"] <= stats["p97_5"]
+        assert set(entry["baselines"]) == set(BASELINES)
+        for stats in entry["baselines"].values():
+            assert set(stats) == {"mean", "median", "p2_5", "p97_5"}
         if key != "solve_time_s":
             assert sum(entry["optimiser_vs_baseline"].values()) == 2
+            assert list(entry["strongest_baseline_counts"]) == BASELINES
+            assert sum(entry["strongest_baseline_counts"].values()) == 2
         assert entry["label"] in markdown
+
+
+def test_smoke_run_compares_with_the_strongest_of_all_three_baselines(smoke_run):
+    result, markdown, _ = smoke_run
+    for scenario in result["scenarios"] + [result["illustrative_scenario"]]:
+        assert list(scenario["baselines"]) == BASELINES
+        for kpi in benchmark.KPIS:
+            values = [scenario["baselines"][name][kpi.key] for name in BASELINES]
+            best = max(values) if kpi.higher_is_better else min(values)
+            assert scenario["baseline"][kpi.key] == best
+            if not kpi.timing:
+                name = scenario["strongest_baseline"][kpi.key]
+                assert scenario["baselines"][name][kpi.key] == best
+    # results/benchmark.md shows all three baselines.
+    for label in benchmark.BASELINE_NAMES.values():
+        assert f"{label} mean" in markdown
+    assert "##### All three baselines" in markdown
+    assert "Strongest baseline mean" in markdown
 
 
 def test_smoke_run_scenarios_are_solved_and_sane(smoke_run):
@@ -77,13 +102,12 @@ def test_smoke_run_scenarios_are_solved_and_sane(smoke_run):
     assert result["optimiser_status_counts"] == {"OPTIMAL": 2}
     for scenario in result["scenarios"]:
         assert scenario["tasks"] == benchmark.DEFAULT_TASKS
-        for side in ("baseline", "optimiser"):
-            kpis = scenario[side]
+        for kpis in [scenario["optimiser"], *scenario["baselines"].values()]:
             assert 0 <= kpis["critical_tasks_done"] <= scenario["critical_tasks_total"]
             assert 0.0 <= kpis["track_availability_pct"] <= 100.0
             assert 0.0 <= kpis["priority_fulfilled_pct"] <= 100.0
             assert kpis["solve_time_s"] >= 0.0
-        # The optimiser never clears fewer critical tasks than the greedy baseline.
+        # The optimiser never clears fewer critical tasks than the strongest greedy baseline.
         assert scenario["optimiser"]["critical_tasks_done"] >= scenario["baseline"]["critical_tasks_done"]
 
 
@@ -94,9 +118,11 @@ def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
     assert ill["blocks"] == 7
     assert ill["optimiser"]["solver_status"] == "OPTIMAL"
     assert ill["optimiser"]["block_hours"] <= ill["baseline"]["block_hours"]
-    # Same block-hours as the baseline since both time crews inside blocks (P10), but
-    # the optimiser clubs more departments at the same place.
-    assert ill["optimiser"]["clubbed_blocks"] > ill["baseline"]["clubbed_blocks"]
+    # Same block-hours as the best baseline since all time crews inside blocks (P10). The
+    # optimiser clubs more departments at the same place than the siloed baseline and at
+    # least as many as the strongest baseline.
+    assert ill["optimiser"]["clubbed_blocks"] > ill["baselines"]["siloed"]["clubbed_blocks"]
+    assert ill["optimiser"]["clubbed_blocks"] >= ill["baseline"]["clubbed_blocks"]
 
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):

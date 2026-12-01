@@ -174,16 +174,32 @@ class FeasibleBlockOption(BaseModel):
     reasons: List[str] = Field(default_factory=list, description="Why the move would be rejected (empty when feasible)")
 
 
+class BaselineSummary(BaseModel):
+    """Headline numbers of one greedy baseline strategy run on the same horizon."""
+    strategy: str = Field(..., description="'siloed', 'priority_first' or 'round_robin'")
+    label: str
+    scheduled_tasks_count: int
+    blocks_used_count: int
+    total_block_hours: float
+    metrics: PlanMetrics
+
+
 class PlanComparisonResponse(BaseModel):
-    """Side-by-side comparison between fragmented baseline and IBPS optimized plan."""
-    baseline_plan_id: str
+    """IBPS optimized plan compared, per KPI, with the strongest of the greedy baselines."""
+    baseline_plan_id: str = Field(..., description="The stored (siloed) baseline plan")
     optimized_plan_id: str
-    baseline_metrics: PlanMetrics
+    baseline_metrics: PlanMetrics = Field(..., description="Metrics of the stored (siloed) baseline plan")
     optimized_metrics: PlanMetrics
-    comparisons: List[MetricDetail]
+    comparisons: List[MetricDetail] = Field(
+        ...,
+        description="One row per KPI; baseline_value is the strongest baseline on that KPI (named in baseline_name)",
+    )
+    baselines: List[BaselineSummary] = Field(
+        default_factory=list, description="Every baseline strategy compared, in tie-break order"
+    )
     possession_hours_saved: float = Field(
         ...,
-        description="Baseline total block hours minus optimized total block hours (positive = IBPS uses fewer possession hours)",
+        description="Fewest block hours of any baseline minus optimized total block hours (positive = IBPS uses fewer possession hours)",
     )
     human_in_the_loop_positioning: str = (
         "IBPS provides AI-assisted decision support for maintenance block planning. "
