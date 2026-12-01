@@ -33,6 +33,24 @@ counter.write_text(str(n + 1))
 with open(fake / "calls.log", "a") as f:
     f.write(json.dumps({"pid": pid, "role": role, "n": n, "args": args}) + "\n")
 
+# FAKE_API_ERRORS={"P01": {"reviewer": {"0": "usage"}}}: fail call n of that role at the API.
+api_err = json.loads(os.environ.get("FAKE_API_ERRORS", "{}")).get(pid, {}).get(role, {})
+kind = api_err.get(str(n)) or api_err.get("*")
+if kind:
+    status, code, text = {
+        "usage": (429, "usage_limit_reached",  # resets in about an hour, local time
+                  "You've hit your 5-hour limit \u00b7 resets "
+                  + (__import__("datetime").datetime.now()
+                     + __import__("datetime").timedelta(hours=1)).strftime("%-I:%M%p").lower()),
+        "overloaded": (529, "overloaded_error", "API Error: Overloaded"),
+        "auth": (401, "authentication_error", "Invalid API key"),
+    }[kind]
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True,
+                      "terminal_reason": "api_error", "api_error_status": status,
+                      "api_error": code, "result": text, "session_id": "err",
+                      "total_cost_usd": 0}))
+    sys.exit(1)
+
 if role == "builder":
     breaks = json.loads(os.environ.get("FAKE_BREAK", "{}")).get(pid, [])
     line = "FAIL" if n in breaks else "ok"

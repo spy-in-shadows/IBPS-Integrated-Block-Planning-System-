@@ -46,6 +46,7 @@ Useful options:
 | `--confirm-merge` | Ask `y/N` in the terminal before each merge (a human gate on top of the reviewer). |
 | `--no-push` | Commit locally after approval and stop. Nothing leaves your machine. |
 | `--ship P05` | You finished P05 by hand on its branch: run the checks, then commit, push, open and merge the PR, and continue with P06. |
+| `--resume P05` | P05 stopped with its work on the branch (usage limit, no verdict, Ctrl-C). Keep that work, run the checks and the review on it, then carry on with the usual rounds and the rest of the prompts. |
 | `--restart P05` | Throw away P05's branch and uncommitted work, and run it from scratch. |
 | `--builder-model`, `--reviewer-model` | Any name `claude --model` accepts. Keep them different. |
 | `--max-rounds N` | Review rounds before stopping for a human (default 3). |
@@ -57,6 +58,7 @@ Useful options:
 - **A setup step fails** (venv, `pip install`, `npm ci`). A fixer Claude session (default `sonnet`) reads the error and repairs the local environment, for example by reinstalling packages or rebuilding `node_modules`. Then the step is retried, up to 2 times. The fixer may not change tracked files: the pipeline checks `git status` before and after, and stops if anything changed. If the fix needs you (installing Node, signing in), it says what to run.
 - **Tests already fail on `main`.** Before the next prompt, the pipeline runs a "P00: Fix failing tests on main" task through the same builder, review and PR steps. The fix is reviewed and merged on its own, then the prompt continues.
 - **The builder breaks the tests.** The failing output goes back to the builder in the next round.
+- **Claude API errors.** If a builder, reviewer or fixer call fails at the API rather than on the task, the pipeline logs the real error. Overloads and other temporary errors are retried after 30 s, 2 min and 5 min. When the plan's usage limit is hit ("You've hit your 5-hour limit · resets 3:50am"), it waits for the reset if that is under 6 hours away and tries again. If the error persists, it stops, keeps the work on the branch, and tells you to run `--resume PNN` later. Tune this in `[retry]` in `config.toml`.
 
 Each of these can be turned off in `config.toml` (`setup.auto_venv`, `fixer.max_attempts = 0`, `fixer.fix_red_main`).
 
@@ -65,6 +67,7 @@ Each of these can be turned off in `config.toml` (`setup.auto_venv`, `fixer.max_
 The last lines always say why and what to type next. The usual cases:
 
 - **Not approved after 3 rounds, or BLOCKED.** The work is left uncommitted on the prompt's branch. Read the last `verdict.json`, fix things yourself, then `--ship PNN`. Or `--restart PNN` to let it try again from scratch.
+- **Claude unavailable (usage limit, outage) or no reviewer verdict.** The work is left uncommitted on the branch. Once Claude works again, `--resume PNN` runs the checks and the review on it without rebuilding. If `main` moved on in the meantime, it fast-forwards the branch first.
 - **PR left open.** P17 is marked `auto_merge: false` because its step 4 asks you before moving files out of the repo. A CI failure also leaves the PR open. Merge it yourself on GitHub, then rerun; the pipeline notices the merge and continues.
 - **Baseline red.** The tests already fail on `main` before a prompt starts. Fix `main` first.
 

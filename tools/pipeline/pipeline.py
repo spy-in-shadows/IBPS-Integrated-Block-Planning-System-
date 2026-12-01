@@ -53,6 +53,14 @@ class PipelineStop(Exception):
     """Stop the run cleanly and tell the human what to do next."""
 
 
+class ClaudeApiError(PipelineStop):
+    """A claude call failed at the API (usage limit, rate limit, outage), not on the task."""
+
+    def __init__(self, err: dict):
+        self.err = err
+        super().__init__(err["message"])
+
+
 # --------------------------------------------------------------------------- #
 # Prompts
 # --------------------------------------------------------------------------- #
@@ -175,6 +183,79 @@ def tail(text: str, lines: int = 120) -> str:
     return f"... ({len(parts) - lines} earlier lines cut)\n" + "\n".join(parts[-lines:])
 
 
+def sleep(seconds: float) -> None:
+    """time.sleep, scaled by PIPELINE_SLEEP_SCALE (the tests set it to 0)."""
+    time.sleep(max(0.0, seconds) * float(os.environ.get("PIPELINE_SLEEP_SCALE", "1")))
+
+
+# --------------------------------------------------------------------------- #
+# Claude API errors
+# --------------------------------------------------------------------------- #
+
+# "You've hit your 5-hour limit · resets 3:50am (Asia/Calcutta)", "Claude AI usage limit
+# reached|1733000000", "You've reached your weekly limit · resets Dec 2, 3pm (Europe/London)"
+USAGE_LIMIT_RE = re.compile(r"(?:hit|reached) your [^\n]{0,40}limit|usage limit reached", re.I)
+TRANSIENT_STATUSES = {408, 409, 429, 500, 502, 503, 504, 529}
+TRANSIENT_TYPES = {"rate_limit_error", "overloaded_error", "api_error", "timeout_error"}
+
+
+def classify_api_error(data: dict) -> dict | None:
+    """Return {"kind", "status", "message"} when a `claude -p` result failed at the API,
+    or None when it is a normal result (including task-level errors such as max turns).
+    kind is "usage_limit" (the plan's limit; wait for the reset), "transient" (retry
+    soon) or "fatal" (auth, bad request: retrying will not help)."""
+    status = data.get("api_error_status")
+    etype = str(data.get("api_error_type") or "")
+    ecode = str(data.get("api_error") or "")
+    text = str(data.get("result") or "").strip()
+    api = (data.get("terminal_reason") == "api_error" or bool(status) or bool(etype)
+           or bool(ecode))
+    usage = ecode == "usage_limit_reached" or bool(USAGE_LIMIT_RE.search(text))
+    if not (api or (data.get("is_error") and usage)):
+        return None
+    message = text or ecode or etype or f"API error {status}"
+    if status:
+        message += f" [HTTP {status}{', ' + (ecode or etype) if (ecode or etype) else ''}]"
+    if usage:
+        kind = "usage_limit"
+    elif (isinstance(status, int) and status in TRANSIENT_STATUSES) or etype in TRANSIENT_TYPES:
+        kind = "transient"
+    else:
+        kind = "fatal"
+    return {"kind": kind, "status": status, "message": message}
+
+
+def parse_reset_time(message: str, now: dt.datetime | None = None) -> dt.datetime | None:
+    """When does a usage limit reset? Returns an aware datetime, or None if unknown."""
+    m = re.search(r"\|(\d{10})\b", message)
+    if m:
+        return dt.datetime.fromtimestamp(int(m.group(1)), dt.timezone.utc)
+    m = re.search(r"resets\s+(?:([A-Z][a-z]{2})\s+(\d{1,2}),?\s+(?:at\s+)?)?"
+                  r"(\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*(?:\(([^)]+)\))?", message, re.I)
+    if not m:
+        return None
+    mon, day, hour, minute, ampm, tzname = m.groups()
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(tzname) if tzname else dt.datetime.now().astimezone().tzinfo
+    except Exception:
+        tz = dt.datetime.now().astimezone().tzinfo
+    now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(tz)
+    h = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
+    when = now.replace(hour=h, minute=int(minute or 0), second=0, microsecond=0)
+    if mon:
+        try:
+            month = dt.datetime.strptime(mon, "%b").month
+            when = when.replace(month=month, day=int(day))
+            if when < now - dt.timedelta(days=1):
+                when = when.replace(year=when.year + 1)
+        except ValueError:
+            return None
+    elif when <= now:
+        when += dt.timedelta(days=1)
+    return when
+
+
 # --------------------------------------------------------------------------- #
 # State
 # --------------------------------------------------------------------------- #
@@ -221,6 +302,8 @@ class RoundRecord:
     verdict: str | None = None
     cost_usd: float = 0.0
     notes: list[str] = field(default_factory=list)
+    session: str | None = None
+    builder_result: str = ""
 
 
 class Pipeline:
@@ -468,6 +551,52 @@ class Pipeline:
     def claude(self, *, prompt: str, model: str, section: str, log_prefix: Path,
                resume: str | None = None, schema: str | None = None,
                timeout_min: float) -> dict:
+        """One `claude -p` call. API failures (usage limit, rate limit, overload) are
+        retried here: transient ones with backoff, a usage limit by waiting for the
+        reset it reports. If that does not help, ClaudeApiError is raised, so callers
+        never mistake an API failure for the model's answer."""
+        rcfg = self.cfg.get("retry", {})
+        backoff = [float(x) for x in rcfg.get("backoff_sec", [30, 120, 300])]
+        max_wait_h = float(rcfg.get("wait_for_usage_reset_max_hours", 6))
+        transient_tries = 0
+        waited_for_reset = False
+        attempt = 0
+        while True:
+            prefix = log_prefix if attempt == 0 else log_prefix.with_name(
+                f"{log_prefix.name}-api-retry{attempt}")
+            data = self._claude_once(prompt=prompt, model=model, section=section,
+                                     log_prefix=prefix, resume=resume, schema=schema,
+                                     timeout_min=timeout_min)
+            err = classify_api_error(data)
+            if not err:
+                return data
+            attempt += 1
+            who = f"{section} ({model})"
+            self.log(f"    {who}: Claude API error: {err['message'][:300]}")
+            if err["kind"] == "usage_limit" and not waited_for_reset and max_wait_h > 0:
+                reset = parse_reset_time(err["message"])
+                if reset:
+                    wait = (reset - dt.datetime.now(dt.timezone.utc)).total_seconds() + 120
+                    if wait <= max_wait_h * 3600:
+                        local = reset.astimezone().strftime("%H:%M")
+                        self.log(f"    waiting for the usage limit to reset at {local} "
+                                 f"({max(wait, 0) / 60:.0f} min), then retrying")
+                        sleep(max(wait, 60))
+                        waited_for_reset = True
+                        continue
+                    err["message"] += (f" (resets {reset.astimezone():%Y-%m-%d %H:%M}, more than "
+                                       f"wait_for_usage_reset_max_hours={max_wait_h:g} away)")
+            elif err["kind"] == "transient" and transient_tries < len(backoff):
+                wait = backoff[transient_tries]
+                transient_tries += 1
+                self.log(f"    retrying in {wait:.0f}s ({transient_tries}/{len(backoff)})")
+                sleep(wait)
+                continue
+            raise ClaudeApiError(err)
+
+    def _claude_once(self, *, prompt: str, model: str, section: str, log_prefix: Path,
+                     resume: str | None = None, schema: str | None = None,
+                     timeout_min: float) -> dict:
         s = self.cfg[section]
         cmd = [self.o.claude_bin, "-p", "--model", model, "--output-format", "json",
                "--permission-mode", s["permission_mode"]]
@@ -560,8 +689,28 @@ class Pipeline:
         return Prompt(id="P00", title="Fix failing tests on main", body=body,
                       branch=f"{self.cfg['git']['branch_prefix']}p00-fix-main-{self.run_id}")
 
-    def run_prompt(self, p: Prompt, *, restart: bool = False,
+    def run_prompt(self, p: Prompt, *, restart: bool = False, resume: bool = False,
                    skip_baseline: bool = False) -> str:
+        """Run one prompt. With resume=True, pick up the uncommitted work a stopped run
+        left on the prompt's branch: skip the builder in the first round and go straight
+        to checks and review."""
+        try:
+            return self._run_prompt(p, restart=restart, resume=resume,
+                                    skip_baseline=skip_baseline)
+        except ClaudeApiError as e:
+            branch = self.branch_for(p)
+            self.state.set(p.id, status=NEEDS_HUMAN, reason=f"Claude API error: {e.err['kind']}")
+            what = {"usage_limit": "Your Claude usage limit was reached",
+                    "transient": "The Claude API kept failing after retries",
+                    }.get(e.err["kind"], "A Claude call failed at the API")
+            raise PipelineStop(
+                f"{what}: {e.err['message']}\n"
+                f"  {p.id}'s work so far is kept, uncommitted, on {branch}.\n"
+                f"  When Claude is available again, continue where it stopped "
+                f"(checks, then review): --resume {p.id}") from None
+
+    def _run_prompt(self, p: Prompt, *, restart: bool = False, resume: bool = False,
+                    skip_baseline: bool = False) -> str:
         pdir = self.run_dir / p.id
         pdir.mkdir(parents=True, exist_ok=True)
         branch = self.branch_for(p)
@@ -591,7 +740,7 @@ class Pipeline:
                 self.log(f"[dry-run] would commit, push, open a PR and {merge}")
             return "dry-run"
 
-        if self.cfg["checks"].get("baseline", True) and not skip_baseline:
+        if self.cfg["checks"].get("baseline", True) and not skip_baseline and not resume:
             self.log(f"  baseline checks on {self.base}")
             ok, _ = self.run_checks(pdir / "baseline-checks.md", frontend=False)
             if not ok and self.cfg.get("fixer", {}).get("fix_red_main", True):
@@ -608,9 +757,35 @@ class Pipeline:
                     f"See {(pdir / 'baseline-checks.md').relative_to(self.repo)}. "
                     "Fix main first (or set checks.baseline = false).")
 
+        if resume:
+            branch_exists = self.git("rev-parse", "--verify", "--quiet",
+                                     f"refs/heads/{branch}", check=False).ok
+            if not branch_exists:
+                raise PipelineStop(f"--resume {p.id}: branch {branch} does not exist; "
+                                   f"run it normally with --only {p.id}.")
+            current = self.git("rev-parse", "--abbrev-ref", "HEAD").out.strip()
+            if current != branch:
+                if self.git("status", "--porcelain").out.strip():
+                    raise PipelineStop(f"--resume {p.id}: you are on {current} with uncommitted "
+                                       f"changes; switch to {branch} first.")
+                self.git("checkout", branch)
+            # If main moved on since the branch was made (for example a pipeline fix was
+            # merged), bring the branch up to it so the diff only shows this prompt's work.
+            if (self.git("rev-list", "--count", f"{self.base}..HEAD").out.strip() == "0"
+                    and self.git("rev-list", "--count", f"HEAD..{self.base}").out.strip() != "0"):
+                r = self.git("merge", "--ff-only", "-q", self.base, check=False)
+                if not r.ok:
+                    raise PipelineStop(f"--resume {p.id}: could not bring {branch} up to "
+                                       f"{self.base}:\n{r.text}")
+                self.log(f"  brought {branch} up to date with {self.base}")
+            # Carry the latest builder report over from the run that stopped.
+            reports = sorted(self.state_dir.glob(f"runs/*/{p.id}/report.md"))
+            if reports and reports[-1] != report_path:
+                shutil.copy(reports[-1], report_path)
+            self.log(f"  --resume: reviewing the work already on {branch}")
         # Fresh branch from an up-to-date base.
-        if self.git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}",
-                    check=False).ok:
+        elif self.git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}",
+                      check=False).ok:
             if not restart:
                 raise PipelineStop(
                     f"Branch {branch} already exists from an earlier run.\n"
@@ -619,10 +794,11 @@ class Pipeline:
             self.log(f"  --restart: deleting old branch {branch}")
             self.git("checkout", self.base)
             self.git("branch", "-D", branch)
-        self.git("checkout", "-b", branch, self.base)
-        self.state.set(p.id, status=RUNNING, branch=branch, run=self.run_id)
+        if not resume:
+            self.git("checkout", "-b", branch, self.base)
+        self.state.set(p.id, status=RUNNING, branch=branch, run=self.run_id, reason="")
 
-        session: str | None = None
+        session: str | None = self.state.get(p.id).get("session") if resume else None
         feedback: str | None = None
         last_verdict: dict | None = None
         records: list[RoundRecord] = []
@@ -633,32 +809,22 @@ class Pipeline:
             rdir = pdir / f"round-{rnd}"
             rdir.mkdir(exist_ok=True)
 
-            # 1. Builder
-            if rnd == 1:
-                prompt, resume = builder_prompt, None
+            # 1. Builder (skipped in the first round of --resume: the work is already there)
+            if resume and rnd == 1:
+                rec.notes.append("resumed: builder skipped")
+            elif rnd == 1:
+                prompt, resume_session = builder_prompt, None
             else:
                 fix = render("fix.md", round=rnd, max_rounds=max_rounds, prompt_id=p.id,
                              title=p.title, feedback=feedback, report_path=rel_report,
                              python=self.o.python)
-                prompt, resume = fix, session
+                prompt, resume_session = fix, session
                 if not session:  # could not resume: send everything again
                     prompt = builder_prompt + "\n\n---\n\n" + fix
-            self.log(f"  round {rnd}/{max_rounds}: builder ({self.cfg['models']['builder']}) working")
-            t0 = time.time()
-            data = self.claude(prompt=prompt, model=self.cfg["models"]["builder"],
-                               section="builder", log_prefix=rdir / "builder",
-                               resume=resume,
-                               timeout_min=self.cfg["loop"]["builder_timeout_min"])
-            if data.get("is_error") and resume:
-                self.log("    resume failed; retrying with a fresh builder session")
-                data = self.claude(prompt=builder_prompt + "\n\n---\n\n" + prompt,
-                                   model=self.cfg["models"]["builder"], section="builder",
-                                   log_prefix=rdir / "builder-fresh",
-                                   timeout_min=self.cfg["loop"]["builder_timeout_min"])
-            rec.cost_usd += data["_cost"]
-            session = data.get("session_id") or session
-            self.log(f"    builder finished in {(time.time() - t0) / 60:.1f} min, "
-                     f"${data['_cost']:.2f}{' (reported an error)' if data.get('is_error') else ''}")
+            if not (resume and rnd == 1):
+                self.run_builder(rnd, max_rounds, prompt, resume_session, builder_prompt,
+                                 rdir, rec, p.id)
+                session = rec.session or session
 
             # Make sure the pipeline is still on the branch the builder was told to use.
             current = self.git("rev-parse", "--abbrev-ref", "HEAD").out.strip()
@@ -673,7 +839,7 @@ class Pipeline:
             if not report_path.exists():
                 report_path.write_text(
                     "## Summary\n\n_(The builder did not write a report file; this is its "
-                    "final message.)_\n\n" + (data.get("result") or ""), encoding="utf-8")
+                    "final message.)_\n\n" + rec.builder_result, encoding="utf-8")
                 rec.notes.append("builder wrote no report")
             shutil.copy(report_path, rdir / "report.md")
 
@@ -728,14 +894,19 @@ class Pipeline:
                 verdict = self.parse_verdict(vdata)
                 if verdict:
                     break
-                self.log("    reviewer gave no usable verdict; asking once more")
+                why = (str(vdata.get("result") or "").strip().splitlines() or ["empty reply"])[0]
+                why = f"{'error: ' if vdata.get('is_error') else ''}{why[:200]}"
+                self.log(f"    reviewer gave no usable verdict ({why})"
+                         + ("; asking once more" if attempt == 1 else ""))
             if self.worktree_fingerprint() != before:
                 self.state.set(p.id, status=NEEDS_HUMAN, reason="reviewer modified files")
                 raise PipelineStop("The reviewer changed files in the working tree, which it must "
                                    f"not do. Inspect branch {branch}.")
             if not verdict:
                 self.state.set(p.id, status=NEEDS_HUMAN, reason="no reviewer verdict")
-                raise PipelineStop(f"The reviewer did not return a verdict twice. See {rdir}.")
+                raise PipelineStop(f"The reviewer did not return a verdict twice. See {rdir}.\n"
+                                   f"  The work is kept, uncommitted, on {branch}. To review it "
+                                   f"again: --resume {p.id}")
             (rdir / "verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
             rec.verdict = verdict["verdict"]
             last_verdict = verdict
@@ -765,6 +936,28 @@ class Pipeline:
             f"  The work is left uncommitted on {branch} for you to inspect.\n"
             f"  Fix it by hand, then: --ship {p.id}   (runs checks, commits, opens and merges the PR)\n"
             f"  Or start over:        --restart {p.id}")
+
+    def run_builder(self, rnd: int, max_rounds: int, prompt: str, resume_session: str | None,
+                    builder_prompt: str, rdir: Path, rec: "RoundRecord", pid: str) -> None:
+        self.log(f"  round {rnd}/{max_rounds}: builder ({self.cfg['models']['builder']}) working")
+        t0 = time.time()
+        data = self.claude(prompt=prompt, model=self.cfg["models"]["builder"],
+                           section="builder", log_prefix=rdir / "builder",
+                           resume=resume_session,
+                           timeout_min=self.cfg["loop"]["builder_timeout_min"])
+        if data.get("is_error") and resume_session:
+            self.log("    resume failed; retrying with a fresh builder session")
+            data = self.claude(prompt=builder_prompt + "\n\n---\n\n" + prompt,
+                               model=self.cfg["models"]["builder"], section="builder",
+                               log_prefix=rdir / "builder-fresh",
+                               timeout_min=self.cfg["loop"]["builder_timeout_min"])
+        rec.cost_usd += data["_cost"]
+        rec.session = data.get("session_id")
+        if rec.session:
+            self.state.set(pid, session=rec.session)
+        rec.builder_result = data.get("result") or ""
+        self.log(f"    builder finished in {(time.time() - t0) / 60:.1f} min, "
+                 f"${data['_cost']:.2f}{' (reported an error)' if data.get('is_error') else ''}")
 
     def write_round_log(self, pdir: Path, records: list[RoundRecord]) -> None:
         (pdir / "rounds.json").write_text(
@@ -961,6 +1154,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     act.add_argument("--status", action="store_true", help="print each prompt's state and exit")
     act.add_argument("--ship", metavar="PID",
                      help="you fixed this prompt by hand: run checks, then commit, push, PR, merge")
+    act.add_argument("--resume", metavar="PID",
+                     help="continue a stopped prompt from the work left on its branch: "
+                          "checks, review, then the usual rounds")
     act.add_argument("--restart", metavar="PID",
                      help="delete this prompt's old branch and run it from scratch")
     act.add_argument("--no-push", action="store_true",
@@ -1053,8 +1249,12 @@ def main(argv: list[str] | None = None) -> int:
             start_after = None
 
         restart = normalise_id(a.restart) if a.restart else None
+        resume = normalise_id(a.resume) if a.resume else None
+        if resume and (restart or a.ship):
+            raise PipelineStop("--resume cannot be combined with --restart or --ship.")
         ids = [p.id for p in prompts]
-        lo = normalise_id(a.only or a.start) if (a.only or a.start) else (restart or ids[0])
+        lo = (normalise_id(a.only or a.start) if (a.only or a.start)
+              else (restart or resume or ids[0]))
         hi = normalise_id(a.only or a.end) if (a.only or a.end) else ids[-1]
         if lo not in by_id or hi not in by_id:
             raise PipelineStop(f"Unknown prompt in range {lo}..{hi}")
@@ -1073,11 +1273,15 @@ def main(argv: list[str] | None = None) -> int:
                 where = pl.state.get(p.id).get("pr") or pl.branch_for(p)
                 raise PipelineStop(f"{p.id} is waiting for you to merge it ({where}). "
                                    "Merge it, then rerun to continue.")
-            if status in (NEEDS_HUMAN, RUNNING) and p.id != restart and not todo:
+            if status in (NEEDS_HUMAN, RUNNING) and p.id not in (restart, resume) and not todo:
                 reason = pl.state.get(p.id).get("reason") or "an earlier run stopped mid-way"
                 raise PipelineStop(f"{p.id} is waiting for you ({reason}).\n"
+                                   f"  Continue from its work (checks, then review)?  --resume {p.id}\n"
                                    f"  Fixed it by hand?  --ship {p.id}\n"
                                    f"  Start it over?     --restart {p.id}")
+            if p.id == resume and status not in (NEEDS_HUMAN, RUNNING):
+                raise PipelineStop(f"{p.id} has no stopped work to resume (status: {status}). "
+                                   f"Run it with --only {p.id}.")
             todo.append(p)
 
         if restart:
@@ -1097,10 +1301,10 @@ def main(argv: list[str] | None = None) -> int:
                 restart = None
 
         if not a.ship:
-            pl.preflight()
+            pl.preflight(allow_dirty=bool(resume))
 
         for p in todo:
-            pl.run_prompt(p, restart=(p.id == restart))
+            pl.run_prompt(p, restart=(p.id == restart), resume=(p.id == resume))
         pl.log(f"Done. Total spend this run: ${pl.total_cost:.2f}")
         return 0
     except PipelineStop as e:
@@ -1108,7 +1312,8 @@ def main(argv: list[str] | None = None) -> int:
         pl.log(f"Total spend this run: ${pl.total_cost:.2f}. Logs: {pl.run_dir}")
         return 1
     except KeyboardInterrupt:
-        pl.log("Interrupted. The current prompt's work is left uncommitted on its branch.")
+        pl.log("Interrupted. The current prompt's work is left uncommitted on its branch; "
+               "continue it with --resume PNN.")
         return 130
     finally:
         if not a.dry_run and lock.exists():
