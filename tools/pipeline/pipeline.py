@@ -162,18 +162,86 @@ class Result:
         return (self.out + ("\n" + self.err if self.err else "")).strip()
 
 
+# Called as HEARTBEAT(label, elapsed_seconds) while a labelled command runs, so a long
+# step keeps printing "still running" instead of going silent. Set by Pipeline.
+HEARTBEAT = None
+HEARTBEAT_SEC = 600.0
+
+
+def _kill_group(p: subprocess.Popen, sig: int) -> None:
+    try:
+        os.killpg(p.pid, sig)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+
+
 def run(cmd: list[str] | str, cwd: Path, *, input: str | None = None,
         timeout: float | None = None, shell: bool = False,
-        env: dict | None = None) -> Result:
-    try:
-        p = subprocess.run(cmd, cwd=cwd, input=input, capture_output=True,
-                           text=True, timeout=timeout, shell=shell, env=env)
-        return Result(p.returncode, p.stdout, p.stderr)
-    except subprocess.TimeoutExpired as e:
-        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
-        return Result(124, out, f"Timed out after {timeout:.0f}s")
-    except FileNotFoundError as e:
-        return Result(127, "", str(e))
+        env: dict | None = None, label: str | None = None) -> Result:
+    """Run a command and collect its output, with a timeout that always fires.
+
+    Hang guards, because subprocess.run(capture_output=True) can block for good:
+    - Output goes to temporary files, not pipes. A background process the command
+      leaves behind (a dev server the builder started, say) keeps a pipe open and
+      blocks the read forever; a file does not.
+    - The command runs in its own process group. On timeout the whole group gets
+      SIGTERM, then SIGKILL; after a normal exit, leftover background processes in
+      the group are stopped too.
+    - The deadline is wall-clock time, so a Mac that slept still times out on wake.
+    - With a label, HEARTBEAT is called every HEARTBEAT_SEC while it runs."""
+    import tempfile
+    with tempfile.TemporaryFile() as fin, tempfile.TemporaryFile() as fout, \
+            tempfile.TemporaryFile() as ferr:
+        if input is not None:
+            fin.write(input.encode("utf-8"))
+            fin.seek(0)
+        try:
+            p = subprocess.Popen(cmd, cwd=cwd, shell=shell, env=env,
+                                 stdin=fin if input is not None else subprocess.DEVNULL,
+                                 stdout=fout, stderr=ferr, start_new_session=True)
+        except FileNotFoundError as e:
+            return Result(127, "", str(e))
+        start = time.time()
+        deadline = start + timeout if timeout else None
+        next_beat = start + HEARTBEAT_SEC
+        timed_out = False
+        try:
+            while True:
+                now = time.time()
+                wake = min(x for x in (deadline, next_beat if label else None, now + 30)
+                           if x is not None)
+                try:
+                    p.wait(timeout=max(0.05, wake - now))
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+                now = time.time()
+                if deadline and now >= deadline:
+                    timed_out = True
+                    _kill_group(p, 15)
+                    try:
+                        p.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        _kill_group(p, 9)
+                        p.wait(timeout=15)
+                    break
+                if label and HEARTBEAT and now >= next_beat:
+                    HEARTBEAT(label, now - start)
+                    next_beat = now + HEARTBEAT_SEC
+        except BaseException:  # Ctrl-C: do not leave the child running
+            _kill_group(p, 15)
+            raise
+        _kill_group(p, 15)  # stragglers the command left in its group
+        fout.seek(0)
+        ferr.seek(0)
+        out = fout.read().decode("utf-8", "replace")
+        err = ferr.read().decode("utf-8", "replace")
+    if timed_out:
+        took = f"{(time.time() - start) / 60:.0f} min"
+        return Result(124, out, (err + "\n" if err else "") +
+                      f"Timed out after {timeout:.0f}s (wall clock {took}); "
+                      "the command and its child processes were stopped.")
+    return Result(p.returncode, out, err)
 
 
 def tail(text: str, lines: int = 120) -> str:
@@ -324,6 +392,11 @@ class Pipeline:
         self.base = self.cfg["git"]["base_branch"]
         self.remote = self.cfg["git"]["remote"]
         self.total_cost = 0.0
+        global HEARTBEAT, HEARTBEAT_SEC
+        HEARTBEAT_SEC = float(os.environ.get(
+            "PIPELINE_HEARTBEAT_SEC", self.cfg["loop"].get("heartbeat_min", 10) * 60))
+        HEARTBEAT = lambda label, secs: self.log(
+            f"    ... {label} still running, {secs / 60:.0f} min so far")
 
     # ---- small helpers --------------------------------------------------- #
 
@@ -524,7 +597,7 @@ class Pipeline:
         for cmd_t, cwd in plan:
             cmd = cmd_t.replace("{python}", shlex.quote(self.o.python))
             t0 = time.time()
-            r = run(cmd, cwd, shell=True, timeout=timeout)
+            r = run(cmd, cwd, shell=True, timeout=timeout, label=f"check `{cmd_t}`")
             secs = time.time() - t0
             status = "PASS" if r.ok else f"FAIL (exit {r.code})"
             all_ok &= r.ok
@@ -617,7 +690,8 @@ class Pipeline:
         log_prefix.with_suffix(".prompt.md").write_text(prompt, encoding="utf-8")
         (log_prefix.parent / (log_prefix.name + ".cmd.txt")).write_text(
             shlex.join(cmd) + "  < prompt on stdin\n", encoding="utf-8")
-        r = run(cmd, self.repo, input=prompt, timeout=timeout_min * 60)
+        r = run(cmd, self.repo, input=prompt, timeout=timeout_min * 60,
+                label=f"{section} ({model})")
         log_prefix.with_suffix(".out.json").write_text(r.out, encoding="utf-8")
         if r.err:
             log_prefix.with_suffix(".stderr.txt").write_text(r.err, encoding="utf-8")
@@ -998,7 +1072,7 @@ class Pipeline:
         msg += (f"Automated pipeline: builder {self.cfg['models']['builder']}, "
                 f"approved by {approved_by.replace('`', '')}, {len(records)} round(s).\n")
         self.git("add", "-A")
-        r = run(["git", "commit", "-q", "-F", "-"], self.repo, input=msg)
+        r = run(["git", "commit", "-q", "-F", "-"], self.repo, input=msg, timeout=300)
         if not r.ok and "nothing to commit" not in r.text:
             raise PipelineStop("git commit failed:\n" + r.text)
         sha = self.git("rev-parse", "--short", "HEAD").out.strip()
