@@ -49,6 +49,42 @@ export function withWorkspaceQuery(url: string): string {
   return `${url}${sep}workspace_id=${encodeURIComponent(getWorkspaceId())}`;
 }
 
+// Login (P15): the bearer token from POST /auth/token, kept in localStorage so a
+// reload stays logged in. Any change fires AUTH_CHANGED_EVENT on window.
+const TOKEN_STORAGE_KEY = 'ibps.authToken';
+export const AUTH_CHANGED_EVENT = 'ibps:auth-changed';
+
+let cachedToken: string | null | undefined;
+
+export function getAuthToken(): string | null {
+  if (cachedToken !== undefined) return cachedToken;
+  try {
+    cachedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    cachedToken = null;
+  }
+  return cachedToken;
+}
+
+function storeToken(token: string | null) {
+  cachedToken = token;
+  try {
+    if (token) window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // localStorage unavailable: keep the token for this page load only.
+  }
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+export const setAuthToken = (token: string) => storeToken(token);
+export const clearAuthToken = () => storeToken(null);
+
+export function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export class ApiError extends Error {
   public status: number;
   /** Failed checks sent with some errors (for example a rejected plan move). */
@@ -66,8 +102,10 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   const url = `${BASE}${path}`;
   const resp = await fetch(url, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...workspaceHeaders(), ...options?.headers },
+    headers: { 'Content-Type': 'application/json', ...workspaceHeaders(), ...authHeaders(), ...options?.headers },
   });
+  // An expired or revoked login: forget it so the UI falls back to the logged-out view.
+  if (resp.status === 401 && getAuthToken()) clearAuthToken();
   if (!resp.ok) {
     let msg = `HTTP ${resp.status}`;
     let reasons: string[] = [];

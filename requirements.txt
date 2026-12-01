@@ -12,3 +12,6 @@ python-multipart==0.0.32
 SQLAlchemy==2.1.9
 alembic==1.20.1
 psycopg[binary]==3.3.9
+# Login (P15): PyJWT signs access tokens; bcrypt hashes passwords.
+PyJWT==2.15.1
+bcrypt==5.0.0

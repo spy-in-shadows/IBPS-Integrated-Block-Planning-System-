@@ -1,4 +1,4 @@
-import { apiFetch, withWorkspaceQuery, workspaceHeaders } from './client';
+import { apiFetch, authHeaders, withWorkspaceQuery, workspaceHeaders } from './client';
 import type { CleaningReportResponse, IngestCsvResponse, EmergencyTaskInput } from './types';
 
 const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -70,7 +70,7 @@ export async function downloadContingencyDiffCsv(task: EmergencyTaskInput): Prom
   const url = `${BASE}/plans/contingency/export/csv`;
   const resp = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...workspaceHeaders() },
+    headers: { 'Content-Type': 'application/json', ...workspaceHeaders(), ...authHeaders() },
     body: JSON.stringify({ task }),
   });
   if (!resp.ok) {

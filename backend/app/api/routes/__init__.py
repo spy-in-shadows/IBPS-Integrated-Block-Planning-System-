@@ -1,6 +1,7 @@
 """API routes package."""
 
 from app.api.routes.health import router as health_router
+from app.api.routes.auth import router as auth_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.tasks import router as tasks_router
 from app.api.routes.blocks import router as blocks_router
@@ -11,6 +12,7 @@ from app.api.routes.datasets import router as datasets_router
 from app.api.routes.ingestion import router as ingestion_router
 
 __all__ = [
+    "auth_router",
     "health_router",
     "dashboard_router",
     "tasks_router",

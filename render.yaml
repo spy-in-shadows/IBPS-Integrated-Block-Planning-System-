@@ -12,8 +12,20 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      # Comma-separated allowed origins, e.g. https://your-app.vercel.app
+      # Only the Vercel frontend may call the API from a browser. (Vercel also proxies
+      # /api/* server-side, which CORS does not affect.) Add origins comma-separated.
       - key: CORS_ORIGINS
+        value: https://ibps-railway-planner.vercel.app
+      # Login (P15). Render generates a random signing key once and keeps it.
+      - key: IBPS_JWT_SECRET
+        generateValue: true
+      # Anonymous visitors (judges) can view the demo read-only; changes need a planner.
+      - key: IBPS_PUBLIC_DEMO
+        value: "1"
+      # Demo planner account, entered in the dashboard (never committed).
+      - key: IBPS_DEMO_PLANNER_USERNAME
+        sync: false
+      - key: IBPS_DEMO_PLANNER_PASSWORD
         sync: false
       # CP-SAT parallel workers. The free plan has a small CPU share, so use 2 here
       # (the local default is 8). See backend/app/config.py for the solver env vars.

@@ -23,6 +23,8 @@ from app.domain.models import PlanAuditEntry
 from app.services.plan_service import PlanService, PlanServiceError
 from app.services.plan_review_service import PlanReviewService
 from app.api.workspace import require_writable_workspace
+from app.auth.dependencies import require_planner
+from app.auth.users import User
 
 router = APIRouter(tags=["Block Planning & Optimization"])
 
@@ -68,8 +70,9 @@ def generate_baseline_plan(
 )
 def generate_optimized_plan(
     request: PlanGenerateRequest,
+    user: User = Depends(require_planner),
 ):
-    return _review_call(PlanService.generate_optimized_plan, request)
+    return _review_call(PlanService.generate_optimized_plan, request, actor=user.name)
 
 
 @router.get(
@@ -281,9 +284,9 @@ def get_feasible_blocks(plan_id: str, task_id: str):
     responses=_REVIEW_ERRORS,
     dependencies=[Depends(require_writable_workspace)],
 )
-def pin_task(plan_id: str, request: PlanPinRequest):
+def pin_task(plan_id: str, request: PlanPinRequest, user: User = Depends(require_planner)):
     return _review_call(
-        PlanReviewService.pin, plan_id, request.task_id, request.block_id, request.actor, request.note
+        PlanReviewService.pin, plan_id, request.task_id, request.block_id, user.name, request.note
     )
 
 
@@ -295,8 +298,8 @@ def pin_task(plan_id: str, request: PlanPinRequest):
     responses=_REVIEW_ERRORS,
     dependencies=[Depends(require_writable_workspace)],
 )
-def unpin_task(plan_id: str, request: PlanUnpinRequest):
-    return _review_call(PlanReviewService.unpin, plan_id, request.task_id, request.actor, request.note)
+def unpin_task(plan_id: str, request: PlanUnpinRequest, user: User = Depends(require_planner)):
+    return _review_call(PlanReviewService.unpin, plan_id, request.task_id, user.name, request.note)
 
 
 @router.post(
@@ -311,9 +314,9 @@ def unpin_task(plan_id: str, request: PlanUnpinRequest):
     responses=_REVIEW_ERRORS,
     dependencies=[Depends(require_writable_workspace)],
 )
-def move_task(plan_id: str, request: PlanMoveRequest):
+def move_task(plan_id: str, request: PlanMoveRequest, user: User = Depends(require_planner)):
     return _review_call(
-        PlanReviewService.move, plan_id, request.task_id, request.new_block_id, request.actor, request.note
+        PlanReviewService.move, plan_id, request.task_id, request.new_block_id, user.name, request.note
     )
 
 
@@ -323,13 +326,13 @@ def move_task(plan_id: str, request: PlanMoveRequest):
     summary="Change Plan Review Status",
     description=(
         "Allowed: DRAFT -> REVIEWED | REJECTED; REVIEWED -> APPROVED | REJECTED | DRAFT; REJECTED -> DRAFT. "
-        "APPROVED is final and read-only. Approving records `approved_by` and `approved_at`."
+        "APPROVED is final and read-only. Approving records `approved_by` (the logged-in planner) and `approved_at`."
     ),
     responses={404: _REVIEW_ERRORS[404], 409: _REVIEW_ERRORS[409]},
     dependencies=[Depends(require_writable_workspace)],
 )
-def change_plan_status(plan_id: str, request: PlanStatusRequest):
-    return _review_call(PlanReviewService.set_status, plan_id, request.status, request.actor, request.note)
+def change_plan_status(plan_id: str, request: PlanStatusRequest, user: User = Depends(require_planner)):
+    return _review_call(PlanReviewService.set_status, plan_id, request.status, user.name, request.note)
 
 
 @router.post(
@@ -344,6 +347,8 @@ def change_plan_status(plan_id: str, request: PlanStatusRequest):
     responses=_REVIEW_ERRORS,
     dependencies=[Depends(require_writable_workspace)],
 )
-def reoptimize_plan(plan_id: str, request: PlanReoptimizeRequest | None = None):
+def reoptimize_plan(
+    plan_id: str, request: PlanReoptimizeRequest | None = None, user: User = Depends(require_planner)
+):
     request = request or PlanReoptimizeRequest()
-    return _review_call(PlanReviewService.reoptimize, plan_id, request.actor, request.note)
+    return _review_call(PlanReviewService.reoptimize, plan_id, user.name, request.note)

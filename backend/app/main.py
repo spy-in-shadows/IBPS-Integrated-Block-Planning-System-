@@ -25,6 +25,7 @@ from app.core.errors import (
     generic_exception_handler,
 )
 from app.api.routes import (
+    auth_router,
     health_router,
     dashboard_router,
     tasks_router,
@@ -39,6 +40,8 @@ from app.services.state_service import StateService
 from app.api.workspace import resolve_workspace
 from app.db.config import workspace_retention_days
 from app.db.store import get_store
+from app.auth.dependencies import require_reader
+from app.auth.users import seed_demo_users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ibps.server")
@@ -49,13 +52,15 @@ async def lifespan(app: FastAPI):
     """Opens the database, then pre-computes the shared demo workspace's plans.
 
     The database is opened (and migrated, unless IBPS_DB_AUTO_MIGRATE=0) here so a bad
-    DATABASE_URL stops startup instead of failing the first workspace request.
+    DATABASE_URL stops startup instead of failing the first workspace request. The demo
+    planner (and optional viewer) accounts are then created from environment variables.
     Workspaces are rebuilt from the database lazily, on their first request.
     """
     store = get_store()
     purged = store.purge_idle(workspace_retention_days())
     if purged:
         logger.info("Deleted %d workspace(s) idle for over %d days.", purged, workspace_retention_days())
+    seed_demo_users(store)
     logger.info("Initializing IBPS Railway Optimization State...")
     state = StateService.get_instance()
     logger.info(
@@ -98,16 +103,24 @@ def create_app() -> FastAPI:
     app.add_exception_handler(Exception, generic_exception_handler)
 
     # Include API Routers under /api
+    # Health and login are always open. Every data router needs require_reader
+    # (anonymous allowed only in public demo mode); endpoints that change data also
+    # need a PLANNER login (require_writable_workspace -> require_planner).
     prefix = server_settings.api_prefix
     app.include_router(health_router, prefix=prefix)
-    app.include_router(dashboard_router, prefix=prefix)
-    app.include_router(tasks_router, prefix=prefix)
-    app.include_router(blocks_router, prefix=prefix)
-    app.include_router(plans_router, prefix=prefix)
-    app.include_router(what_if_router, prefix=prefix)
-    app.include_router(diagnostics_router, prefix=prefix)
-    app.include_router(datasets_router, prefix=prefix)
-    app.include_router(ingestion_router, prefix=prefix)
+    app.include_router(auth_router, prefix=prefix)
+    readers = [Depends(require_reader)]
+    for router in (
+        dashboard_router,
+        tasks_router,
+        blocks_router,
+        plans_router,
+        what_if_router,
+        diagnostics_router,
+        datasets_router,
+        ingestion_router,
+    ):
+        app.include_router(router, prefix=prefix, dependencies=readers)
 
     return app
 

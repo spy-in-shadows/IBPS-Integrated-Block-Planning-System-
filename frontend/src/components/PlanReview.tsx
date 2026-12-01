@@ -1,27 +1,11 @@
 import { useState } from 'react';
 import { CheckCircle2, Lock, Move, Pin, PinOff, RefreshCcw, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
 import { ApiError } from '../api/client';
+import { useAuth } from '../auth/context';
+import { ReadOnlyNotice } from './ReadOnlyNotice';
 import { fetchFeasibleBlocks, moveTask, pinTask, reoptimizePlan, setPlanStatus, unpinTask } from '../api/plans';
 import type { FeasibleBlockOption, PlanAuditEntry, PlanResponse, PlanStatus } from '../api/types';
 import { Card, CardHeader, EmptyState, StatusBadge } from './ui';
-
-const PLANNER_STORAGE_KEY = 'ibps.plannerName';
-
-function loadPlannerName(): string {
-  try {
-    return window.localStorage.getItem(PLANNER_STORAGE_KEY) || 'planner';
-  } catch {
-    return 'planner';
-  }
-}
-
-function savePlannerName(name: string) {
-  try {
-    window.localStorage.setItem(PLANNER_STORAGE_KEY, name);
-  } catch {
-    // ignore (private mode)
-  }
-}
 
 function formatStamp(value: string | null) {
   if (!value) return '';
@@ -42,10 +26,11 @@ type MoveState = { taskId: string; options: FeasibleBlockOption[] | null; target
 /**
  * Planner review step: pin / move tasks, change the plan status, re-optimise with pins
  * as hard constraints, and read the audit log. Only DRAFT plans can be edited;
- * APPROVED plans are read-only.
+ * APPROVED plans are read-only. Only a logged-in PLANNER sees the editing controls;
+ * the server records that planner as the actor and approver.
  */
 export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | null; onPlanChange: (plan: PlanResponse) => void }) {
-  const [actor, setActor] = useState(loadPlannerName);
+  const { user, canEdit } = useAuth();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReviewError | null>(null);
@@ -61,10 +46,9 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
   }
 
   const status = plan.status;
-  const editable = status === 'DRAFT';
+  const editable = status === 'DRAFT' && canEdit;
   const pins = plan.pinned_assignments;
   const pinCount = Object.keys(pins).length;
-  const who = actor.trim() || 'planner';
 
   const run = async (action: () => Promise<PlanResponse>) => {
     setBusy(true);
@@ -82,7 +66,7 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
     }
   };
 
-  const meta = () => ({ actor: who, note: note.trim() || null });
+  const meta = () => ({ note: note.trim() || null });
   const changeStatus = (next: PlanStatus) => run(() => setPlanStatus(plan.plan_id, { ...meta(), status: next }));
 
   const openMove = async (taskId: string) => {
@@ -130,17 +114,14 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
           </div>
         )}
 
-        {status !== 'APPROVED' && (
+        {status !== 'APPROVED' && !canEdit && <ReadOnlyNotice what="review, edit or approve plans" />}
+
+        {status !== 'APPROVED' && canEdit && (
           <>
             <div className="form-grid">
               <label className="field">
-                <span>Planner Name</span>
-                <input
-                  value={actor}
-                  maxLength={80}
-                  onChange={(event) => setActor(event.target.value)}
-                  onBlur={() => savePlannerName(who)}
-                />
+                <span>Acting As</span>
+                <input value={user?.display_name ?? ''} readOnly title="Recorded in the audit log and as approver" />
               </label>
               <label className="field">
                 <span>Note (audit log)</span>

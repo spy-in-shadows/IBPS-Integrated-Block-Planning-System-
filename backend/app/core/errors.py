@@ -24,7 +24,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         error["message"] = exc.detail["message"]
         if "reasons" in exc.detail:
             error["reasons"] = exc.detail["reasons"]
-    return JSONResponse(status_code=exc.status_code, content={"error": error})
+    # Keep the exception's headers (e.g. WWW-Authenticate: Bearer on a 401).
+    return JSONResponse(status_code=exc.status_code, content={"error": error}, headers=getattr(exc, "headers", None))
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

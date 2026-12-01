@@ -1,4 +1,6 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
+import { LogIn, LogOut } from 'lucide-react';
+import { useAuth } from '../auth/context';
 
 const NAV_GROUPS = [
   {
@@ -54,6 +56,8 @@ export function Sidebar() {
         ))}
       </nav>
 
+      <AccountBox />
+
       <div className="sidebar-status">
         <div className="nav-label">SYSTEM STATUS</div>
         <StatusLine label="API CONNECTED" />
@@ -61,6 +65,31 @@ export function Sidebar() {
         <p>Decision-support prototype. Synthetic data only. Final approval remains with railway personnel.</p>
       </div>
     </aside>
+  );
+}
+
+function AccountBox() {
+  const { user, logout } = useAuth();
+  return (
+    <div className="sidebar-status" aria-label="Account">
+      <div className="nav-label">ACCOUNT</div>
+      {user ? (
+        <>
+          <StatusLine label={`${user.display_name} · ${user.role}`} />
+          <p>{user.can_edit ? 'Planner: can upload, plan and approve.' : 'Viewer: read-only access.'}</p>
+          <button type="button" className="secondary-action" onClick={logout}>
+            <LogOut size={13} /> Log out
+          </button>
+        </>
+      ) : (
+        <>
+          <StatusLine label="VIEW ONLY (NOT LOGGED IN)" alert />
+          <Link to="/login" className="secondary-action">
+            <LogIn size={13} /> Log in
+          </Link>
+        </>
+      )}
+    </div>
   );
 }
 

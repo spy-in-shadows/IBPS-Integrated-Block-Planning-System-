@@ -23,6 +23,9 @@ import {
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Sidebar } from './components/Sidebar';
 import { PlanReviewPanel } from './components/PlanReview';
+import { LoginPage } from './components/LoginPage';
+import { ReadOnlyNotice } from './components/ReadOnlyNotice';
+import { PLANNER_ONLY_HINT, useAuth } from './auth/context';
 import {
   Card,
   CardHeader,
@@ -102,12 +105,25 @@ function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []): LoadState<
 }
 
 function App() {
+  const { ready, publicDemo, user } = useAuth();
+  const location = useLocation();
+  // With public demo mode off, every page except /login needs a login.
+  const mustLogIn = ready && !publicDemo && !user && location.pathname !== '/login';
+
+  if (!ready) {
+    return <div className="app-shell"><main className="main-pane"><Loader /></main></div>;
+  }
+
   return (
     <div className="app-shell">
       <Sidebar />
       <main className="main-pane">
         <AppTopbar />
+        {mustLogIn ? (
+          <Navigate to="/login" replace state={{ from: location.pathname }} />
+        ) : (
         <Routes>
+          <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/ingestion" element={<IngestionPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -119,6 +135,7 @@ function App() {
           <Route path="/what-if" element={<Navigate to="/contingency" replace />} />
           <Route path="/diagnostics" element={<DiagnosticsPage />} />
         </Routes>
+        )}
       </main>
     </div>
   );
@@ -135,6 +152,7 @@ function AppTopbar() {
     '/contingency': 'Contingency control',
     '/ingestion': 'Data intake',
     '/diagnostics': 'Diagnostics',
+    '/login': 'Log in',
   };
 
   return (
@@ -158,6 +176,7 @@ function AppTopbar() {
    0. DATA INGESTION & INTEGRITY AUDIT TERMINAL
    ───────────────────────────────────────────────────────────────────────────── */
 function IngestionPage() {
+  const { canEdit } = useAuth();
   const navigate = useNavigate();
   const [tasksCsv, setTasksCsv] = useState('');
   const [blocksCsv, setBlocksCsv] = useState('');
@@ -306,8 +325,8 @@ function IngestionPage() {
               type="button"
               className="secondary-action"
               onClick={handleResetDemo}
-              disabled={resetting || ingesting}
-              title="Reset system back to standard 21-task Central Railway demo fixture"
+              disabled={resetting || ingesting || !canEdit}
+              title={canEdit ? 'Reset system back to standard 21-task Central Railway demo fixture' : PLANNER_ONLY_HINT}
             >
               {resetting ? <RefreshCcw size={14} className="spin" /> : <RefreshCcw size={14} />}
               Reset to Demo Fixture
@@ -315,6 +334,8 @@ function IngestionPage() {
           </div>
         }
       />
+
+      <ReadOnlyNotice what="upload data or reset the workspace" />
 
       <div className="ingestion-flow" aria-label="Data to plan workflow">
         <div className={`flow-step ${!loading && !generatedPlan ? 'active' : ''}`}><span>1</span><div><strong>Upload data</strong><small>Tasks, blocks, timetable</small></div></div>
@@ -445,7 +466,8 @@ function IngestionPage() {
           className="primary-action"
           style={{ height: 40, padding: '0 24px' }}
           onClick={handleIngest}
-          disabled={loading}
+          disabled={loading || !canEdit}
+          title={canEdit ? undefined : PLANNER_ONLY_HINT}
         >
           {ingesting ? <RefreshCcw size={16} className="spin" /> : <Upload size={16} />}
           {ingesting ? 'Building your plan...' : 'Validate, Clean & Ingest Railway Data'}
@@ -1457,6 +1479,7 @@ function BlockDetailContent({ detail }: { detail: BlockDetailResponse }) {
 const HORIZON_DAYS: Record<PlanHorizon, number> = { WEEKLY: 7, MONTHLY: 30 };
 
 function PlanningPage() {
+  const { canEdit } = useAuth();
   const [horizon, setHorizon] = useState<PlanHorizon>('WEEKLY');
   const [profile, setProfile] = useState('balanced');
   const [mode, setMode] = useState<'full' | 'rolling'>('full');
@@ -1516,6 +1539,7 @@ function PlanningPage() {
         subtitle="Compare fragmented departmental planning with coordinated CP-SAT optimization"
         right={<SystemIndicators />}
       />
+      <ReadOnlyNotice what="generate plans" />
       <div className="two-col">
         <Card>
           <CardHeader title="Planning Options" sub="Parameters exposed by the backend API" />
@@ -1568,7 +1592,13 @@ function PlanningPage() {
               ]}
               onChange={setProfile}
             />
-            <button className="primary-action" type="button" onClick={generate} disabled={loading}>
+            <button
+              className="primary-action"
+              type="button"
+              onClick={generate}
+              disabled={loading || !canEdit}
+              title={canEdit ? undefined : PLANNER_ONLY_HINT}
+            >
               {loading ? <RefreshCcw size={15} className="spin" /> : <Play size={15} />}
               {mode === 'rolling' ? 'Roll Approved Plan' : 'Generate Plan'}
             </button>
@@ -1689,6 +1719,7 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
    5. WHAT-IF REPLANNING — 40/60 Swiss Layout
    ───────────────────────────────────────────────────────────────────────────── */
 function WhatIfPage() {
+  const { canEdit } = useAuth();
   const [task, setTask] = useState<EmergencyTaskInput>(DEFAULT_EMERGENCY_TASK);
   const [result, setResult] = useState<WhatIfReplanResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1714,6 +1745,7 @@ function WhatIfPage() {
         subtitle="Inject an urgent defect and inspect the structured replan diff"
         right={<SystemIndicators />}
       />
+      <ReadOnlyNotice what="run what-if re-plans" />
       <div className="process-strip">
         <ProcessStep title="01 BASELINE" detail="Current optimized plan" />
         <ArrowRight size={16} className="dim" />
@@ -1791,7 +1823,14 @@ function WhatIfPage() {
             <input type="number" value={task.crew_required} onChange={(event) => setTask({ ...task, crew_required: Number(event.target.value) })} />
           </div>
 
-          <button className="primary-action" type="button" onClick={run} disabled={loading} style={{ marginTop: 8 }}>
+          <button
+            className="primary-action"
+            type="button"
+            onClick={run}
+            disabled={loading || !canEdit}
+            title={canEdit ? undefined : PLANNER_ONLY_HINT}
+            style={{ marginTop: 8 }}
+          >
             {loading ? <RefreshCcw size={15} className="spin" /> : <AlertTriangle size={15} />}
             Inject Defect & Replan
           </button>
@@ -1811,6 +1850,7 @@ function WhatIfPage() {
 }
 
 function ReplanResultView({ result, task }: { result: WhatIfReplanResponse; task: EmergencyTaskInput }) {
+  const { canEdit } = useAuth();
   const [showUnchanged, setShowUnchanged] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -1838,7 +1878,8 @@ function ReplanResultView({ result, task }: { result: WhatIfReplanResponse; task
         <button
           className="secondary-action"
           type="button"
-          disabled={downloading}
+          disabled={downloading || !canEdit}
+          title={canEdit ? undefined : PLANNER_ONLY_HINT}
           onClick={async () => {
             setDownloading(true);
             try {
