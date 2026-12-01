@@ -71,6 +71,8 @@ class ExportService:
             "Assigned Block ID",
             "Block Window Start",
             "Block Window End",
+            "Possession Start",
+            "Possession End",
             "Task Start",
             "Task End",
             "Task Duration (min)",
@@ -95,6 +97,11 @@ class ExportService:
             section = (t.section_id or "") if t else ""
             b_start = b.start_time.strftime("%Y-%m-%d %H:%M") if b else ""
             b_end = b.end_time.strftime("%Y-%m-%d %H:%M") if b else ""
+            # Possession actually taken: the optimiser's chosen interval (flexible timing)
+            # or the whole block window.
+            chosen = plan.block_windows.get(st.block_id)
+            p_start = chosen.start_time.strftime("%Y-%m-%d %H:%M") if chosen else b_start
+            p_end = chosen.end_time.strftime("%Y-%m-%d %H:%M") if chosen else b_end
             t_start = st.scheduled_start.strftime("%Y-%m-%d %H:%M") if st.scheduled_start else ""
             t_end = st.scheduled_end.strftime("%Y-%m-%d %H:%M") if st.scheduled_end else ""
 
@@ -111,6 +118,8 @@ class ExportService:
                 st.block_id,
                 b_start,
                 b_end,
+                p_start,
+                p_end,
                 t_start,
                 t_end,
                 dur,

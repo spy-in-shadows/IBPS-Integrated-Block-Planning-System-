@@ -39,7 +39,7 @@ import {
   SystemIndicators,
   UtilBar,
 } from './components/ui';
-import { fetchBlockDetail, fetchBlocks } from './api/blocks';
+import { fetchBlockDetail, fetchBlocks, fetchTrainPaths } from './api/blocks';
 import { fetchDashboard, fetchHealth } from './api/dashboard';
 import { fetchDiagnostics } from './api/diagnostics';
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from './api/plans';
@@ -58,6 +58,7 @@ import {
 import type {
   BlockDetailResponse,
   BlockItemResponse,
+  TrainPathResponse,
   DashboardSummaryResponse,
   Department,
   EmergencyTaskInput,
@@ -1188,7 +1189,9 @@ function TaskDetailContent({ detail }: { detail: TaskDetailResponse }) {
 function BlocksPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const state = useAsync(fetchBlocks);
+  const trainsState = useAsync(fetchTrainPaths);
   const blocks = state.data ?? [];
+  const trains = trainsState.data ?? [];
   const grouped = groupBy(blocks, (block) => block.corridor_id);
 
   return (
@@ -1196,13 +1199,13 @@ function BlocksPage() {
       <PageHeader
         eyebrow="Possession Planning"
         title="Block Windows"
-        subtitle="Corridor-wise Gantt timeline of maintenance block windows"
+        subtitle="Corridor-wise Gantt timeline of block windows, chosen possessions and train paths"
         right={<SystemIndicators />}
       />
       <Card>
-        <CardHeader title="Operational Timetable Board" sub="Grouped by corridor and scaled across horizon" right={<Clock3 size={16} />} />
+        <CardHeader title="Operational Timetable Board" sub="Grouped by corridor and scaled across horizon; the solver's possession is drawn inside each window, over the train paths" right={<Clock3 size={16} />} />
         {state.loading ? <Loader label="Loading block plan..." /> : state.error ? <ErrorState message={state.error} /> : (
-          <OperationalGantt blocks={blocks} grouped={grouped} onSelectBlock={setSelectedId} />
+          <OperationalGantt blocks={blocks} grouped={grouped} trains={trains} onSelectBlock={setSelectedId} />
         )}
       </Card>
       <Card>
@@ -1214,6 +1217,7 @@ function BlocksPage() {
                 <th>Block ID</th>
                 <th>Corridor</th>
                 <th>Time Window</th>
+                <th>Possession</th>
                 <th>Departments</th>
                 <th className="text-right">Tasks</th>
                 <th>Slot Utilization</th>
@@ -1228,6 +1232,11 @@ function BlocksPage() {
                   <td className="mono strong">{block.block_id}</td>
                   <td className="mono">{block.corridor_id}</td>
                   <td>{formatDateTime(block.start_time)}-{formatTime(block.end_time)}</td>
+                  <td className="mono">
+                    {block.possession_start_time && block.possession_end_time
+                      ? `${formatTime(block.possession_start_time)}-${formatTime(block.possession_end_time)} (${(block.possession_hours ?? 0).toFixed(2)} h${block.timing_chosen_by_solver ? ', solver-timed' : ''})`
+                      : '—'}
+                  </td>
                   <td><div className="dept-stack">{block.assigned_departments.map((dept) => <DeptBadge key={dept} dept={dept} />)}</div></td>
                   <td className="text-right mono">{block.scheduled_tasks_count}</td>
                   <td><UtilBar pct={block.slot_utilization_pct} /></td>
@@ -1245,7 +1254,17 @@ function BlocksPage() {
   );
 }
 
-function OperationalGantt({ blocks, grouped, onSelectBlock }: { blocks: BlockItemResponse[]; grouped: Record<string, BlockItemResponse[]>; onSelectBlock: (id: string) => void }) {
+function OperationalGantt({
+  blocks,
+  grouped,
+  trains,
+  onSelectBlock,
+}: {
+  blocks: BlockItemResponse[];
+  grouped: Record<string, BlockItemResponse[]>;
+  trains: TrainPathResponse[];
+  onSelectBlock: (id: string) => void;
+}) {
   if (!blocks.length) return null;
 
   const starts = blocks.map((b) => new Date(b.start_time).getTime());
@@ -1253,6 +1272,12 @@ function OperationalGantt({ blocks, grouped, onSelectBlock }: { blocks: BlockIte
   const minTime = Math.min(...starts);
   const maxTime = Math.max(...ends);
   const totalDuration = maxTime - minTime || 1;
+  const pctOf = (t: number) => ((t - minTime) / totalDuration) * 100;
+  // Train paths clipped to the horizon of the blocks shown.
+  const visibleTrains = trains.filter(
+    (t) => new Date(t.end_time).getTime() > minTime && new Date(t.start_time).getTime() < maxTime,
+  );
+  const trainsByCorridor = groupBy(visibleTrains, (t) => t.corridor_id);
 
   const ticks: { label: string; pct: number }[] = [];
   const startHourDate = new Date(minTime);
@@ -1272,6 +1297,12 @@ function OperationalGantt({ blocks, grouped, onSelectBlock }: { blocks: BlockIte
 
   return (
     <div className="gantt-container">
+      <div className="gantt-legend" aria-label="Gantt legend">
+        <span className="gantt-legend-item"><span className="legend-swatch swatch-window" />Block window (granted envelope)</span>
+        <span className="gantt-legend-item"><span className="legend-swatch swatch-possession" />Possession taken by the plan</span>
+        <span className="gantt-legend-item"><span className="legend-swatch swatch-train-premium" />Premium train (priority 1, no block allowed)</span>
+        <span className="gantt-legend-item"><span className="legend-swatch swatch-train" />Other train</span>
+      </div>
       <div className="gantt-header">
         <div className="eyebrow">Corridor</div>
         <div className="gantt-time-axis">
@@ -1283,31 +1314,58 @@ function OperationalGantt({ blocks, grouped, onSelectBlock }: { blocks: BlockIte
       {Object.entries(grouped).map(([corridor, corridorBlocks]) => (
         <div className="gantt-row" key={corridor}>
           <div className="gantt-corridor-label mono">{corridor}</div>
-          <div className="gantt-lane">
+          <div className="gantt-lane gantt-lane-tall">
             {ticks.map((tick, idx) => (
               <span key={idx} className="grid-line" style={{ left: `${tick.pct}%` }} />
             ))}
             {corridorBlocks.map((block) => {
               const bStart = new Date(block.start_time).getTime();
               const bEnd = new Date(block.end_time).getTime();
-              const leftPct = ((bStart - minTime) / totalDuration) * 100;
-              const widthPct = Math.max(4, ((bEnd - bStart) / totalDuration) * 100);
+              const leftPct = pctOf(bStart);
+              const widthPct = Math.max(0.5, ((bEnd - bStart) / totalDuration) * 100);
+              const hasPossession = Boolean(block.possession_start_time && block.possession_end_time);
+              const pStart = hasPossession ? new Date(block.possession_start_time as string).getTime() : bStart;
+              const pEnd = hasPossession ? new Date(block.possession_end_time as string).getTime() : bEnd;
+              // Possession position relative to its own window, so it always sits inside it.
+              const innerLeft = ((pStart - bStart) / (bEnd - bStart || 1)) * 100;
+              const innerWidth = ((pEnd - pStart) / (bEnd - bStart || 1)) * 100;
 
               const deptsCode = block.assigned_departments.map((d) => `[${departmentCode(d)}]`).join('');
+              const possessionText = hasPossession
+                ? `Possession: ${formatTime(block.possession_start_time as string)} - ${formatTime(block.possession_end_time as string)} (${(block.possession_hours ?? 0).toFixed(2)} h${block.timing_chosen_by_solver ? ', timed by solver' : ', whole window'})`
+                : 'Possession: none (block unused)';
 
               return (
                 <button
                   key={block.block_id}
                   type="button"
-                  className="gantt-chip"
+                  className={`gantt-window${hasPossession ? ' is-used' : ''}`}
                   style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   onClick={() => onSelectBlock(block.block_id)}
-                  title={`${block.block_id} (${block.corridor_id})\nWindow: ${formatDateTime(block.start_time)} - ${formatTime(block.end_time)}\nTasks: ${block.scheduled_tasks_count}\nUtilization: ${block.slot_utilization_pct.toFixed(0)}%`}
+                  title={`${block.block_id} (${block.corridor_id})\nWindow: ${formatDateTime(block.start_time)} - ${formatTime(block.end_time)}\n${possessionText}\nTasks: ${block.scheduled_tasks_count}\nUtilization: ${block.slot_utilization_pct.toFixed(0)}%`}
                 >
-                  <span className="chip-text mono">{block.block_id.replace('BLK-', '')}</span>
-                  <span className="chip-depts mono">{deptsCode}</span>
+                  {hasPossession && (
+                    <span className="gantt-chip gantt-possession" style={{ left: `${innerLeft}%`, width: `${innerWidth}%` }}>
+                      <span className="chip-text mono">{block.block_id.replace('BLK-', '')}</span>
+                      <span className="chip-depts mono">{deptsCode}</span>
+                    </span>
+                  )}
+                  {!hasPossession && <span className="chip-text-muted mono">{block.block_id.replace('BLK-', '')}</span>}
                   {block.traffic_density === 'HIGH' && <span className="traffic-stripe-bottom" />}
                 </button>
+              );
+            })}
+            {(trainsByCorridor[corridor] ?? []).map((train) => {
+              const tStart = Math.max(minTime, new Date(train.start_time).getTime());
+              const tEnd = Math.min(maxTime, new Date(train.end_time).getTime());
+              const premium = train.operational_priority === 1;
+              return (
+                <span
+                  key={train.train_id}
+                  className={`gantt-train${premium ? ' is-premium' : ''}`}
+                  style={{ left: `${pctOf(tStart)}%`, width: `${Math.max(0.3, ((tEnd - tStart) / totalDuration) * 100)}%` }}
+                  title={`${train.train_id} (${train.train_type}, ${train.direction})\n${formatDateTime(train.start_time)} - ${formatTime(train.end_time)}\nPriority ${train.operational_priority}${premium ? ' (premium: blocks may not overlap)' : ''}\nDisruption penalty: ${train.disruption_penalty.toFixed(0)}`}
+                />
               );
             })}
           </div>

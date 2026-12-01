@@ -196,6 +196,17 @@ class PlanAuditEntry(BaseModel):
     note: Optional[str] = None
 
 
+class ChosenBlockWindow(BaseModel):
+    """Possession the optimiser chose inside a block window (flexible block timing)."""
+    block_id: str
+    start_time: datetime
+    end_time: datetime
+
+    @property
+    def duration_hours(self) -> float:
+        return (self.end_time - self.start_time).total_seconds() / 3600.0
+
+
 class BlockPlan(BaseModel):
     """Result of an optimization or baseline planning run."""
     plan_id: str
@@ -205,6 +216,16 @@ class BlockPlan(BaseModel):
     unscheduled_tasks: List[str]
     blocks_used: List[str]
     metrics: PlanMetrics
+    block_timing: str = Field(
+        default="fixed",
+        description="'fixed' = every used block is possessed for its whole window; "
+        "'flexible' = the optimiser chose each used block's start and length (see block_windows)",
+    )
+    block_windows: Dict[str, ChosenBlockWindow] = Field(
+        default_factory=dict,
+        description="block_id -> possession chosen inside that block window (flexible plans only). "
+        "A used block without an entry is possessed for its whole window",
+    )
     warnings: List[str] = Field(default_factory=list)
     solver_status: SolverStatus
     objective_breakdown: Optional[Dict[str, float]] = None

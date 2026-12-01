@@ -7,7 +7,7 @@ from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
 
 from app.domain.enums import PlanHorizon, PlanStatus, SolverStatus
-from app.domain.models import ScheduledTask, PlanMetrics, PlanAuditEntry
+from app.domain.models import ChosenBlockWindow, ScheduledTask, PlanMetrics, PlanAuditEntry
 from app.schemas.common import MetricDetail
 
 
@@ -17,9 +17,12 @@ class PlanGenerateRequest(BaseModel):
     objective_profile: str = Field(
         default="balanced",
         description=(
-            "Objective weighting profile: 'balanced', 'high_safety', 'high_traffic_penalty', 'pure_csp'. "
-            "All profiles except 'pure_csp' run a second CP-SAT pass that minimises possession (block) hours "
-            "while keeping the first-pass objective within the configured retention ratio."
+            "Objective weighting profile: 'balanced', 'high_safety', 'high_traffic_penalty', 'fixed_windows', "
+            "'pure_csp'. 'balanced', 'high_safety' and 'high_traffic_penalty' use flexible block timing: the "
+            "solver chooses when each used block starts and how long it is (15-min grid, at least 1 h, inside a "
+            "gap with no priority-1 train). 'fixed_windows' (balanced weights) and 'pure_csp' possess every used "
+            "block for its whole window. All profiles except 'pure_csp' run a second CP-SAT pass that minimises "
+            "possession (block) hours while keeping the first-pass objective within the configured retention ratio."
         ),
     )
 
@@ -38,6 +41,15 @@ class PlanResponse(BaseModel):
     scheduled_tasks: List[ScheduledTask]
     unscheduled_tasks: List[str]
     metrics: PlanMetrics
+    block_timing: str = Field(
+        default="fixed",
+        description="'flexible' = the optimiser chose each used block's start and length (see block_windows); "
+        "'fixed' = every used block is possessed for its whole window",
+    )
+    block_windows: Dict[str, ChosenBlockWindow] = Field(
+        default_factory=dict,
+        description="block_id -> chosen possession (start_time, end_time) for flexible plans",
+    )
     objective_breakdown: Optional[Dict[str, float]] = None
     warnings: List[str] = Field(default_factory=list)
     wall_time_seconds: Optional[float] = Field(

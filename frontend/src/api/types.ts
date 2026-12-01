@@ -139,6 +139,31 @@ export interface BlockItemResponse {
   is_multi_department_clubbed: boolean;
   scheduled_tasks_count: number;
   train_disruption_cost: number;
+  /** Possession the active optimized plan takes in this block (null when unused). */
+  possession_start_time?: string | null;
+  possession_end_time?: string | null;
+  possession_hours?: number;
+  /** True when the optimiser chose the possession's start and length (flexible timing). */
+  timing_chosen_by_solver?: boolean;
+  /** Periods inside the window with no priority-1 train where a possession can go. */
+  traffic_gaps?: TimeWindow[];
+}
+
+export interface TimeWindow {
+  start_time: string;
+  end_time: string;
+}
+
+export interface TrainPathResponse {
+  train_id: string;
+  corridor_id: string;
+  train_type: string;
+  direction: string;
+  start_time: string;
+  end_time: string;
+  /** 1 = premium train; blocks may not overlap it. */
+  operational_priority: number;
+  disruption_penalty: number;
 }
 
 export interface BlockTaskAssignmentSummary {
@@ -238,6 +263,10 @@ export interface PlanResponse {
   scheduled_tasks: ScheduledTask[];
   unscheduled_tasks: string[];
   metrics: PlanMetrics;
+  /** 'flexible' = the optimiser chose each used block's start and length; 'fixed' = whole windows. */
+  block_timing?: 'fixed' | 'flexible' | string;
+  /** block_id -> chosen possession (flexible plans only). */
+  block_windows?: Record<string, { block_id: string } & TimeWindow>;
   objective_breakdown: Record<string, number> | null;
   warnings: string[];
   /** End-to-end optimizer time (model build + all CP-SAT passes); null for baseline plans. */

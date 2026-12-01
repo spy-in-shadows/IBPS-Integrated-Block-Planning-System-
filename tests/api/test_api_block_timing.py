@@ -1,0 +1,107 @@
+"""
+API behaviour of flexible block timing (task P11, issue #8).
+
+Weighted profiles let the solver choose each block's start and length; the
+"fixed_windows" profile keeps whole-window possessions. The Blocks page reads the
+chosen possession and traffic gaps from /api/blocks and train paths from /api/trains.
+"""
+
+import csv
+import io
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
+if str(backend_dir) not in sys.path:
+    sys.path.insert(0, str(backend_dir))
+
+from app.main import app
+from app.services.state_service import WORKSPACE_HEADER
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, headers={WORKSPACE_HEADER: f"timing-{uuid.uuid4().hex[:12]}"})
+
+
+def _optimize(client, profile):
+    res = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": profile})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_balanced_profile_chooses_block_timing_and_saves_hours_vs_fixed_windows(client):
+    fixed = _optimize(client, "fixed_windows")
+    assert fixed["block_timing"] == "fixed" and fixed["block_windows"] == {}
+    assert fixed["metrics"]["total_block_hours"] == 16.0
+
+    flexible = _optimize(client, "balanced")
+    assert flexible["block_timing"] == "flexible"
+    assert set(flexible["block_windows"]) == set(flexible["blocks_used"])
+    assert flexible["metrics"]["total_block_hours"] == 12.25
+    assert flexible["metrics"]["total_block_hours"] < fixed["metrics"]["total_block_hours"]
+
+    # pure_csp has no objective to size blocks by: whole windows.
+    assert _optimize(client, "pure_csp")["block_timing"] == "fixed"
+
+
+def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
+    plan = _optimize(client, "balanced")
+    blocks = {b["block_id"]: b for b in client.get("/api/blocks").json()}
+
+    for b_id, window in plan["block_windows"].items():
+        item = blocks[b_id]
+        assert item["timing_chosen_by_solver"] is True
+        assert item["possession_start_time"] == window["start_time"]
+        assert item["possession_end_time"] == window["end_time"]
+        assert 1.0 <= item["possession_hours"] <= item["duration_hours"]
+    unused = [b for b in blocks.values() if b["block_id"] not in plan["blocks_used"]]
+    assert all(b["possession_start_time"] is None and b["possession_hours"] == 0.0 for b in unused)
+
+    # The day-peak window has a Vande Bharat 11:30-12:15; only 12:15-13:30 is a usable gap.
+    peak = blocks["BLK-KP-DAY-PEAK"]
+    assert peak["traffic_gaps"] == [{"start_time": "2026-09-01T12:15:00", "end_time": "2026-09-01T13:30:00"}]
+    detail = client.get("/api/blocks/BLK-KP-NIGHT-01").json()["block"]
+    assert detail["traffic_gaps"] == blocks["BLK-KP-NIGHT-01"]["traffic_gaps"]
+
+    fixed = _optimize(client, "fixed_windows")
+    blocks = {b["block_id"]: b for b in client.get("/api/blocks").json()}
+    for b_id in fixed["blocks_used"]:
+        assert blocks[b_id]["timing_chosen_by_solver"] is False
+        assert blocks[b_id]["possession_hours"] == blocks[b_id]["duration_hours"]
+
+
+def test_trains_endpoint_lists_train_paths(client):
+    trains = client.get("/api/trains").json()
+    assert len(trains) == 4
+    assert [t["start_time"] for t in trains] == sorted(t["start_time"] for t in trains)
+    kp = client.get("/api/trains", params={"corridor": "kyn-pun"}).json()
+    assert {t["train_id"] for t in kp} == {"TRN-VB-22225", "TRN-SUB-97011"}
+    assert next(t for t in kp if t["train_id"] == "TRN-VB-22225")["operational_priority"] == 1
+
+
+def test_reoptimize_keeps_the_plans_block_timing(client):
+    for profile, mode in (("fixed_windows", "fixed"), ("balanced", "flexible")):
+        plan = _optimize(client, profile)
+        res = client.post(f"/api/plans/{plan['plan_id']}/reoptimize", json={"actor": "planner"})
+        assert res.status_code == 200, res.text
+        assert res.json()["block_timing"] == mode
+
+
+def test_csv_export_has_the_chosen_possession(client):
+    plan = _optimize(client, "balanced")
+    rows = list(csv.reader(io.StringIO(client.get(f"/api/plans/{plan['plan_id']}/export/csv").text)))
+    header = next(r for r in rows if r and r[0] == "Task ID")
+    start_col, end_col = header.index("Possession Start"), header.index("Possession End")
+    block_col = header.index("Assigned Block ID")
+    body = rows[rows.index(header) + 1:]
+    task_rows = [r for r in body if r and r[0].startswith("TASK-")][: plan["scheduled_tasks_count"]]
+    assert task_rows
+    for row in task_rows:
+        window = plan["block_windows"][row[block_col]]
+        assert row[start_col] == window["start_time"].replace("T", " ")[:16]
+        assert row[end_col] == window["end_time"].replace("T", " ")[:16]

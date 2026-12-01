@@ -5,6 +5,7 @@ What-If Service - Handles Emergency Task Injection, Re-planning, and Structured 
 from typing import List, Dict, Optional, Any
 from datetime import datetime, timedelta
 
+from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
 from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockPlan
 from app.domain.enums import TaskStatus, PlanHorizon
@@ -74,7 +75,13 @@ class WhatIfService:
 
         # Solve CP-SAT re-plan
         replan_optimizer = BlockPlanOptimizer(tasks_with_emergency, state.blocks, state.trains, state.goods)
-        replan_plan = replan_optimizer.solve(horizon=PlanHorizon.WEEKLY, enable_objective=True, pinned_assignments=pinned_map)
+        # Re-plan in the base plan's block timing mode (fixed windows stay fixed).
+        replan_plan = replan_optimizer.solve(
+            horizon=PlanHorizon.WEEKLY,
+            enable_objective=True,
+            pinned_assignments=pinned_map,
+            block_timing=base_plan.block_timing if base_plan.block_timing in (BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE) else None,
+        )
 
         # Evaluate re-planned metrics
         evaluator_replan = MetricsEvaluator(tasks_with_emergency, state.blocks, state.trains, state.goods)

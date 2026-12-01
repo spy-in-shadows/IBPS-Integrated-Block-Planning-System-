@@ -4,6 +4,7 @@ Contains priority weights, solver parameters, scoring thresholds, and system con
 """
 
 import os
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -109,6 +110,26 @@ class PossessionPassSettings(BaseModel):
     )
 
 
+BLOCK_TIMING_FIXED = "fixed"
+BLOCK_TIMING_FLEXIBLE = "flexible"
+
+
+class BlockTimingSettings(BaseModel):
+    """
+    How the optimiser treats block windows.
+
+    - "flexible": each block window is an envelope. The solver chooses when the
+      possession starts and how long it lasts (a run of `slot_minutes` slots, at least
+      `min_block_minutes`, inside one traffic gap with no priority-1 train). Block-hour,
+      train-disruption and goods penalties are charged on the chosen interval only.
+    - "fixed": a used block is possessed for its whole window, and a window that
+      overlaps a priority-1 train cannot be used (the behaviour before flexible timing).
+    """
+    mode: Literal["flexible", "fixed"] = Field(default=BLOCK_TIMING_FLEXIBLE, description="'flexible' or 'fixed'")
+    slot_minutes: int = Field(default=15, ge=1, le=60, description="Grid step of chosen block starts and lengths")
+    min_block_minutes: int = Field(default=60, ge=1, description="Shortest possession the solver may choose")
+
+
 class AppConfig(BaseModel):
     priority_weights: PriorityScoringWeights = PriorityScoringWeights()
     priority_thresholds: PriorityThresholds = PriorityThresholds()
@@ -116,6 +137,7 @@ class AppConfig(BaseModel):
     # default_factory so every AppConfig() re-reads the solver env vars.
     solver_settings: SolverSettings = Field(default_factory=SolverSettings)
     possession_pass: PossessionPassSettings = Field(default_factory=PossessionPassSettings)
+    block_timing: BlockTimingSettings = Field(default_factory=BlockTimingSettings)
 
 
 # Global default configuration instance
