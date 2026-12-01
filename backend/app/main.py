@@ -37,6 +37,8 @@ from app.api.routes import (
 )
 from app.services.state_service import StateService
 from app.api.workspace import resolve_workspace
+from app.db.config import workspace_retention_days
+from app.db.store import get_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ibps.server")
@@ -44,7 +46,16 @@ logger = logging.getLogger("ibps.server")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initializes in-memory state and pre-computes deterministic baseline & optimized plans."""
+    """Opens the database, then pre-computes the shared demo workspace's plans.
+
+    The database is opened (and migrated, unless IBPS_DB_AUTO_MIGRATE=0) here so a bad
+    DATABASE_URL stops startup instead of failing the first workspace request.
+    Workspaces are rebuilt from the database lazily, on their first request.
+    """
+    store = get_store()
+    purged = store.purge_idle(workspace_retention_days())
+    if purged:
+        logger.info("Deleted %d workspace(s) idle for over %d days.", purged, workspace_retention_days())
     logger.info("Initializing IBPS Railway Optimization State...")
     state = StateService.get_instance()
     logger.info(

@@ -76,3 +76,7 @@ lerna-debug.log*
 
 # Prompt pipeline logs and state (tools/pipeline)
 .pipeline/
+
+# Local SQLite database (DATABASE_URL unset; see README "Persistence")
+/ibps.db
+/ibps.db-journal

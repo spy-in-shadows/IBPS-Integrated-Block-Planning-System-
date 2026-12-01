@@ -23,3 +23,7 @@ services:
       # request is capped at about 40 s of solver time.
       - key: IBPS_POSSESSION_TIME_LIMIT_SECONDS
         value: "10"
+      # PostgreSQL connection string (Render Postgres or Neon), entered in the dashboard.
+      # Unset falls back to a SQLite file on the instance's disk, which a redeploy wipes.
+      - key: DATABASE_URL
+        sync: false

@@ -7,12 +7,19 @@ another visitor sees. The browser sends a random ``X-Workspace-Id`` header; the
 API layer resolves it to a ``StateService`` through ``WorkspaceRegistry`` and
 binds it to the current request with ``bind_state``. Requests without the header
 use a shared, read-only default workspace (the demo fixture).
+
+Workspaces created through the registry are persisted (``app.db.store``): every
+dataset load, plan registration and plan change is written to the database, and a
+workspace that is not in memory (evicted, or the API restarted) is rebuilt from it.
+The solver still runs in memory. The read-only default workspace and StateService
+objects built directly (tests, CLI) have no store and stay memory-only.
 """
 
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Callable, Dict, Iterator, List, Optional
+import logging
 import re
 import threading
 import time
@@ -37,14 +44,29 @@ from app.adapters.synthetic import (
     SyntheticTDMSAdapter,
     SyntheticCOAAdapter,
 )
+from app.db.store import StoredWorkspace, WorkspaceMeta, WorkspaceStore, get_store
+
+logger = logging.getLogger("ibps.state")
 
 
 class StateService:
     """In-memory state for one workspace. Every mutation runs under ``self._lock``."""
 
-    def __init__(self, read_only: bool = False):
+    def __init__(
+        self,
+        read_only: bool = False,
+        workspace_id: Optional[str] = None,
+        store: Optional[WorkspaceStore] = None,
+        _initialize: bool = True,
+    ):
         self._lock = threading.RLock()
         self.read_only: bool = read_only
+        # Persistence: both set -> every change is written to the database.
+        self.workspace_id: Optional[str] = workspace_id
+        self._store: Optional[WorkspaceStore] = store if workspace_id else None
+        # True while a dataset (re)load registers its initial plans; they are
+        # written together with the dataset at the end of the load.
+        self._bulk_loading: bool = False
         self.active_dataset_type: str = "demo_fixture"
         self.tasks: List[MaintenanceTask] = []
         self.blocks: List[BlockWindow] = []
@@ -69,7 +91,78 @@ class StateService:
         self.priority_engine = PriorityEngine()
 
         # Initialize with demo fixture
-        self.load_dataset("demo_fixture")
+        if _initialize:
+            self.load_dataset("demo_fixture")
+
+    @classmethod
+    def from_stored(cls, workspace_id: str, store: WorkspaceStore, stored: StoredWorkspace) -> "StateService":
+        """Rebuild a workspace from the database without running the solver."""
+        state = cls(workspace_id=workspace_id, store=store, _initialize=False)
+        meta = stored.meta
+        state.active_dataset_type = meta.active_dataset_type
+        state.plan_sequence = meta.plan_sequence
+        state.emergency_task = meta.emergency_task
+        state.latest_cleaning_report = meta.cleaning_report
+        state.tasks, state.blocks, state.trains, state.goods = stored.tasks, stored.blocks, stored.trains, stored.goods
+        state._wire_dataset()
+        for sp in stored.plans:
+            state.plans_registry[sp.plan.plan_id] = sp.plan
+            state.plan_tasks_registry[sp.plan.plan_id] = sp.tasks
+        state.optimized_plan = state.plans_registry.get(meta.active_plan_id) if meta.active_plan_id else None
+        state.baseline_plan = state.plans_registry.get(meta.baseline_plan_id) if meta.baseline_plan_id else None
+        return state
+
+    # ---------------------------------------------------------------- persistence
+
+    @property
+    def persistent(self) -> bool:
+        return self._store is not None
+
+    def _meta(self) -> WorkspaceMeta:
+        def registered_id(plan: Optional[BlockPlan]) -> Optional[str]:
+            return plan.plan_id if plan is not None and plan.plan_id in self.plans_registry else None
+
+        return WorkspaceMeta(
+            active_dataset_type=self.active_dataset_type,
+            plan_sequence=self.plan_sequence,
+            active_plan_id=registered_id(self.optimized_plan),
+            baseline_plan_id=registered_id(self.baseline_plan),
+            emergency_task=self.emergency_task,
+            cleaning_report=self.latest_cleaning_report,
+        )
+
+    def _persist(self, what: str, fn: Callable[[WorkspaceStore], None]) -> None:
+        """Run a store write. A DB failure is logged; the in-memory state stays usable."""
+        if self._store is None or self._bulk_loading:
+            return
+        try:
+            fn(self._store)
+        except Exception:
+            logger.exception("Could not persist %s for workspace %s", what, self.workspace_id)
+
+    def _persist_dataset(self) -> None:
+        """Write the whole workspace: dataset, meta and every registered plan."""
+        def write(store: WorkspaceStore) -> None:
+            store.replace_dataset(self.workspace_id, self._meta(), self.tasks, self.blocks, self.trains, self.goods)
+            for plan_id, plan in self.plans_registry.items():
+                store.save_plan(self.workspace_id, plan, tasks=self.plan_tasks_registry.get(plan_id, []))
+
+        self._persist("dataset", write)
+
+    def save_plan(self, plan: BlockPlan) -> None:
+        """Persist an in-place change to a registered plan (status, pins, moves, audit log)."""
+        with self._lock:
+            if plan.plan_id not in self.plans_registry:
+                return
+            self._persist(f"plan {plan.plan_id}", lambda store: store.save_plan(self.workspace_id, plan))
+
+    def _wire_dataset(self) -> None:
+        """Point adapters and the evaluator at the current dataset. Caller holds the lock."""
+        self.tms_adapter.set_tasks(self.tasks)
+        self.smms_adapter.set_tasks(self.tasks)
+        self.tdms_adapter.set_tasks(self.tasks)
+        self.coa_adapter.set_data(self.blocks, self.trains, self.goods)
+        self.evaluator = MetricsEvaluator(self.tasks, self.blocks, self.trains, self.goods)
 
     @classmethod
     def get_instance(cls) -> "StateService":
@@ -107,17 +200,20 @@ class StateService:
             if self.emergency_task:
                 self.priority_engine.score_task(self.emergency_task)
 
-            # Update adapters
-            self.tms_adapter.set_tasks(self.tasks)
-            self.smms_adapter.set_tasks(self.tasks)
-            self.tdms_adapter.set_tasks(self.tasks)
-            self.coa_adapter.set_data(self.blocks, self.trains, self.goods)
-
-            # Evaluator
-            self.evaluator = MetricsEvaluator(self.tasks, self.blocks, self.trains, self.goods)
+            # Adapters and evaluator
+            self._wire_dataset()
 
             # Pre-generate deterministic baseline & optimized plans
+            self._generate_initial_plans_and_persist()
+
+    def _generate_initial_plans_and_persist(self) -> None:
+        """Solve the initial plans, then write dataset + plans in one go. Caller holds the lock."""
+        self._bulk_loading = True
+        try:
             self._generate_initial_plans()
+        finally:
+            self._bulk_loading = False
+        self._persist_dataset()
 
     def _generate_initial_plans(self) -> None:
         """Computes baseline and optimized plans deterministically. Caller holds the lock.
@@ -172,17 +268,11 @@ class StateService:
             self.priority_engine.score_all(self.tasks)
             self.latest_cleaning_report = report
 
-            # Update adapters
-            self.tms_adapter.set_tasks(self.tasks)
-            self.smms_adapter.set_tasks(self.tasks)
-            self.tdms_adapter.set_tasks(self.tasks)
-            self.coa_adapter.set_data(self.blocks, self.trains, self.goods)
-
-            # Evaluator
-            self.evaluator = MetricsEvaluator(self.tasks, self.blocks, self.trains, self.goods)
+            # Adapters and evaluator
+            self._wire_dataset()
 
             # Re-generate initial plans
-            self._generate_initial_plans()
+            self._generate_initial_plans_and_persist()
 
     def get_plan_by_id(self, plan_id: str) -> Optional[BlockPlan]:
         """Retrieves a plan from the registry or current active plans."""
@@ -211,6 +301,11 @@ class StateService:
                 self.optimized_plan = plan
             if make_baseline:
                 self.baseline_plan = plan
+            snapshot = self.plan_tasks_registry[plan.plan_id]
+            self._persist(
+                f"plan {plan.plan_id}",
+                lambda store: store.save_plan(self.workspace_id, plan, tasks=snapshot, meta=self._meta()),
+            )
             return plan
 
     def register_contingency_plan(
@@ -230,6 +325,8 @@ class StateService:
         """Set the active optimized plan without adding it to the registry."""
         with self._lock:
             self.optimized_plan = plan
+            if plan.plan_id in self.plans_registry:
+                self._persist("active plan", lambda store: store.save_meta(self.workspace_id, self._meta()))
 
     def get_tasks_for_plan(self, plan_id: str) -> List[MaintenanceTask]:
         """Return the task snapshot associated with a plan version."""
@@ -257,17 +354,24 @@ def is_valid_workspace_id(workspace_id: str) -> bool:
 
 
 class WorkspaceRegistry:
-    """Keeps one StateService per workspace id: LRU-bounded and evicted after idle time."""
+    """Keeps one StateService per workspace id: LRU-bounded and evicted after idle time.
+
+    Eviction only frees memory: with a store, an evicted workspace is rebuilt from the
+    database the next time it is requested (so is every workspace after a restart).
+    """
 
     def __init__(
         self,
         max_workspaces: int = MAX_WORKSPACES,
         idle_seconds: float = WORKSPACE_IDLE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        store_factory: Optional[Callable[[], Optional[WorkspaceStore]]] = get_store,
     ):
         self.max_workspaces = max_workspaces
         self.idle_seconds = idle_seconds
         self._clock = clock
+        # Called on first use so importing this module never opens the database.
+        self._store_factory = store_factory
         self._lock = threading.Lock()
         # workspace_id -> (state, last_access); most recently used at the end.
         self._workspaces: "OrderedDict[str, tuple[StateService, float]]" = OrderedDict()
@@ -290,11 +394,24 @@ class WorkspaceRegistry:
             entry = self._workspaces.pop(workspace_id, None)
             state = entry[0] if entry else None
             if state is None:
-                state = StateService()
+                state = self._load_or_create(workspace_id)
             self._workspaces[workspace_id] = (state, now)
             while len(self._workspaces) > self.max_workspaces:
                 self._workspaces.popitem(last=False)
             return state
+
+    @property
+    def store(self) -> Optional[WorkspaceStore]:
+        return self._store_factory() if self._store_factory is not None else None
+
+    def _load_or_create(self, workspace_id: str) -> StateService:
+        """Rebuild the workspace from the database, or start it on the demo fixture."""
+        store = self.store
+        if store is not None:
+            stored = store.load_workspace(workspace_id)
+            if stored is not None:
+                return StateService.from_stored(workspace_id, store, stored)
+        return StateService(workspace_id=workspace_id, store=store)
 
     def _evict_idle(self, now: float) -> None:
         cutoff = now - self.idle_seconds

@@ -17,7 +17,8 @@ priority-1 trains, and a moved task goes inside the block's chosen possession if
 fits there, else the possession is widened (on the slot grid, inside the same traffic
 gap) to take it. Re-optimising keeps the source plan's block timing mode.
 
-Every action is written to the plan's audit log (who, what, when, before/after).
+Every action is written to the plan's audit log (who, what, when, before/after),
+and the changed plan is saved to the database (``StateService.save_plan``).
 """
 
 from datetime import datetime, timedelta
@@ -460,6 +461,7 @@ class PlanReviewService:
                 after={"block_id": new_block_id},
                 note=note,
             )
+            state.save_plan(plan)
             return PlanReviewService.to_response(plan)
 
     @staticmethod
@@ -500,6 +502,7 @@ class PlanReviewService:
                 after={"block_id": target, "pinned_block_id": target},
                 note=note,
             )
+            state.save_plan(plan)
             return PlanReviewService.to_response(plan)
 
     @staticmethod
@@ -522,6 +525,7 @@ class PlanReviewService:
                 after={"pinned_block_id": None},
                 note=note,
             )
+            state.save_plan(plan)
             return PlanReviewService.to_response(plan)
 
     @staticmethod
@@ -549,6 +553,7 @@ class PlanReviewService:
                 after={"status": new_status.value},
                 note=note,
             )
+            state.save_plan(plan)
             return PlanReviewService.to_response(plan)
 
     @staticmethod
@@ -645,6 +650,7 @@ class PlanReviewService:
             _audit(new_plan, actor, "CREATED_BY_REOPTIMIZE", before=summary_before, after=summary_after, note=note)
             _audit(source, actor, "REOPTIMIZE", before=summary_before, after=summary_after, note=note)
             state.register_plan(new_plan, tasks=tasks, make_active=True)
+            state.save_plan(source)
             return PlanReviewService.to_response(new_plan)
 
     @staticmethod

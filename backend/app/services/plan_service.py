@@ -346,6 +346,8 @@ class PlanService:
                     before=summary_before, after=summary_after,
                 ))
             state.register_plan(plan, tasks=scope.tasks, make_active=True)
+            if live_source is not None:
+                state.save_plan(live_source)
             return PlanService._to_plan_response(plan, "optimized")
 
     @staticmethod
