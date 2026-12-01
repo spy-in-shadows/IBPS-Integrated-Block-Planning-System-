@@ -2,9 +2,10 @@
 API Router - Dataset Management & Scope Switching.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.datasets import DatasetSwitchRequest, DatasetSummaryResponse
 from app.services.state_service import get_state
+from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["Datasets"])
 
@@ -46,7 +47,9 @@ def get_dataset_summary():
     description="Switches the active dataset between 'demo_fixture' (default) and 'full_dataset' (scaled).",
     responses={
         400: {"description": "Invalid dataset identifier"},
+        403: {"description": "Shared default workspace is read-only"},
     },
+    dependencies=[Depends(require_writable_workspace)],
 )
 def switch_dataset(request: DatasetSwitchRequest):
     if request.dataset_type not in ("demo_fixture", "full_dataset"):

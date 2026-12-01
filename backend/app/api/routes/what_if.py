@@ -2,9 +2,10 @@
 API Router - What-If Scenario Modeling & Emergency Defect Re-planning.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.what_if import WhatIfReplanRequest, WhatIfReplanResponse
 from app.services.what_if_service import WhatIfService
+from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["What-If Re-planning"])
 
@@ -18,12 +19,14 @@ router = APIRouter(tags=["What-If Re-planning"])
     responses={
         400: {"description": "Invalid emergency task payload"},
     },
+    dependencies=[Depends(require_writable_workspace)],
 )
 @router.post(
     "/plans/contingency",
     response_model=WhatIfReplanResponse,
     status_code=status.HTTP_200_OK,
     summary="Inject Emergency Defect & Trigger Contingency Re-plan",
+    dependencies=[Depends(require_writable_workspace)],
 )
 def what_if_emergency_replan(request: WhatIfReplanRequest):
     if not request.task or not request.task.task_id:
@@ -38,10 +41,12 @@ def what_if_emergency_replan(request: WhatIfReplanRequest):
     "/plans/what-if/export/csv",
     summary="Export Contingency Replan Diff as CSV",
     description="Runs contingency re-planning and exports the resulting disruption diff report as downloadable CSV.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 @router.post(
     "/plans/contingency/export/csv",
     summary="Export Contingency Replan Diff as CSV",
+    dependencies=[Depends(require_writable_workspace)],
 )
 def export_contingency_diff_csv(request: WhatIfReplanRequest):
     from fastapi import Response

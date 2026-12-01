@@ -49,8 +49,7 @@ class PlanService:
         scheduler = BaselineScheduler(state.tasks, state.blocks, state.trains, state.goods)
         plan = scheduler.solve(horizon=horizon)
         state.evaluator.evaluate_plan(plan)
-        state.baseline_plan = plan
-        state.register_plan(plan)
+        state.register_plan(plan, make_baseline=True)
         return PlanService._to_plan_response(plan, "baseline")
 
     @staticmethod
@@ -81,7 +80,6 @@ class PlanService:
             minimize_possession=enable_obj,
         )
         state.evaluator.evaluate_plan(plan)
-        state.optimized_plan = plan
         state.register_plan(plan, make_active=True)
         return PlanService._to_plan_response(plan, "optimized")
 

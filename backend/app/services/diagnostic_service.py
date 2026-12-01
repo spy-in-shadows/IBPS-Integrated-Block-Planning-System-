@@ -17,7 +17,7 @@ class DiagnosticService:
         optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods)
         if not state.optimized_plan:
             plan = optimizer.solve(enable_objective=True)
-            state.optimized_plan = plan
+            state.set_optimized_plan(plan)
         else:
             # Generate diagnostic report
             optimizer.solve(enable_objective=True)

@@ -4,6 +4,7 @@ Tests all REST endpoints, query filters, error handling, plan generation, what-i
 """
 
 import sys
+import uuid
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -13,15 +14,13 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 from app.main import app
-from app.services.state_service import StateService
+from app.services.state_service import WORKSPACE_HEADER
 
 
 @pytest.fixture(scope="module")
 def client():
-    # Ensure fresh demo fixture loaded in state
-    state = StateService.get_instance()
-    state.load_dataset("demo_fixture")
-    return TestClient(app)
+    # A fresh private workspace (demo fixture) for this module; the shared default is read-only.
+    return TestClient(app, headers={WORKSPACE_HEADER: f"test-api-endpoints-{uuid.uuid4().hex[:8]}"})
 
 
 def test_api_health(client):

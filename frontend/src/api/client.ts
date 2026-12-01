@@ -2,6 +2,53 @@
 
 const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
+// Each browser gets its own server-side workspace so one visitor's upload or reset
+// never changes what other visitors see. The id is random and kept in localStorage.
+export const WORKSPACE_HEADER = 'X-Workspace-Id';
+const WORKSPACE_STORAGE_KEY = 'ibps.workspaceId';
+const WORKSPACE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+let cachedWorkspaceId: string | null = null;
+
+function newWorkspaceId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function getWorkspaceId(): string {
+  if (cachedWorkspaceId) return cachedWorkspaceId;
+  let id: string | null = null;
+  try {
+    id = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+  } catch {
+    // localStorage unavailable (private mode etc.): keep the id for this page load only.
+  }
+  if (!id || !WORKSPACE_ID_PATTERN.test(id)) {
+    id = newWorkspaceId();
+    try {
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, id);
+    } catch {
+      // ignore
+    }
+  }
+  cachedWorkspaceId = id;
+  return id;
+}
+
+export function workspaceHeaders(): Record<string, string> {
+  return { [WORKSPACE_HEADER]: getWorkspaceId() };
+}
+
+/** Adds the workspace id as a query parameter, for links that cannot send headers. */
+export function withWorkspaceQuery(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}workspace_id=${encodeURIComponent(getWorkspaceId())}`;
+}
+
 export class ApiError extends Error {
   public status: number;
 
@@ -16,7 +63,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   const url = `${BASE}${path}`;
   const resp = await fetch(url, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: { 'Content-Type': 'application/json', ...workspaceHeaders(), ...options?.headers },
   });
   if (!resp.ok) {
     let msg = `HTTP ${resp.status}`;

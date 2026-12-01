@@ -102,9 +102,9 @@ class WhatIfService:
 
         # Keep the approved base version in the registry and make the new
         # contingency version the active plan for operational views.
-        replan_plan.plan_id = f"{base_plan.plan_id}-CONT-{state.next_plan_sequence():02d}"
-        state.emergency_task = emergency_task
-        state.register_plan(replan_plan, tasks=tasks_with_emergency, make_active=True)
+        state.register_contingency_plan(
+            base_plan.plan_id, replan_plan, tasks=tasks_with_emergency, emergency_task=emergency_task
+        )
 
         # Compute structured diff
         diff_domain = replan_optimizer.compute_replan_diff(base_plan, replan_plan, emergency_task_id=emergency_task.task_id)

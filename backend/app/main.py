@@ -8,7 +8,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -36,6 +36,7 @@ from app.api.routes import (
     ingestion_router,
 )
 from app.services.state_service import StateService
+from app.api.workspace import resolve_workspace
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ibps.server")
@@ -67,6 +68,8 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
         openapi_url="/openapi.json",
         lifespan=lifespan,
+        # Bind every request to its visitor's workspace (X-Workspace-Id header).
+        dependencies=[Depends(resolve_workspace)],
     )
 
     # CORS Middleware

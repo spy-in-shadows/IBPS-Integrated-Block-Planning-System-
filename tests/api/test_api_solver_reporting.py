@@ -4,6 +4,7 @@ solver_status, wall_time_seconds and optimality_gap_pct.
 """
 
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -14,14 +15,13 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 from app.main import app
-from app.services.state_service import StateService
+from app.services.state_service import WORKSPACE_HEADER
 
 
 @pytest.fixture(scope="module")
 def client():
-    state = StateService.get_instance()
-    state.load_dataset("demo_fixture")
-    return TestClient(app)
+    # A fresh private workspace (demo fixture) for this module; the shared default is read-only.
+    return TestClient(app, headers={WORKSPACE_HEADER: f"test-solver-reporting-{uuid.uuid4().hex[:8]}"})
 
 
 def test_optimized_plan_response_reports_status_time_and_gap(client):

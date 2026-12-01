@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, withWorkspaceQuery, workspaceHeaders } from './client';
 import type { CleaningReportResponse, IngestCsvResponse, EmergencyTaskInput } from './types';
 
 const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -29,24 +29,26 @@ export function getTemplateDownloadUrl(entity: 'tasks' | 'blocks' | 'trains'): s
 }
 
 export function getPlanScheduleCsvUrl(planType: 'optimized' | 'baseline' = 'optimized'): string {
-  return `${BASE}/plans/export/csv?plan_type=${planType}`;
+  return withWorkspaceQuery(`${BASE}/plans/export/csv?plan_type=${planType}`);
 }
 
 export function getSpecificPlanScheduleCsvUrl(planId: string): string {
-  return `${BASE}/plans/${encodeURIComponent(planId)}/export/csv`;
+  return withWorkspaceQuery(`${BASE}/plans/${encodeURIComponent(planId)}/export/csv`);
 }
 
 export function getPlanExportJsonUrl(planId?: string): string {
-  return planId
-    ? `${BASE}/plans/${encodeURIComponent(planId)}/export/json`
-    : `${BASE}/plans/export/json?plan_type=optimized`;
+  return withWorkspaceQuery(
+    planId
+      ? `${BASE}/plans/${encodeURIComponent(planId)}/export/json`
+      : `${BASE}/plans/export/json?plan_type=optimized`,
+  );
 }
 
 export async function downloadContingencyDiffCsv(task: EmergencyTaskInput): Promise<void> {
   const url = `${BASE}/plans/contingency/export/csv`;
   const resp = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...workspaceHeaders() },
     body: JSON.stringify({ task }),
   });
   if (!resp.ok) {
