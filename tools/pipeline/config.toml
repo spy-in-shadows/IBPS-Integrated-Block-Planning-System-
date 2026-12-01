@@ -24,6 +24,16 @@ reviewer_timeout_min = 20
 # Optional spend cap per claude call (USD). 0 = no cap.
 max_budget_usd_per_call = 0
 
+[retry]
+# When a claude call fails at the API (overloaded, 5xx, short rate limits), retry
+# after these waits, in seconds. A failure that persists stops the run with the
+# work kept on the branch; continue it later with --resume PNN.
+backoff_sec = [30, 120, 300]
+# When the Claude plan's usage limit is hit ("You've hit your 5-hour limit ·
+# resets 3:50am"), wait for that reset and try again, if it is at most this many
+# hours away. 0 = stop straight away.
+wait_for_usage_reset_max_hours = 6
+
 [builder]
 permission_mode = "acceptEdits"
 allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash", "TodoWrite"]

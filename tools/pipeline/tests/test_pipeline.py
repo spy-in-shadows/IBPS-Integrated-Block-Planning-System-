@@ -90,6 +90,7 @@ def sandbox(tmp_path):
                PIPELINE_CLAUDE_BIN=str(FAKES / "claude"),
                PIPELINE_GH_BIN=str(FAKES / "gh"),
                PIPELINE_CI_GRACE_SECONDS="0",
+               PIPELINE_SLEEP_SCALE="0",
                FAKE_DIR=str(fake), FAKE_REMOTE=str(remote),
                GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
@@ -303,3 +304,90 @@ def test_parse_verdict_falls_back_to_json_block():
     v = pipeline.Pipeline.parse_verdict(data)
     assert v["verdict"] == "CHANGES"  # an approval with must-fix items is downgraded
     assert pipeline.Pipeline.parse_verdict({"result": "no json here"}) is None
+
+
+def test_transient_api_error_is_retried(sandbox):
+    rc = sandbox.run("--only", "P01",
+                     FAKE_API_ERRORS={"P01": {"reviewer": {"0": "overloaded"}}})
+    assert rc == 0, sandbox.last
+    assert "Claude API error: API Error: Overloaded" in sandbox.last
+    assert "retrying in 30s" in sandbox.last
+    assert sandbox.state()["P01"]["status"] == "merged"
+
+
+def test_usage_limit_waits_then_stops_and_resume_keeps_the_work(sandbox):
+    # The reviewer hits the plan's usage limit on every call: the pipeline waits for the
+    # reset once, then stops with the builder's work intact instead of "no verdict".
+    rc = sandbox.run("--to", "P02", FAKE_API_ERRORS={"P01": {"reviewer": {"*": "usage"}}})
+    assert rc == 1
+    assert "hit your 5-hour limit" in sandbox.last
+    assert "waiting for the usage limit to reset" in sandbox.last
+    assert "--resume P01" in sandbox.last
+    assert "did not return a verdict" not in sandbox.last
+    st = sandbox.state()["P01"]
+    assert st["status"] == "needs_human" and "usage_limit" in st["reason"]
+    branch = git(sandbox.repo, "rev-parse", "--abbrev-ref", "HEAD")
+    assert branch.startswith("pipeline/p01-")
+    assert "P01 round 1 ok" in (sandbox.repo / "app.txt").read_text()
+    # A plain rerun points at --resume.
+    assert sandbox.run("--to", "P02") == 1
+    assert "--resume P01" in sandbox.last
+    # main moves on meanwhile (e.g. a pipeline fix was merged).
+    other = sandbox.repo.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(sandbox.remote), str(other)], check=True)
+    (other / "tool.txt").write_text("fixed\n")
+    git(other, "add", ".")
+    git(other, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "pipeline fix")
+    git(other, "push", "-q", "origin", "main")
+    git(sandbox.repo, "fetch", "-q", "origin", "main:main")
+    # Resume: no new builder call for P01; checks and review run on the kept work.
+    builder_calls = sum(1 for c in sandbox.calls() if c["role"] == "builder")
+    rc = sandbox.run("--resume", "P01", "--to", "P02")
+    assert rc == 0, sandbox.last
+    assert sum(1 for c in sandbox.calls()
+               if c["role"] == "builder" and c["pid"] == "P01") == builder_calls
+    assert "brought pipeline/p01-" in sandbox.last
+    st = sandbox.state()
+    assert st["P01"]["status"] == "merged" and st["P02"]["status"] == "merged"
+    patches = sorted(sandbox.repo.glob(".pipeline/runs/*/P01/round-1/diff.patch"))
+    assert "tool.txt" not in patches[-1].read_text()
+
+
+def test_fatal_api_error_stops_without_retry(sandbox):
+    rc = sandbox.run("--only", "P01", FAKE_API_ERRORS={"P01": {"builder": {"0": "auth"}}})
+    assert rc == 1
+    assert "Invalid API key" in sandbox.last
+    assert "retrying" not in sandbox.last
+    assert sum(1 for c in sandbox.calls() if c["role"] == "builder") == 1
+
+
+def test_classify_api_error_and_reset_time():
+    sys.path.insert(0, str(HERE.parent))
+    import datetime as dt
+    import pipeline
+    usage = {"is_error": True, "terminal_reason": "api_error", "api_error_status": 429,
+             "api_error": "usage_limit_reached",
+             "result": "You've hit your 5-hour limit \u00b7 resets 3:50am (Asia/Calcutta)"}
+    assert pipeline.classify_api_error(usage)["kind"] == "usage_limit"
+    assert pipeline.classify_api_error(
+        {"is_error": True, "api_error_status": 529, "result": "Overloaded"})["kind"] == "transient"
+    assert pipeline.classify_api_error(
+        {"is_error": True, "api_error_status": 401, "result": "bad key"})["kind"] == "fatal"
+    assert pipeline.classify_api_error({"is_error": True, "subtype": "error_max_turns"}) is None
+    assert pipeline.classify_api_error({"result": "ok"}) is None
+    now = dt.datetime(2026, 11, 30, 19, 37, tzinfo=dt.timezone.utc)
+    when = pipeline.parse_reset_time(usage["result"], now)
+    assert when > now and (when.hour, when.minute) == (3, 50)
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("Asia/Calcutta")
+    except Exception:
+        pass  # no tz database here (a Mac has one); the local zone is used instead
+    else:
+        # 19:37 UTC is 01:07 in Kolkata, so 3:50am the same night is 22:20 UTC.
+        assert when.astimezone(dt.timezone.utc) == dt.datetime(2026, 11, 30, 22, 20,
+                                                               tzinfo=dt.timezone.utc)
+    when = pipeline.parse_reset_time("limit reached \u00b7 resets Dec 2, 3pm (Europe/London)", now)
+    assert (when.month, when.day, when.hour) == (12, 2, 15)
+    assert pipeline.parse_reset_time("Claude AI usage limit reached|1764540000", now).year == 2025
+    assert pipeline.parse_reset_time("no time here", now) is None
