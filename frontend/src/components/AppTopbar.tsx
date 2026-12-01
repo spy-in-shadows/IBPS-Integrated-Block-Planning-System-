@@ -1,0 +1,31 @@
+import { useLocation } from 'react-router-dom';
+
+export function AppTopbar() {
+  const location = useLocation();
+  const labels: Record<string, string> = {
+    '/dashboard': 'Operations overview',
+    '/tasks': 'Maintenance workbank',
+    '/blocks': 'Block timetable',
+    '/comparison': 'Plan comparison',
+    '/planning': 'Schedule planning',
+    '/contingency': 'Contingency control',
+    '/ingestion': 'Data intake',
+    '/diagnostics': 'Diagnostics',
+    '/login': 'Log in',
+  };
+
+  return (
+    <div className="app-topbar">
+      <div className="topbar-context">
+        <span className="topbar-kicker">IBPS / Control desk</span>
+        <span className="topbar-separator">/</span>
+        <strong>{labels[location.pathname] ?? 'Operations'}</strong>
+      </div>
+      <div className="topbar-meta">
+        <span className="topbar-live"><span /> API connected</span>
+        <span className="topbar-data">Synthetic planning environment</span>
+        <span className="topbar-clock mono">{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+      </div>
+    </div>
+  );
+}
