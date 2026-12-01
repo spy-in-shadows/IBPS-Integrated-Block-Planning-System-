@@ -12,7 +12,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Tests-88%20passing-brightgreen?style=flat-square)](tests/)
+[![CI](https://github.com/spy-in-shadows/IBPS-Integrated-Block-Planning-System-/actions/workflows/ci.yml/badge.svg)](https://github.com/spy-in-shadows/IBPS-Integrated-Block-Planning-System-/actions/workflows/ci.yml)
 
 **[Live Demo](https://ibps-railway-planner.vercel.app) · [API Docs](https://ibps-api-1d5z.onrender.com/docs) · [Health Check](https://ibps-api-1d5z.onrender.com/api/health)**
 
@@ -182,8 +182,10 @@ IBPS-Integrated-Block-Planning-System/
 ├── deliverables/                   # SIH submission artifacts
 ├── Dockerfile                      # Portable Docker image for the API
 ├── render.yaml                     # Render Blueprint for the API
+├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/build on every push and PR
 ├── .github/workflows/keep-alive.yml # Pings the Render API every 10 min
-├── requirements.txt                # Python dependencies
+├── requirements.txt                # Runtime Python dependencies (pinned)
+├── requirements-dev.txt            # Runtime + test dependencies (pytest, httpx)
 └── pytest.ini                      # Test configuration
 ```
 
@@ -214,8 +216,8 @@ cp frontend/.env.example frontend/.env
 python3.11 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
-# Install dependencies
-pip install -r requirements.txt
+# Install dependencies (runtime + test tools; use requirements.txt for runtime only)
+pip install -r requirements-dev.txt
 
 # Start the API server
 cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -261,7 +263,9 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-**134 tests** (unit, integration and API) covering:
+The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vite build` on Node 22); the CI badge at the top shows the latest result.
+
+The suite covers:
 
 - CP-SAT hard constraints (corridor isolation, crew capacity, precedence, safety incompatibility)
 - Priority scoring engine (5-factor weighted formula)
@@ -481,8 +485,8 @@ Leave `VITE_API_BASE_URL` **unset** in Vercel's environment variables: the app t
 
 | Layer | Technology |
 |---|---|
-| **Optimization Engine** | Google OR-Tools CP-SAT 9.9+ |
-| **Backend Framework** | FastAPI 0.110+ · Python 3.11 |
+| **Optimization Engine** | Google OR-Tools CP-SAT 9.15 |
+| **Backend Framework** | FastAPI 0.141 · Python 3.11 |
 | **Data Validation** | Pydantic v2 |
 | **ASGI Server** | Uvicorn |
 | **Frontend Framework** | React 19 · TypeScript |
@@ -490,7 +494,7 @@ Leave `VITE_API_BASE_URL` **unset** in Vercel's environment variables: the app t
 | **Styling** | Tailwind CSS v4 |
 | **Charts** | Recharts |
 | **Routing** | React Router v7 |
-| **Testing** | pytest 8+ · httpx |
+| **Testing** | pytest 9 · httpx (pinned in `requirements-dev.txt`) |
 | **Backend Hosting** | Render (free web service) |
 | **Frontend Hosting** | Vercel (Edge CDN) |
 
