@@ -25,6 +25,31 @@ class PlanGenerateRequest(BaseModel):
             "possession (block) hours while keeping the first-pass objective within the configured retention ratio."
         ),
     )
+    plan_start: Optional[datetime] = Field(
+        default=None,
+        description=(
+            "Start of the planning horizon. Default: midnight of the day the earliest block starts. The plan only "
+            "uses blocks that lie wholly inside [plan_start, plan_start + 7 days) for WEEKLY or + 30 days for "
+            "MONTHLY, and only tasks whose earliest_start is before the horizon end. Not allowed with rolling=true "
+            "(a rolling re-plan keeps the approved plan's start)."
+        ),
+    )
+    rolling: bool = Field(
+        default=False,
+        description=(
+            "Rolling re-plan of an APPROVED plan: blocks starting in the first `freeze_days` days of its horizon "
+            "are frozen (same tasks, task times and possession as the approved plan; unused ones stay unused) and "
+            "the rest of the horizon is re-optimised. Stored as a new DRAFT version '<plan>-ROLL-NN'."
+        ),
+    )
+    freeze_days: int = Field(
+        default=2, ge=0, le=30,
+        description="Rolling re-plans: number of days from the plan start that are frozen (must not exceed the horizon)",
+    )
+    source_plan_id: Optional[str] = Field(
+        default=None,
+        description="Rolling re-plans: approved plan to roll. Default: the most recently approved plan",
+    )
 
 
 class PlanResponse(BaseModel):
@@ -75,6 +100,13 @@ class PlanResponse(BaseModel):
     status_note: Optional[str] = Field(default=None, description="Note given with the latest status change")
     pinned_assignments: Dict[str, str] = Field(default_factory=dict, description="task_id -> pinned block_id")
     audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
+    plan_start: Optional[datetime] = Field(default=None, description="Start of the planning horizon")
+    horizon_end: Optional[datetime] = Field(default=None, description="End of the planning horizon (exclusive)")
+    rolled_from_plan_id: Optional[str] = Field(default=None, description="Approved plan a rolling re-plan was made from")
+    frozen_until: Optional[datetime] = Field(
+        default=None, description="Rolling re-plans: blocks starting before this time are frozen",
+    )
+    frozen_block_ids: List[str] = Field(default_factory=list, description="Rolling re-plans: frozen blocks")
 
 
 class PlanRegistryItem(BaseModel):

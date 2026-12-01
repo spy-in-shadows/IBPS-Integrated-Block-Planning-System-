@@ -43,6 +43,7 @@ import { fetchBlockDetail, fetchBlocks, fetchTrainPaths } from './api/blocks';
 import { fetchDashboard, fetchHealth } from './api/dashboard';
 import { fetchDiagnostics } from './api/diagnostics';
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from './api/plans';
+import type { PlanHorizon } from './api/plans';
 import { fetchTaskDetail, fetchTasks } from './api/tasks';
 import { runWhatIfReplan } from './api/whatIf';
 import {
@@ -1438,9 +1439,13 @@ function BlockDetailContent({ detail }: { detail: BlockDetailResponse }) {
 /* ─────────────────────────────────────────────────────────────────────────────
    4. PLANNING / GENERATE PLAN — Swiss Asymmetric Grid
    ───────────────────────────────────────────────────────────────────────────── */
+const HORIZON_DAYS: Record<PlanHorizon, number> = { WEEKLY: 7, MONTHLY: 30 };
+
 function PlanningPage() {
-  const [horizon, setHorizon] = useState('WEEKLY');
+  const [horizon, setHorizon] = useState<PlanHorizon>('WEEKLY');
   const [profile, setProfile] = useState('balanced');
+  const [mode, setMode] = useState<'full' | 'rolling'>('full');
+  const [freezeDays, setFreezeDays] = useState(2);
   const [baseline, setBaseline] = useState<PlanResponse | null>(null);
   const [optimized, setOptimized] = useState<PlanResponse | null>(null);
   const [comparison, setComparison] = useState<PlanComparisonResponse | null>(null);
@@ -1466,6 +1471,13 @@ function PlanningPage() {
     setLoading(true);
     setError(null);
     try {
+      if (mode === 'rolling') {
+        // Rolling re-plan: the latest APPROVED plan's first days stay frozen; the baseline is kept.
+        const optPlan = await generateOptimized({ horizon, objective_profile: profile, rolling: true, freeze_days: freezeDays });
+        setOptimized(optPlan);
+        setComparison(await fetchPlanComparison());
+        return;
+      }
       const [basePlan, optPlan] = await Promise.all([
         generateBaseline(horizon),
         generateOptimized({ horizon, objective_profile: profile }),
@@ -1496,9 +1508,40 @@ function PlanningPage() {
             <Select
               label="Planning Horizon"
               value={horizon}
-              options={[{ label: 'Weekly Horizon', value: 'WEEKLY' }]}
-              onChange={setHorizon}
+              options={[
+                { label: 'Weekly Horizon (7 days)', value: 'WEEKLY' },
+                { label: 'Monthly Horizon (30 days)', value: 'MONTHLY' },
+              ]}
+              onChange={(value) => {
+                const next = value as PlanHorizon;
+                setHorizon(next);
+                setFreezeDays((days) => Math.min(days, HORIZON_DAYS[next]));
+              }}
             />
+            <Select
+              label="Planning Mode"
+              value={mode}
+              options={[
+                { label: 'Full Plan (whole horizon)', value: 'full' },
+                { label: 'Rolling Re-plan (freeze approved plan)', value: 'rolling' },
+              ]}
+              onChange={(value) => setMode(value as 'full' | 'rolling')}
+            />
+            {mode === 'rolling' && (
+              <label className="field">
+                <span>Frozen Days (from plan start)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={HORIZON_DAYS[horizon]}
+                  value={freezeDays}
+                  onChange={(event) => {
+                    const days = Math.round(Number(event.target.value));
+                    setFreezeDays(Number.isFinite(days) ? Math.max(0, Math.min(HORIZON_DAYS[horizon], days)) : 0);
+                  }}
+                />
+              </label>
+            )}
             <Select
               label="Objective Profile"
               value={profile}
@@ -1512,9 +1555,14 @@ function PlanningPage() {
             />
             <button className="primary-action" type="button" onClick={generate} disabled={loading}>
               {loading ? <RefreshCcw size={15} className="spin" /> : <Play size={15} />}
-              Generate Plan
+              {mode === 'rolling' ? 'Roll Approved Plan' : 'Generate Plan'}
             </button>
           </div>
+          <p className="dim" style={{ marginTop: 10 }}>
+            {mode === 'rolling'
+              ? `Blocks starting in the first ${freezeDays} day(s) of the latest approved plan stay exactly as approved; the rest of the ${HORIZON_DAYS[horizon]}-day horizon is re-optimised into a new draft.`
+              : `Only blocks inside the ${HORIZON_DAYS[horizon]}-day horizon from the plan start are used; tasks that cannot start before it ends wait for a later plan.`}
+          </p>
           {error && <div className="state-shell">{error}</div>}
         </Card>
         <Card>
@@ -1591,6 +1639,20 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
       </div>
 
       <div className="summary-list" style={{ marginTop: 12 }}>
+        {plan.plan_start && plan.horizon_end && (
+          <SummaryRow
+            label="Planning Horizon"
+            value={plan.horizon}
+            detail={`${formatDateTime(plan.plan_start)} to ${formatDateTime(plan.horizon_end)}`}
+          />
+        )}
+        {plan.rolled_from_plan_id && plan.frozen_until && (
+          <SummaryRow
+            label="Frozen Blocks"
+            value={plan.frozen_block_ids?.length ?? 0}
+            detail={`Kept from ${plan.rolled_from_plan_id} (blocks starting before ${formatDateTime(plan.frozen_until)})`}
+          />
+        )}
         <SummaryRow label="Priority Score Fulfilled" value={`${plan.metrics.priority_score_completion_pct.toFixed(1)}%`} detail="Sum of scheduled task priority scores" />
         <SummaryRow label="Critical Defects Cleared" value={plan.metrics.critical_tasks_completed} detail="Urgent safety tasks scheduled" />
         <SummaryRow label="Coordinated Blocks" value={metricValue(plan.metrics, 'multi_department_clubbed_blocks_count', 'cross_department_clubbed_blocks')} detail="Cross-department joint blocks" />

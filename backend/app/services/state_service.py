@@ -28,6 +28,7 @@ from app.domain.enums import PlanHorizon
 from app.data.generator import get_demo_fixture_data, generate_full_synthetic_dataset
 from app.scoring.priority_engine import PriorityEngine
 from app.optimization.baseline import BaselineScheduler
+from app.optimization.horizon import scope_for_horizon
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.metrics.evaluator import MetricsEvaluator
 from app.adapters.synthetic import (
@@ -119,20 +120,28 @@ class StateService:
             self._generate_initial_plans()
 
     def _generate_initial_plans(self) -> None:
-        """Computes baseline and optimized plans deterministically. Caller holds the lock."""
+        """Computes baseline and optimized plans deterministically. Caller holds the lock.
+
+        Both cover the default WEEKLY horizon (7 days from midnight of the first block's day).
+        """
+        scope = scope_for_horizon(self.tasks, self.blocks, PlanHorizon.WEEKLY)
+        evaluator = MetricsEvaluator(scope.tasks, scope.blocks, self.trains, self.goods)
+
         # 1. Baseline
-        baseline_scheduler = BaselineScheduler(self.tasks, self.blocks, self.trains, self.goods)
+        baseline_scheduler = BaselineScheduler(scope.tasks, scope.blocks, self.trains, self.goods)
         self.baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
-        self.evaluator.evaluate_plan(self.baseline_plan)
+        self.baseline_plan.plan_start, self.baseline_plan.horizon_end = scope.start, scope.end
+        evaluator.evaluate_plan(self.baseline_plan)
         if self.baseline_plan:
-            self.register_plan(self.baseline_plan)
+            self.register_plan(self.baseline_plan, tasks=scope.tasks)
 
         # 2. Optimized
-        optimizer = BlockPlanOptimizer(self.tasks, self.blocks, self.trains, self.goods)
+        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, self.trains, self.goods)
         self.optimized_plan = optimizer.solve(horizon=PlanHorizon.WEEKLY, enable_objective=True)
-        self.evaluator.evaluate_plan(self.optimized_plan)
+        self.optimized_plan.plan_start, self.optimized_plan.horizon_end = scope.start, scope.end
+        evaluator.evaluate_plan(self.optimized_plan)
         if self.optimized_plan:
-            self.register_plan(self.optimized_plan, make_active=True)
+            self.register_plan(self.optimized_plan, tasks=scope.tasks, make_active=True)
 
     def set_user_dataset(
         self,

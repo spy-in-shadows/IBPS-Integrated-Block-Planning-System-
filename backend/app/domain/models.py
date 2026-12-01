@@ -189,7 +189,7 @@ class PlanAuditEntry(BaseModel):
     """One planner action on a plan: who did what, when, and the state before/after."""
     timestamp: datetime
     actor: str
-    action: str = Field(..., description="PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE or CREATED_BY_REOPTIMIZE")
+    action: str = Field(..., description="PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE, CREATED_BY_REOPTIMIZE, ROLLING_REPLAN or CREATED_BY_ROLLING_REPLAN")
     task_id: Optional[str] = None
     before: Dict[str, Any] = Field(default_factory=dict)
     after: Dict[str, Any] = Field(default_factory=dict)
@@ -251,6 +251,25 @@ class BlockPlan(BaseModel):
         description="task_id -> block_id the planner pinned; hard constraints when the plan is re-optimised",
     )
     audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
+
+    # Planning horizon and rolling re-plans
+    plan_start: Optional[datetime] = Field(
+        default=None, description="Start of the planning horizon; only blocks inside [plan_start, horizon_end) are used",
+    )
+    horizon_end: Optional[datetime] = Field(
+        default=None, description="End of the planning horizon (plan_start + 7 days WEEKLY, + 30 days MONTHLY)",
+    )
+    rolled_from_plan_id: Optional[str] = Field(
+        default=None, description="Approved plan this rolling re-plan was made from",
+    )
+    frozen_until: Optional[datetime] = Field(
+        default=None,
+        description="Rolling re-plans: blocks starting before this time were copied unchanged from the approved plan",
+    )
+    frozen_block_ids: List[str] = Field(
+        default_factory=list,
+        description="Rolling re-plans: blocks in the frozen period (used or not); their tasks and possession are fixed",
+    )
 
 
 class ReplanTaskChange(BaseModel):

@@ -1,10 +1,21 @@
 import { apiFetch } from './client';
 import type { FeasibleBlockOption, PlanComparisonResponse, PlanResponse, PlanStatus } from './types';
 
-export const generateBaseline = (horizon = 'WEEKLY') =>
+export const generateBaseline = (horizon: PlanHorizon = 'WEEKLY') =>
   apiFetch<PlanResponse>(`/plans/baseline?horizon=${horizon}`, { method: 'POST' });
 
-export const generateOptimized = (body: { horizon: string; objective_profile: string }) =>
+export type PlanHorizon = 'WEEKLY' | 'MONTHLY';
+
+export interface GenerateOptimizedRequest {
+  horizon: PlanHorizon;
+  objective_profile: string;
+  /** Roll the latest APPROVED plan forward: freeze its first `freeze_days` days, re-optimise the rest. */
+  rolling?: boolean;
+  freeze_days?: number;
+  source_plan_id?: string | null;
+}
+
+export const generateOptimized = (body: GenerateOptimizedRequest) =>
   apiFetch<PlanResponse>('/plans/optimize', {
     method: 'POST',
     body: JSON.stringify(body),

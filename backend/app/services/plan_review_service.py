@@ -39,7 +39,7 @@ from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.schemas.plans import FeasibleBlockOption, PlanResponse
-from app.services.plan_service import PlanService
+from app.services.plan_service import PlanService, PlanServiceError, plan_blocks
 from app.services.state_service import StateService, get_state
 
 
@@ -57,14 +57,8 @@ MANUAL_EDIT_WARNING = (
 )
 
 
-class PlanReviewError(Exception):
+class PlanReviewError(PlanServiceError):
     """A review action that cannot be applied. Routes turn it into an HTTP error."""
-
-    def __init__(self, status_code: int, message: str, reasons: Optional[List[str]] = None):
-        super().__init__(message)
-        self.status_code = status_code
-        self.message = message
-        self.reasons = reasons or []
 
 
 def _now() -> datetime:
@@ -278,6 +272,25 @@ def check_assignment(
     evaluation = context.evaluate_pair(task, block)
     reasons = [] if evaluation.feasible else list(evaluation.reasons)
 
+    # Planning horizon: the plan only covers blocks wholly inside [plan_start, horizon_end).
+    if plan.plan_start is not None and plan.horizon_end is not None and not (
+        plan.plan_start <= block.start_time and block.end_time <= plan.horizon_end
+    ):
+        reasons.append(
+            f"OUTSIDE_HORIZON: Block '{block.block_id}' ({block.start_time} - {block.end_time}) is outside the "
+            f"plan horizon {plan.plan_start} - {plan.horizon_end}"
+        )
+    # Rolling re-plans: frozen blocks keep exactly what the approved plan put in them.
+    if block.block_id in plan.frozen_block_ids:
+        reasons.append(
+            f"FROZEN_BLOCK: Block '{block.block_id}' starts before {plan.frozen_until} and is frozen in this rolling re-plan"
+        )
+    current_block = _current_block(plan, task.task_id)
+    if current_block is not None and current_block != block.block_id and current_block in plan.frozen_block_ids:
+        reasons.append(
+            f"TASK_FROZEN: Task '{task.task_id}' is in frozen block '{current_block}' and cannot be moved"
+        )
+
     others = [
         st for st in plan.scheduled_tasks
         if st.block_id == block.block_id and st.task_id != task.task_id
@@ -373,7 +386,7 @@ def _apply_assignment(
         plan.block_windows[block.block_id] = window
     if previous_block and not any(st.block_id == previous_block for st in plan.scheduled_tasks):
         plan.block_windows.pop(previous_block, None)  # block left empty: no possession
-    evaluator = MetricsEvaluator(list(tasks.values()), state.blocks, state.trains, state.goods)
+    evaluator = MetricsEvaluator(list(tasks.values()), plan_blocks(state, plan), state.trains, state.goods)
     evaluator.evaluate_plan(plan)  # also refreshes blocks_used and unscheduled_tasks
     if MANUAL_EDIT_WARNING not in plan.warnings:
         plan.warnings.append(MANUAL_EDIT_WARNING)
@@ -551,7 +564,12 @@ class PlanReviewService:
             blocks = _block_map(state)
             pins = dict(source.pinned_assignments)
             hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
-            block_list, trains, goods = list(state.blocks), list(state.trains), list(state.goods)
+            # Only blocks inside the plan's horizon; frozen blocks (rolling re-plans) are kept as they are.
+            block_list, trains, goods = plan_blocks(state, source), list(state.trains), list(state.goods)
+            frozen_ids = list(source.frozen_block_ids)
+            frozen_tasks = {st.task_id for st in source.scheduled_tasks if st.block_id in set(frozen_ids)}
+            pins = {t: b for t, b in pins.items() if t not in frozen_tasks}
+            source_snapshot = source.model_copy(deep=True)
             timing_mode = source.block_timing if source.block_timing in (
                 BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
             ) else BLOCK_TIMING_FIXED
@@ -564,9 +582,16 @@ class PlanReviewService:
             else optimizer.candidate_model.evaluate_pair
         )
         reasons: List[str] = []
+        horizon_block_ids = {b.block_id for b in block_list}
         for t_id, b_id in pins.items():
             if t_id not in task_map or b_id not in blocks:
                 reasons.append(f"UNKNOWN_PIN: Pin {t_id} -> {b_id} refers to a missing task or block")
+                continue
+            if b_id not in horizon_block_ids:
+                reasons.append(f"PIN {t_id} -> {b_id}: OUTSIDE_HORIZON: block is outside the plan horizon")
+                continue
+            if b_id in frozen_ids:
+                reasons.append(f"PIN {t_id} -> {b_id}: FROZEN_BLOCK: block is frozen in this rolling re-plan")
                 continue
             evaluation = evaluate_pair(task_map[t_id], blocks[b_id])
             if not evaluation.feasible:
@@ -575,13 +600,17 @@ class PlanReviewService:
             raise PlanReviewError(422, "Pinned assignments are not feasible; unpin them and retry.", reasons)
 
         # Solve outside the workspace lock: it can take seconds on large datasets.
-        new_plan = optimizer.solve(
+        new_plan = PlanService.solve_with_frozen(
+            tasks, block_list, trains, goods, frozen_ids, source_snapshot,
             horizon=source.horizon,
+            block_timing=timing_mode,
             enable_objective=True,
             hard_pins=pins,
             solution_hint=hint,
-            block_timing=timing_mode,
         )
+        new_plan.plan_start, new_plan.horizon_end = source_snapshot.plan_start, source_snapshot.horizon_end
+        new_plan.rolled_from_plan_id = source_snapshot.rolled_from_plan_id
+        new_plan.frozen_until = source_snapshot.frozen_until
         placed = {st.task_id: st.block_id for st in new_plan.scheduled_tasks}
         broken = [f"{t} -> {b}" for t, b in pins.items() if placed.get(t) != b]
         if new_plan.solver_status not in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE) or broken:
@@ -598,7 +627,7 @@ class PlanReviewService:
         with state._lock:
             root_id = source.plan_id.split("-REOPT-")[0]
             new_plan.plan_id = f"{root_id}-REOPT-{state.next_plan_sequence():02d}"
-            new_plan.pinned_assignments = pins
+            new_plan.pinned_assignments = dict(source.pinned_assignments)
             new_plan.status = PlanStatus.DRAFT
             moved = sorted(t for t, b in placed.items() if hint.get(t) != b)
             summary_before = {
