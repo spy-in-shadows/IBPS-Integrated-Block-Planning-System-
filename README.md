@@ -372,10 +372,16 @@ Each visitor works in their own in-memory workspace, so one visitor's upload, re
 | `POST` | `/api/plans/what-if` | Emergency task replanning with diff |
 | `POST` | `/api/plans/contingency` | Contingency scenario simulation |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |
-| `POST` | `/api/ingest/csv` | Upload tasks/blocks/trains via CSV |
+| `POST` | `/api/ingest/csv` | Upload tasks/blocks/trains via CSV (JSON body) |
+| `POST` | `/api/ingest/upload-files` | Upload tasks/blocks/trains as multipart `.csv` files |
 | `GET` | `/api/ingest/templates/{type}` | Download CSV input templates |
 | `GET` | `/api/plans/export/csv` | Export schedule as CSV |
 | `GET` | `/api/plans/export/json` | Export schedule as JSON |
+
+**CSV ingestion limits and responsiveness:**
+
+- Each CSV (tasks, blocks, trains) may be at most **2 MB** and **5,000 data rows**. Larger input gets `413` with a message naming the file and the limit it broke. The Ingestion page checks the same limits before sending.
+- The ingest routes run in FastAPI's threadpool (plain `def` routes), so the parse and CP-SAT solve never block the event loop: `/api/health` and other reads keep answering while an ingest runs (`tests/api/test_api_ingest_limits_and_responsiveness.py` checks health answers within 1 s during a full-dataset ingest). The Ingestion page shows a progress panel with elapsed time while the solve runs.
 
 **Quick test:**
 

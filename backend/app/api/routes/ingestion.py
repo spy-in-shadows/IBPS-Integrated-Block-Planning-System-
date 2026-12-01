@@ -1,9 +1,16 @@
 """
 API Router - Data Ingestion, Cleaning & Template Downloads.
+
+The ingest routes are plain ``def`` on purpose: they parse CSVs and run the CP-SAT
+solve, which takes seconds on a large dataset. FastAPI runs sync routes in its
+threadpool, so the event loop keeps answering other requests (``/api/health``,
+dashboard reads) while a solve is running.
 """
 
-from typing import Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, status
+import csv
+import io
+from typing import BinaryIO, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Response, status
 from pydantic import BaseModel
 
 from app.services.data_ingestion_service import DataIngestionService
@@ -13,6 +20,10 @@ from app.api.workspace import require_writable_workspace
 router = APIRouter(tags=["Data Ingestion"])
 ingestion_service = DataIngestionService()
 
+# Per-file upload limits (each of tasks / blocks / trains is checked on its own).
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+MAX_UPLOAD_ROWS = 5_000
+
 
 class IngestCsvPayload(BaseModel):
     tasks_csv: str
@@ -20,13 +31,57 @@ class IngestCsvPayload(BaseModel):
     trains_csv: Optional[str] = None
 
 
+def _too_large(label: str, reason: str) -> HTTPException:
+    return HTTPException(
+        status_code=413,  # Content Too Large (named constant differs across Starlette versions)
+        detail=(
+            f"{label} CSV is too large: {reason}. Limits are 2 MB and "
+            f"{MAX_UPLOAD_ROWS:,} data rows per file; split the file and upload it in parts."
+        ),
+    )
+
+
+def _check_csv_limits(label: str, text: Optional[str]) -> None:
+    """Raise 413 if one CSV is over 2 MB or has more than 5,000 data rows."""
+    if not text:
+        return
+    size = len(text.encode("utf-8"))
+    if size > MAX_UPLOAD_BYTES:
+        raise _too_large(label, f"{size / (1024 * 1024):.1f} MB")
+    # Count records the same way the parser sees them (quoted newlines stay in one
+    # row, blank lines are skipped); the first record is the header.
+    records = sum(1 for row in csv.reader(io.StringIO(text)) if row)
+    data_rows = max(records - 1, 0)
+    if data_rows > MAX_UPLOAD_ROWS:
+        raise _too_large(label, f"{data_rows:,} data rows")
+
+
+def _read_upload(label: str, upload: Optional[UploadFile]) -> Optional[str]:
+    """Read an uploaded file synchronously, stopping just past the 2 MB limit."""
+    if upload is None:
+        return None
+    fh: BinaryIO = upload.file
+    raw = fh.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise _too_large(label, "more than 2 MB")
+    return raw.decode("utf-8", errors="replace")
+
+
 @router.post(
     "/ingest/csv",
     summary="Ingest CSV Data (Tasks, Blocks, Trains)",
-    description="Parses, sanitizes, and cleans CSV data from railway officials. Triggers priority recalculation and initial baseline/optimized planning.",
+    description=(
+        "Parses, sanitizes, and cleans CSV data from railway officials. Triggers priority recalculation "
+        "and initial baseline/optimized planning. Each CSV may be at most 2 MB and 5,000 data rows; "
+        "larger input gets 413."
+    ),
     dependencies=[Depends(require_writable_workspace)],
 )
-async def ingest_csv_payload(payload: IngestCsvPayload):
+def ingest_csv_payload(payload: IngestCsvPayload):
+    _check_csv_limits("Tasks", payload.tasks_csv)
+    _check_csv_limits("Blocks", payload.blocks_csv)
+    _check_csv_limits("Trains", payload.trains_csv)
+
     state = get_state()
 
     # 1. Parse and clean tasks
@@ -84,24 +139,23 @@ async def ingest_csv_payload(payload: IngestCsvPayload):
 @router.post(
     "/ingest/upload-files",
     summary="Ingest CSV Files via Multipart Upload",
-    description="Upload raw .csv files for tasks, block windows, and train timetables.",
+    description=(
+        "Upload raw .csv files for tasks, block windows, and train timetables. "
+        "Each file may be at most 2 MB and 5,000 data rows; larger files get 413."
+    ),
     dependencies=[Depends(require_writable_workspace)],
 )
-async def ingest_csv_files(
+def ingest_csv_files(
     tasks_file: UploadFile = File(...),
     blocks_file: Optional[UploadFile] = File(None),
     trains_file: Optional[UploadFile] = File(None),
 ):
-    tasks_content = (await tasks_file.read()).decode("utf-8", errors="replace")
-    blocks_content = (await blocks_file.read()).decode("utf-8", errors="replace") if blocks_file else None
-    trains_content = (await trains_file.read()).decode("utf-8", errors="replace") if trains_file else None
-
     payload = IngestCsvPayload(
-        tasks_csv=tasks_content,
-        blocks_csv=blocks_content,
-        trains_csv=trains_content,
+        tasks_csv=_read_upload("Tasks", tasks_file) or "",
+        blocks_csv=_read_upload("Blocks", blocks_file),
+        trains_csv=_read_upload("Trains", trains_file),
     )
-    return await ingest_csv_payload(payload)
+    return ingest_csv_payload(payload)
 
 
 @router.get(

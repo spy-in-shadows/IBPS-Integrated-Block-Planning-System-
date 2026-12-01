@@ -46,6 +46,7 @@ import { fetchTaskDetail, fetchTasks } from './api/tasks';
 import { runWhatIfReplan } from './api/whatIf';
 import {
   ingestCsv,
+  csvLimitError,
   fetchCleaningReport,
   resetToDemo,
   getTemplateDownloadUrl,
@@ -162,6 +163,18 @@ function IngestionPage() {
   const [error, setError] = useState<string | null>(null);
   const [reportData, setReportData] = useState<CleaningReportResponse['report'] | null>(null);
   const [generatedPlan, setGeneratedPlan] = useState<PlanResponse | null>(null);
+  // Progress while the server cleans rows and runs the solver (can take several seconds).
+  const [ingestPhase, setIngestPhase] = useState<'idle' | 'solving' | 'loading-plan'>('idle');
+  const [ingestStartedAt, setIngestStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (ingestStartedAt === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [ingestStartedAt]);
+
+  const elapsedSeconds = ingestStartedAt === null ? 0 : Math.max(0, Math.floor((now - ingestStartedAt) / 1000));
 
   useEffect(() => {
     fetchCleaningReport()
@@ -228,9 +241,19 @@ function IngestionPage() {
       setError('Please provide at least a Maintenance Tasks CSV (via upload or paste).');
       return;
     }
+    const limitError =
+      csvLimitError('Tasks', tasksCsv) ?? csvLimitError('Blocks', blocksCsv) ?? csvLimitError('Trains', trainsCsv);
+    if (limitError) {
+      setError(limitError);
+      return;
+    }
+    const startedAt = Date.now();
     setLoading(true);
     setError(null);
     setMessage(null);
+    setNow(startedAt);
+    setIngestStartedAt(startedAt);
+    setIngestPhase('solving');
     try {
       const res = await ingestCsv({
         tasks_csv: tasksCsv,
@@ -239,13 +262,18 @@ function IngestionPage() {
       });
       setMessage(res.message);
       setReportData(res.report);
+      setIngestPhase('loading-plan');
       setGeneratedPlan(await fetchLatestPlan('optimized'));
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setLoading(false);
+      setIngestPhase('idle');
+      setIngestStartedAt(null);
     }
   };
+
+  const ingesting = ingestPhase !== 'idle';
 
   const taskLines = tasksCsv.trim() ? tasksCsv.trim().split('\n').length - 1 : 0;
   const blockLines = blocksCsv.trim() ? blocksCsv.trim().split('\n').length - 1 : 0;
@@ -273,7 +301,7 @@ function IngestionPage() {
               type="button"
               className="secondary-action"
               onClick={handleResetDemo}
-              disabled={resetting}
+              disabled={resetting || ingesting}
               title="Reset system back to standard 21-task Central Railway demo fixture"
             >
               {resetting ? <RefreshCcw size={14} className="spin" /> : <RefreshCcw size={14} />}
@@ -286,7 +314,7 @@ function IngestionPage() {
       <div className="ingestion-flow" aria-label="Data to plan workflow">
         <div className={`flow-step ${!loading && !generatedPlan ? 'active' : ''}`}><span>1</span><div><strong>Upload data</strong><small>Tasks, blocks, timetable</small></div></div>
         <ArrowRight size={15} />
-        <div className={`flow-step ${loading ? 'active' : ''}`}><span>2</span><div><strong>Validate and score</strong><small>Clean rows and calculate priority</small></div></div>
+        <div className={`flow-step ${ingesting ? 'active' : ''}`}><span>2</span><div><strong>Validate and score</strong><small>Clean rows and calculate priority</small></div></div>
         <ArrowRight size={15} />
         <div className={`flow-step ${generatedPlan ? 'active' : ''}`}><span>3</span><div><strong>Review generated plan</strong><small>Open schedule and compare outcomes</small></div></div>
       </div>
@@ -414,10 +442,33 @@ function IngestionPage() {
           onClick={handleIngest}
           disabled={loading}
         >
-          {loading ? <RefreshCcw size={16} className="spin" /> : <Upload size={16} />}
-          {loading ? 'Building your plan...' : 'Validate, Clean & Ingest Railway Data'}
+          {ingesting ? <RefreshCcw size={16} className="spin" /> : <Upload size={16} />}
+          {ingesting ? 'Building your plan...' : 'Validate, Clean & Ingest Railway Data'}
         </button>
       </div>
+
+      {ingesting && (
+        <div className="ingest-progress" role="status" aria-live="polite">
+          <div className="ingest-progress-head">
+            <RefreshCcw size={14} className="spin" />
+            <strong>
+              {ingestPhase === 'solving'
+                ? 'Cleaning rows, scoring priority and running the CP-SAT optimiser...'
+                : 'Plan ready. Loading the generated schedule...'}
+            </strong>
+            <span className="mono dim tiny">{elapsedSeconds}s elapsed</span>
+          </div>
+          <div className="ingest-progress-track" aria-hidden="true" />
+          <ol>
+            <li className="done">1. Upload sent</li>
+            <li className={ingestPhase === 'solving' ? 'current' : 'done'}>2. Validate, score and optimise</li>
+            <li className={ingestPhase === 'loading-plan' ? 'current' : ''}>3. Load plan</li>
+          </ol>
+          <p className="dim tiny" style={{ margin: '8px 0 0' }}>
+            Large datasets can take up to a minute. The rest of the app stays usable while this runs.
+          </p>
+        </div>
+      )}
 
       {/* Cleaning & Verification Audit Terminal */}
       {reportData && (
