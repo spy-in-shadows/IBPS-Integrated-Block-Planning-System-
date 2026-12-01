@@ -6,7 +6,7 @@ from typing import List, Dict, Optional, Any
 from datetime import datetime, timedelta
 
 from app.domain.models import MaintenanceTask, BlockPlan
-from app.domain.enums import Department, Severity, TaskStatus, PlanHorizon
+from app.domain.enums import TaskStatus, PlanHorizon
 from app.schemas.what_if import (
     EmergencyTaskInput,
     WhatIfReplanRequest,
@@ -23,26 +23,6 @@ from app.services.state_service import get_state
 
 class WhatIfService:
     @staticmethod
-    def _parse_department(dept_str: str) -> Department:
-        s = dept_str.strip().upper()
-        if "S" in s and "T" in s:
-            return Department.S_AND_T
-        elif "TRD" in s or "OHE" in s or "TRACTION" in s:
-            return Department.TRD
-        return Department.ENGINEERING
-
-    @staticmethod
-    def _parse_severity(sev_str: str) -> Severity:
-        s = sev_str.strip().upper()
-        if "CRIT" in s or s in ("5", "4"):
-            return Severity.CRITICAL
-        elif "MAJ" in s or s == "3":
-            return Severity.MAJOR
-        elif "MIN" in s or s == "2":
-            return Severity.MINOR
-        return Severity.ROUTINE
-
-    @staticmethod
     def replan_emergency_task(request: WhatIfReplanRequest) -> WhatIfReplanResponse:
         state = get_state()
         raw = request.task
@@ -56,19 +36,17 @@ class WhatIfService:
             base_plan = state.optimized_plan
         base_t = state.blocks[0].start_time if state.blocks else datetime(2026, 9, 1, 0, 0)
 
-        # Convert EmergencyTaskInput to domain MaintenanceTask
-        dept = WhatIfService._parse_department(raw.department)
-        sev = WhatIfService._parse_severity(raw.severity)
-        
+        # Convert EmergencyTaskInput to domain MaintenanceTask. Department and
+        # severity are already validated enums (unknown values get a 422).
         emergency_task = MaintenanceTask(
             task_id=raw.task_id or f"EMERGENCY-{datetime.now().strftime('%H%M%S')}",
-            department=dept,
+            department=raw.department,
             asset_id=raw.asset_id or f"AST-{raw.corridor_id[:3]}-EM",
             asset_type=raw.asset_type or "RAIL_TRACK",
             corridor_id=raw.corridor_id,
             location=raw.location or "KM 100/0",
             defect_type=raw.defect_type or "EMERGENCY_DEFECT",
-            severity=sev,
+            severity=raw.severity,
             criticality=float(raw.criticality),
             safety_risk=float(raw.safety_risk),
             overdue_days=0,

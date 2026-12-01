@@ -59,10 +59,12 @@ import type {
   BlockDetailResponse,
   BlockItemResponse,
   DashboardSummaryResponse,
+  Department,
   EmergencyTaskInput,
   MetricDetail,
   PlanComparisonResponse,
   PlanResponse,
+  Severity,
   TaskDetailResponse,
   WhatIfReplanResponse,
   CleaningReportResponse,
@@ -1595,10 +1597,19 @@ function WhatIfPage() {
 
           <div className="field">
             <span>Department</span>
-            <select value={task.department} onChange={(event) => setTask({ ...task, department: event.target.value })}>
-              <option value="ENGINEERING">Engineering (ENG)</option>
-              <option value="TRD">Traction Distribution (TRD)</option>
-              <option value="S&T">Signals & Telecom (S&T)</option>
+            <select value={task.department} onChange={(event) => setTask({ ...task, department: event.target.value as Department })}>
+              {EMERGENCY_DEPARTMENT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <span>Severity</span>
+            <select value={task.severity} onChange={(event) => setTask({ ...task, severity: event.target.value as Severity })}>
+              {EMERGENCY_SEVERITY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
             </select>
           </div>
 
@@ -2106,6 +2117,20 @@ function formatDate(value: string) {
 function formatHorizon(value: string | null) {
   return value ? `generated ${formatDateTime(value)}` : 'latest synthetic planning horizon';
 }
+
+// Must match the backend Department / Severity enums; other values get a 422.
+const EMERGENCY_DEPARTMENT_OPTIONS: { value: Department; label: string }[] = [
+  { value: 'ENGINEERING', label: 'Engineering (ENG)' },
+  { value: 'TRD', label: 'Traction Distribution (TRD)' },
+  { value: 'S&T', label: 'Signals & Telecom (S&T)' },
+];
+
+const EMERGENCY_SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
+  { value: 'CRITICAL', label: 'Critical' },
+  { value: 'MAJOR', label: 'Major' },
+  { value: 'MINOR', label: 'Minor' },
+  { value: 'ROUTINE', label: 'Routine' },
+];
 
 const DEFAULT_EMERGENCY_TASK: EmergencyTaskInput = {
   task_id: 'EMERGENCY-ENG-999',

@@ -382,8 +382,8 @@ Each visitor works in their own in-memory workspace, so one visitor's upload, re
 | `POST` | `/api/plans/baseline` | Generate greedy baseline plan |
 | `POST` | `/api/plans/optimize` | Run CP-SAT optimizer |
 | `GET` | `/api/plans/comparison` | Baseline vs optimized comparison (includes `possession_hours_saved` = baseline − optimized block hours) |
-| `POST` | `/api/plans/what-if` | Emergency task replanning with diff |
-| `POST` | `/api/plans/contingency` | Contingency scenario simulation |
+| `POST` | `/api/plans/what-if` | Emergency task replanning with diff. `task.department` must be `ENGINEERING`, `S&T` or `TRD` (enum names such as `S_AND_T` are also accepted, case-insensitive) and `task.severity` one of `CRITICAL`, `MAJOR`, `MINOR`, `ROUTINE`; anything else returns `422` |
+| `POST` | `/api/plans/contingency` | Contingency scenario simulation (same payload and validation as `/api/plans/what-if`) |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |
 | `GET` | `/api/plans/{id}/review` | One plan version with review status, approver, pins and audit log |
 | `GET` | `/api/plans/{id}/audit` | Plan audit log (who, what, when, before/after) |
