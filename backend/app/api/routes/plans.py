@@ -3,7 +3,7 @@ API Router - Plan Generation, CP-SAT Optimization, and Baseline Comparisons.
 """
 
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.schemas.plans import (
     PlanGenerateRequest,
@@ -13,6 +13,7 @@ from app.schemas.plans import (
 )
 from app.domain.enums import PlanHorizon
 from app.services.plan_service import PlanService
+from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["Block Planning & Optimization"])
 
@@ -23,6 +24,7 @@ router = APIRouter(tags=["Block Planning & Optimization"])
     status_code=status.HTTP_200_OK,
     summary="Generate Fragmented Baseline Schedule",
     description="Executes the uncoordinated departmental first-fit greedy scheduler simulating current manual railway practice.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 def generate_baseline_plan(
     horizon: PlanHorizon = Query(PlanHorizon.WEEKLY, description="Planning time horizon"),
@@ -36,6 +38,7 @@ def generate_baseline_plan(
     status_code=status.HTTP_200_OK,
     summary="Generate Optimized Integrated Plan (CP-SAT)",
     description="Solves the cross-department block planning problem using Google OR-Tools CP-SAT constraint optimizer.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 def generate_optimized_plan(
     request: PlanGenerateRequest,

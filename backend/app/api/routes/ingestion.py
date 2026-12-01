@@ -3,11 +3,12 @@ API Router - Data Ingestion, Cleaning & Template Downloads.
 """
 
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Response, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Response, status
 from pydantic import BaseModel
 
 from app.services.data_ingestion_service import DataIngestionService
 from app.services.state_service import get_state
+from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["Data Ingestion"])
 ingestion_service = DataIngestionService()
@@ -23,6 +24,7 @@ class IngestCsvPayload(BaseModel):
     "/ingest/csv",
     summary="Ingest CSV Data (Tasks, Blocks, Trains)",
     description="Parses, sanitizes, and cleans CSV data from railway officials. Triggers priority recalculation and initial baseline/optimized planning.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 async def ingest_csv_payload(payload: IngestCsvPayload):
     state = get_state()
@@ -83,6 +85,7 @@ async def ingest_csv_payload(payload: IngestCsvPayload):
     "/ingest/upload-files",
     summary="Ingest CSV Files via Multipart Upload",
     description="Upload raw .csv files for tasks, block windows, and train timetables.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 async def ingest_csv_files(
     tasks_file: UploadFile = File(...),
@@ -146,11 +149,11 @@ def get_cleaning_report():
     "/ingest/reset-demo",
     summary="Reset to Deterministic Demo Fixture",
     description="Restores the standard 21-task Central Railway demo fixture.",
+    dependencies=[Depends(require_writable_workspace)],
 )
 def reset_to_demo():
     state = get_state()
-    state.load_dataset("demo_fixture")
-    state.latest_cleaning_report = None
+    state.load_dataset("demo_fixture")  # also clears the cleaning report, under the state lock
     return {
         "status": "success",
         "message": "Reset active state to standard demo fixture (21 tasks, Central Railway CSTM-KYN-PUN).",

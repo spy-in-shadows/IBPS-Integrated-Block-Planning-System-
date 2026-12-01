@@ -351,6 +351,15 @@ The plan itself is unchanged (136 tasks scheduled, 34 blocks, objective 124,517)
 
 Full OpenAPI specification: [`/docs`](https://ibps-api-1d5z.onrender.com/docs)
 
+### Workspaces (per-visitor state)
+
+Each visitor works in their own in-memory workspace, so one visitor's upload, reset or dataset switch never changes what another visitor sees.
+
+- The web app creates a random id on first load, keeps it in `localStorage` (`ibps.workspaceId`) and sends it as the `X-Workspace-Id` header on every API call. Download links that cannot set headers pass it as the `workspace_id` query parameter instead.
+- Ids are 8–64 characters of letters, digits, `-` or `_`; anything else gets `400`. A new id starts from the demo fixture.
+- The server keeps at most **50** workspaces (least recently used is dropped first) and drops a workspace after **2 hours** idle. A dropped workspace comes back as a fresh demo fixture on its next request.
+- Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency` and the two contingency CSV exports.
+
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | System health check |
@@ -374,6 +383,7 @@ Full OpenAPI specification: [`/docs`](https://ibps-api-1d5z.onrender.com/docs)
 curl -s -X POST \
   https://ibps-api-1d5z.onrender.com/api/plans/optimize \
   -H "Content-Type: application/json" \
+  -H "X-Workspace-Id: my-curl-workspace" \
   -d '{"horizon": "WEEKLY", "objective_profile": "balanced"}' | python3 -m json.tool
 ```
 

@@ -1,11 +1,21 @@
 """
 State Service - In-Memory Deterministic State Manager.
 Maintains active dataset, current baseline & optimized plans, and adapters.
+
+State is kept per *workspace* so one visitor's upload or reset never changes what
+another visitor sees. The browser sends a random ``X-Workspace-Id`` header; the
+API layer resolves it to a ``StateService`` through ``WorkspaceRegistry`` and
+binds it to the current request with ``bind_state``. Requests without the header
+use a shared, read-only default workspace (the demo fixture).
 """
 
-from typing import Any, Dict, List, Optional, Tuple
-from datetime import datetime
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Callable, Dict, Iterator, List, Optional
+import re
 import threading
+import time
 
 from app.domain.models import (
     MaintenanceTask,
@@ -29,11 +39,11 @@ from app.adapters.synthetic import (
 
 
 class StateService:
-    """Singleton in-memory state manager for IBPS prototype."""
-    _instance: Optional["StateService"] = None
-    _lock: threading.RLock = threading.RLock()
+    """In-memory state for one workspace. Every mutation runs under ``self._lock``."""
 
-    def __init__(self):
+    def __init__(self, read_only: bool = False):
+        self._lock = threading.RLock()
+        self.read_only: bool = read_only
         self.active_dataset_type: str = "demo_fixture"
         self.tasks: List[MaintenanceTask] = []
         self.blocks: List[BlockWindow] = []
@@ -62,11 +72,8 @@ class StateService:
 
     @classmethod
     def get_instance(cls) -> "StateService":
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls()
-        return cls._instance
+        """Return the shared read-only default workspace."""
+        return workspace_registry.default
 
     def load_dataset(self, dataset_type: str = "demo_fixture") -> None:
         """Loads and scores dataset, resetting plan caches."""
@@ -112,7 +119,7 @@ class StateService:
             self._generate_initial_plans()
 
     def _generate_initial_plans(self) -> None:
-        """Computes baseline and optimized plans deterministically."""
+        """Computes baseline and optimized plans deterministically. Caller holds the lock."""
         # 1. Baseline
         baseline_scheduler = BaselineScheduler(self.tasks, self.blocks, self.trains, self.goods)
         self.baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
@@ -183,29 +190,146 @@ class StateService:
         plan: BlockPlan,
         tasks: Optional[List[MaintenanceTask]] = None,
         make_active: bool = False,
+        make_baseline: bool = False,
     ) -> BlockPlan:
         """Persist a plan version and the task snapshot used to produce it."""
-        self.plans_registry[plan.plan_id] = plan
-        self.plan_tasks_registry[plan.plan_id] = [
-            task.model_copy(deep=True) for task in (tasks if tasks is not None else self.tasks)
-        ]
-        if make_active:
+        with self._lock:
+            self.plans_registry[plan.plan_id] = plan
+            self.plan_tasks_registry[plan.plan_id] = [
+                task.model_copy(deep=True) for task in (tasks if tasks is not None else self.tasks)
+            ]
+            if make_active:
+                self.optimized_plan = plan
+            if make_baseline:
+                self.baseline_plan = plan
+            return plan
+
+    def register_contingency_plan(
+        self,
+        base_plan_id: str,
+        plan: BlockPlan,
+        tasks: List[MaintenanceTask],
+        emergency_task: MaintenanceTask,
+    ) -> BlockPlan:
+        """Number, register and activate a contingency re-plan as one atomic step."""
+        with self._lock:
+            plan.plan_id = f"{base_plan_id}-CONT-{self.next_plan_sequence():02d}"
+            self.emergency_task = emergency_task
+            return self.register_plan(plan, tasks=tasks, make_active=True)
+
+    def set_optimized_plan(self, plan: BlockPlan) -> None:
+        """Set the active optimized plan without adding it to the registry."""
+        with self._lock:
             self.optimized_plan = plan
-        return plan
 
     def get_tasks_for_plan(self, plan_id: str) -> List[MaintenanceTask]:
         """Return the task snapshot associated with a plan version."""
         return self.plan_tasks_registry.get(plan_id, self.tasks)
 
     def next_plan_sequence(self) -> int:
-        self.plan_sequence += 1
-        return self.plan_sequence
+        with self._lock:
+            self.plan_sequence += 1
+            return self.plan_sequence
 
     def list_registered_plans(self) -> List[BlockPlan]:
         """Return plan versions in generation order."""
-        return list(self.plans_registry.values())
+        with self._lock:
+            return list(self.plans_registry.values())
 
 
-# Global singleton helper
+WORKSPACE_HEADER = "X-Workspace-Id"
+WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+MAX_WORKSPACES = 50
+WORKSPACE_IDLE_SECONDS = 2 * 60 * 60
+
+
+def is_valid_workspace_id(workspace_id: str) -> bool:
+    return bool(WORKSPACE_ID_PATTERN.fullmatch(workspace_id))
+
+
+class WorkspaceRegistry:
+    """Keeps one StateService per workspace id: LRU-bounded and evicted after idle time."""
+
+    def __init__(
+        self,
+        max_workspaces: int = MAX_WORKSPACES,
+        idle_seconds: float = WORKSPACE_IDLE_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.max_workspaces = max_workspaces
+        self.idle_seconds = idle_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        # workspace_id -> (state, last_access); most recently used at the end.
+        self._workspaces: "OrderedDict[str, tuple[StateService, float]]" = OrderedDict()
+        self._default: Optional[StateService] = None
+
+    @property
+    def default(self) -> StateService:
+        """Shared read-only demo workspace used when no workspace id is sent."""
+        if self._default is None:
+            with self._lock:
+                if self._default is None:
+                    self._default = StateService(read_only=True)
+        return self._default
+
+    def get(self, workspace_id: str) -> StateService:
+        """Return the workspace's state, creating it (demo fixture) on first use."""
+        now = self._clock()
+        with self._lock:
+            self._evict_idle(now)
+            entry = self._workspaces.pop(workspace_id, None)
+            state = entry[0] if entry else None
+            if state is None:
+                state = StateService()
+            self._workspaces[workspace_id] = (state, now)
+            while len(self._workspaces) > self.max_workspaces:
+                self._workspaces.popitem(last=False)
+            return state
+
+    def _evict_idle(self, now: float) -> None:
+        cutoff = now - self.idle_seconds
+        # Ordered by last access, so stop at the first one still fresh.
+        while self._workspaces:
+            oldest_id, (_, last_access) = next(iter(self._workspaces.items()))
+            if last_access > cutoff:
+                break
+            del self._workspaces[oldest_id]
+
+    def __contains__(self, workspace_id: str) -> bool:
+        with self._lock:
+            return workspace_id in self._workspaces
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._workspaces)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._workspaces.clear()
+
+
+workspace_registry = WorkspaceRegistry()
+
+_current_state: ContextVar[Optional[StateService]] = ContextVar("ibps_current_state", default=None)
+
+
+def set_current_state(state: StateService) -> None:
+    """Bind ``state`` to the current context (one request) without resetting it later."""
+    _current_state.set(state)
+
+
+@contextmanager
+def bind_state(state: StateService) -> Iterator[StateService]:
+    """Make ``state`` the one returned by ``get_state()`` inside this block."""
+    token = _current_state.set(state)
+    try:
+        yield state
+    finally:
+        _current_state.reset(token)
+
+
 def get_state() -> StateService:
-    return StateService.get_instance()
+    """State of the workspace bound to the current request (default workspace if none)."""
+    state = _current_state.get()
+    return state if state is not None else workspace_registry.default
