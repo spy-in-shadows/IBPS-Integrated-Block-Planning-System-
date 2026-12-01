@@ -9,6 +9,9 @@ Demo-fixture facts used below hold for the fixed-window plan (objective_profile
 "fixed_windows"), which each test client generates first: the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
 empty, and TASK-ENG-002 (scheduled in BLK-KP-NIGHT-02) and the unscheduled TASK-ENG-006
 both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+
+These tests log in for real (P15): the audit-log actor and ``approved_by`` are the
+logged-in planner's name, so each named actor below is a real PLANNER account.
 """
 
 import csv
@@ -32,10 +35,23 @@ FREE_BLOCK = "BLK-KP-ENG-EARLY"
 MOVABLE_TASK = "TASK-ENG-002"
 UNSCHEDULED_TASK = "TASK-ENG-006"
 
+pytestmark = pytest.mark.real_auth
+
+# Auth headers per planner name, so each name logs in (bcrypt) only once per run.
+_TOKENS: dict = {}
+
 
 @pytest.fixture
-def client():
+def client(login):
     test_client = TestClient(app, headers={WORKSPACE_HEADER: f"review-{uuid.uuid4().hex[:12]}"})
+
+    def login_as(name):
+        if name not in _TOKENS:
+            _TOKENS[name] = login(f"user-{uuid.uuid4().hex[:8]}", "PLANNER", display_name=name)
+        test_client.headers.update(_TOKENS[name])
+
+    test_client.login_as = login_as
+    login_as("planner")
     res = test_client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "fixed_windows"})
     assert res.status_code == 200, res.text
     return test_client
@@ -54,8 +70,11 @@ def _block_of(plan, task_id):
     return None
 
 
-def _status(client, plan_id, status, actor="planner", note=None):
-    return client.post(f"/api/plans/{plan_id}/status", json={"status": status, "actor": actor, "note": note})
+def _status(client, plan_id, status, actor=None, note=None):
+    """Change the plan status, logged in as ``actor`` (default: whoever is logged in)."""
+    if actor is not None:
+        client.login_as(actor)
+    return client.post(f"/api/plans/{plan_id}/status", json={"status": status, "note": note})
 
 
 # ---------------------------------------------------------------- status transitions
@@ -148,7 +167,7 @@ def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
     plan_id = plan["plan_id"]
     res = client.post(
         f"/api/plans/{plan_id}/move",
-        json={"task_id": "TASK-ENG-001", "new_block_id": "BLK-CK-NIGHT-02", "actor": "planner"},
+        json={"task_id": "TASK-ENG-001", "new_block_id": "BLK-CK-NIGHT-02"},
     )
     assert res.status_code == 422
     error = res.json()["error"]
@@ -193,9 +212,10 @@ def test_feasible_move_updates_plan_metrics_and_audit(client):
     assert by_id[FREE_BLOCK]["feasible"] and by_id[FREE_BLOCK]["reasons"] == []
     assert by_id[old_block]["is_current"]
 
+    client.login_as("A. Patil")
     res = client.post(
         f"/api/plans/{plan_id}/move",
-        json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK, "actor": "A. Patil", "note": "Free night block"},
+        json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK, "note": "Free night block"},
     )
     assert res.status_code == 200, res.text
     body = res.json()
@@ -228,7 +248,7 @@ def test_pin_unpin_and_pinned_task_cannot_move(client):
     plan_id = plan["plan_id"]
     current = _block_of(plan, MOVABLE_TASK)
 
-    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK, "actor": "planner"})
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK})
     assert res.status_code == 200, res.text
     assert res.json()["pinned_assignments"] == {MOVABLE_TASK: current}
 
@@ -278,13 +298,14 @@ def test_hard_pin_is_respected_after_reoptimize(client):
 
     # Without a pin, re-optimising puts the moved task back where the optimizer prefers it.
     assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 200
-    unpinned = client.post(f"/api/plans/{plan_id}/reoptimize", json={"actor": "planner"})
+    unpinned = client.post(f"/api/plans/{plan_id}/reoptimize", json={})
     assert unpinned.status_code == 200, unpinned.text
     assert _block_of(unpinned.json(), MOVABLE_TASK) != FREE_BLOCK
 
     # With the pin as a hard constraint it stays in the pinned block.
-    assert client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK, "actor": "planner"}).status_code == 200
-    res = client.post(f"/api/plans/{plan_id}/reoptimize", json={"actor": "R. Sharma", "note": "Keep early block"})
+    assert client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK}).status_code == 200
+    client.login_as("R. Sharma")
+    res = client.post(f"/api/plans/{plan_id}/reoptimize", json={"note": "Keep early block"})
     assert res.status_code == 200, res.text
     new_plan = res.json()
     assert _block_of(new_plan, MOVABLE_TASK) == FREE_BLOCK
@@ -341,19 +362,30 @@ def test_exports_include_status_and_approver(client):
     assert latest["status"] == "APPROVED"
 
 
-def test_shared_read_only_workspace_rejects_review_actions():
+def test_shared_read_only_workspace_rejects_review_actions(login):
     anon = TestClient(app)
     plan_id = anon.get("/api/plans/latest").json()["plan_id"]
-    assert anon.post(f"/api/plans/{plan_id}/status", json={"status": "REVIEWED"}).status_code == 403
-    assert anon.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK}).status_code == 403
-    assert anon.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 403
-    assert anon.post(f"/api/plans/{plan_id}/reoptimize", json={}).status_code == 403
-    # Reads still work.
+    actions = [
+        (f"/api/plans/{plan_id}/status", {"status": "REVIEWED"}),
+        (f"/api/plans/{plan_id}/pin", {"task_id": MOVABLE_TASK}),
+        (f"/api/plans/{plan_id}/move", {"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}),
+        (f"/api/plans/{plan_id}/reoptimize", {}),
+    ]
+    planner = TestClient(app, headers=login(f"shared-{uuid.uuid4().hex[:8]}", "PLANNER"))
+    for path, body in actions:
+        # Anonymous: log in first. A planner still cannot change the shared demo workspace.
+        assert anon.post(path, json=body).status_code == 401
+        res = planner.post(path, json=body)
+        assert res.status_code == 403 and "read-only" in res.json()["error"]["message"]
+    # Reads still work without a login (public demo mode).
     assert anon.get(f"/api/plans/{plan_id}/audit").status_code == 200
     assert anon.get(f"/api/plans/{plan_id}/tasks/{MOVABLE_TASK}/feasible-blocks").status_code == 200
 
 
-def test_actor_is_validated(client):
+def test_status_is_validated_and_body_actor_is_ignored(client):
     plan_id = _plan(client)["plan_id"]
-    assert _status(client, plan_id, "REVIEWED", actor="").status_code == 422
     assert client.post(f"/api/plans/{plan_id}/status", json={"status": "DONE"}).status_code == 422
+    # A client cannot claim to be someone else: the logged-in planner is recorded.
+    res = client.post(f"/api/plans/{plan_id}/status", json={"status": "REVIEWED", "actor": "Someone Else"})
+    assert res.status_code == 200
+    assert res.json()["audit_log"][-1]["actor"] == "planner"

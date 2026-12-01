@@ -148,9 +148,9 @@ class PlanService:
         return PlanService._to_plan_response(plan, "baseline")
 
     @staticmethod
-    def generate_optimized_plan(request: PlanGenerateRequest) -> PlanResponse:
+    def generate_optimized_plan(request: PlanGenerateRequest, actor: str = "planner") -> PlanResponse:
         if request.rolling:
-            return PlanService.rolling_replan(request)
+            return PlanService.rolling_replan(request, actor=actor)
         state = get_state()
         scope = scope_for_horizon(state.tasks, state.blocks, request.horizon, _naive(request.plan_start))
         cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
@@ -264,8 +264,11 @@ class PlanService:
         return max(approved, key=lambda p: (p.approved_at or p.generated_at))
 
     @staticmethod
-    def rolling_replan(request: PlanGenerateRequest) -> PlanResponse:
-        """Freeze the first `freeze_days` days of an approved plan and re-optimise the rest."""
+    def rolling_replan(request: PlanGenerateRequest, actor: str = "planner") -> PlanResponse:
+        """Freeze the first `freeze_days` days of an approved plan and re-optimise the rest.
+
+        ``actor`` (the logged-in planner) is recorded in both plans' audit logs.
+        """
         state = get_state()
         with state._lock:
             source = PlanService._rolling_source(state, request.source_plan_id)
@@ -336,13 +339,13 @@ class PlanService:
             }
             now = datetime.now()
             plan.audit_log.append(PlanAuditEntry(
-                timestamp=now, actor="planner", action="CREATED_BY_ROLLING_REPLAN",
+                timestamp=now, actor=actor, action="CREATED_BY_ROLLING_REPLAN",
                 before=summary_before, after=summary_after,
             ))
             live_source = state.get_plan_by_id(source_snapshot.plan_id)
             if live_source is not None:
                 live_source.audit_log.append(PlanAuditEntry(
-                    timestamp=now, actor="planner", action="ROLLING_REPLAN",
+                    timestamp=now, actor=actor, action="ROLLING_REPLAN",
                     before=summary_before, after=summary_after,
                 ))
             state.register_plan(plan, tasks=scope.tasks, make_active=True)

@@ -125,7 +125,11 @@ _ACTOR_FIELD = Field(
     default="planner",
     min_length=1,
     max_length=80,
-    description="Name of the planner doing the action (no login exists; recorded in the audit log)",
+    deprecated=True,
+    description=(
+        "Ignored: the logged-in planner's name is recorded in the audit log and as approved_by. "
+        "Kept so older clients that still send it are not rejected."
+    ),
 )
 _NOTE_FIELD = Field(default=None, max_length=1000, description="Optional note recorded in the audit log")
 

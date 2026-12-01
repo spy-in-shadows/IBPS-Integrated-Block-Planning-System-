@@ -57,7 +57,7 @@ def _restart() -> None:
 
 def _approve(client: TestClient, plan_id: str) -> None:
     for status in ("REVIEWED", "APPROVED"):
-        res = client.post(f"/api/plans/{plan_id}/status", json={"status": status, "actor": "alice", "note": status})
+        res = client.post(f"/api/plans/{plan_id}/status", json={"status": status, "note": status})
         assert res.status_code == 200, res.text
 
 
@@ -78,7 +78,7 @@ def test_approved_plan_and_audit_log_survive_restart():
     client = _client(ws)
     after_review = client.get(f"/api/plans/{plan_id}/review").json()
     assert after_review == before_review
-    assert after_review["status"] == "APPROVED" and after_review["approved_by"] == "alice"
+    assert after_review["status"] == "APPROVED" and after_review["approved_by"] == "planner"
     assert client.get(f"/api/plans/{plan_id}/audit").json() == before_audit
     assert client.get("/api/plans/registry").json() == before_registry
     assert client.get("/api/plans/latest").json()["plan_id"] == plan_id
@@ -141,21 +141,32 @@ def test_default_workspace_is_not_stored():
 
 
 def test_approved_plan_survives_a_real_process_restart(tmp_path):
-    """Acceptance check: two separate API processes share one database file."""
+    """Acceptance check: two separate API processes share one database file.
+
+    Real login (no test stand-in): the first process seeds the demo planner "alice"
+    from environment variables at startup and approves as her.
+    """
     env = {
         **os.environ,
         "DATABASE_URL": f"sqlite:///{tmp_path / 'restart.db'}",
         "PYTHONPATH": str(BACKEND_DIR),
+        "IBPS_DEMO_PLANNER_USERNAME": "alice",
+        "IBPS_DEMO_PLANNER_PASSWORD": uuid.uuid4().hex,
     }
     ws = _new_ws("persist-proc")
     first = textwrap.dedent(f"""
         import json
         from fastapi.testclient import TestClient
         from app.main import app
+        import os
         with TestClient(app, headers={{"X-Workspace-Id": "{ws}"}}) as c:
+            token = c.post("/api/auth/token", data={{
+                "username": "alice", "password": os.environ["IBPS_DEMO_PLANNER_PASSWORD"],
+            }}).json()["access_token"]
+            c.headers["Authorization"] = f"Bearer {{token}}"
             pid = c.get("/api/plans/latest").json()["plan_id"]
             for s in ("REVIEWED", "APPROVED"):
-                assert c.post(f"/api/plans/{{pid}}/status", json={{"status": s, "actor": "alice"}}).status_code == 200
+                assert c.post(f"/api/plans/{{pid}}/status", json={{"status": s}}).status_code == 200
             print(json.dumps({{"review": c.get(f"/api/plans/{{pid}}/review").json(),
                                "audit": c.get(f"/api/plans/{{pid}}/audit").json()}}))
     """)
@@ -180,6 +191,7 @@ def test_approved_plan_survives_a_real_process_restart(tmp_path):
     before = run(first)
     plan_id = before["review"]["plan_id"]
     assert before["review"]["status"] == "APPROVED"
+    assert before["review"]["approved_by"] == "alice"
 
     after = run(second, plan_id)
     assert after == before

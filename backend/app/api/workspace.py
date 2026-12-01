@@ -11,6 +11,8 @@ from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, Query, status
 
+from app.auth.dependencies import require_planner
+from app.auth.users import User
 from app.services.state_service import (
     WORKSPACE_HEADER,
     StateService,
@@ -53,8 +55,15 @@ async def resolve_workspace(
     return state
 
 
-async def require_writable_workspace(state: StateService = Depends(resolve_workspace)) -> StateService:
-    """Reject changes to the shared default workspace."""
+async def require_writable_workspace(
+    user: User = Depends(require_planner),
+    state: StateService = Depends(resolve_workspace),
+) -> StateService:
+    """Guard for every endpoint that changes data.
+
+    Needs a PLANNER login (401 anonymous, 403 VIEWER; checked first) and a private
+    workspace: the shared default workspace stays read-only for everyone.
+    """
     if state.read_only:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -117,6 +117,13 @@ class WorkspaceStore:
     def dispose(self) -> None:
         self.engine.dispose()
 
+    def transaction(self):
+        """A session inside one transaction (``with store.transaction() as session:``).
+
+        Used by modules that keep their own tables in this database (app.auth.users).
+        """
+        return self._sessions.begin()
+
     # ------------------------------------------------------------------ writes
 
     @staticmethod

@@ -28,7 +28,8 @@ export const fetchLatestPlan = (type: 'optimized' | 'baseline' = 'optimized') =>
   apiFetch<PlanResponse>(`/plans/latest?plan_type=${type}`);
 
 // ── Planner review & approval workflow ──────────────────────────────────────
-type ReviewMeta = { actor: string; note?: string | null };
+// The server records the logged-in planner as the actor / approver; only a note is sent.
+type ReviewMeta = { note?: string | null };
 
 const post = <T>(path: string, body: unknown) =>
   apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });

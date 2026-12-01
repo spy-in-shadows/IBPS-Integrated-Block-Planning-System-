@@ -7,6 +7,7 @@ SQLAlchemy 2 tables for persisted workspace state.
 - ``plans``: every registered plan version, its status, the full plan as JSON
   (assignments, metrics, pins, block windows) and the task snapshot it was solved on.
 - ``plan_audit_log``: one row per planner action on a plan, oldest first.
+- ``users``: login accounts (username, bcrypt password hash, role PLANNER or VIEWER).
 
 The schema is created and changed only by Alembic (backend/migrations).
 """
@@ -95,3 +96,14 @@ class PlanAuditRow(Base):
     before: Mapped[Any] = mapped_column(JsonType)
     after: Mapped[Any] = mapped_column(JsonType)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+
+    username: Mapped[str] = mapped_column(String(80), primary_key=True)
+    display_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)

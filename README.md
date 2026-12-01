@@ -180,6 +180,7 @@ IBPS-Integrated-Block-Planning-System/
 │   │   ├── config.py               # Optimization constants & objective weights
 │   │   ├── benchmark.py            # Benchmark script: source of every number in Key Results
 │   │   ├── core/                   # Settings, error handlers, middleware
+│   │   ├── auth/                   # Login & roles: JWT tokens, bcrypt users, PLANNER/VIEWER checks
 │   │   ├── api/routes/             # REST endpoints: dashboard, tasks, blocks,
 │   │   │                           #   plans, what-if, ingestion, diagnostics
 │   │   ├── domain/                 # Pydantic domain models & enums
@@ -450,13 +451,43 @@ As in the Rolling Block Programme, a plan covers one horizon: `WEEKLY` = 7 days,
 
 IBPS proposes a plan; the planner reviews, adjusts and approves it (Planning page, "Planner Review & Approval" panel).
 
-- **Status:** every plan starts as `DRAFT`. Allowed changes: `DRAFT → REVIEWED | REJECTED`, `REVIEWED → APPROVED | REJECTED | DRAFT`, `REJECTED → DRAFT`. `APPROVED` is final and read-only. Anything else returns `409`. Approving records `approved_by` and `approved_at`; each change can carry a `note` (`status_note`).
+- **Status:** every plan starts as `DRAFT`. Allowed changes: `DRAFT → REVIEWED | REJECTED`, `REVIEWED → APPROVED | REJECTED | DRAFT`, `REJECTED → DRAFT`. `APPROVED` is final and read-only. Anything else returns `409`. Approving records `approved_by` (the logged-in planner, see [Login and Roles](#login-and-roles)) and `approved_at`; each change can carry a `note` (`status_note`).
 - **Pin / unpin / move** work only on `DRAFT` plans (`409` otherwise). A move is applied only if the target block passes the candidate-model checks (corridor, track section, department, duration, earliest start/deadline, crew per task, TRD power block, premium-train conflict) **and** the plan's own checks: free task slots, a time inside the block where the task's crew fits next to the tasks already there (the moved task is placed at the earliest such time), no incompatible task in the block, predecessors finished before the block starts and scheduled successors starting after it ends. Otherwise the API returns `422` with every failed check in `error.reasons`, e.g. `CORRIDOR_MISMATCH: ...`, `BLOCK_SLOTS_FULL: ...`, `CREW_CAPACITY_EXCEEDED: ...`. A pinned task must be unpinned before it can be moved. Pinning to another block moves the task there with the same checks. After a move or pin the plan's metrics are recomputed and a warning notes that the solver status and objective describe the original solve.
 - **Flexible plans:** for a plan with `block_timing = "flexible"` the candidate check is the flexible one (a window with a premium train is fine if a traffic gap can hold the task), and a moved or pinned task is placed inside the block's chosen possession if its crew fits there; otherwise at the earliest fit in the traffic gap holding the possession (any gap if the block is unused), and the possession is widened on the 15-minute grid to cover it (at least 1 h). A block left empty by a move loses its possession.
 - **Re-optimise:** `POST /api/plans/{id}/reoptimize` solves the plan's task set again with each pin as a hard constraint ($x_{i,j} = 1$, not the soft +250 bonus the what-if replanner uses) and the current assignment as a solver hint. The result is a new `DRAFT` version `<plan>-REOPT-NN` that keeps the pins and becomes the active plan. If the pins cannot all be kept, the API returns `422` with the reasons and stores nothing. Not allowed on `APPROVED` plans.
-- **Audit log:** each plan keeps a list of actions (`PIN`, `UNPIN`, `MOVE`, `STATUS_CHANGE`, `REOPTIMIZE`, `CREATED_BY_REOPTIMIZE`, `ROLLING_REPLAN`, `CREATED_BY_ROLLING_REPLAN`) with `actor`, `timestamp`, `before`, `after` and `note`. There is no login yet: the actor is the name the client sends (`actor`, default `planner`; the web app remembers it in `localStorage` as `ibps.plannerName`).
+- **Audit log:** each plan keeps a list of actions (`PIN`, `UNPIN`, `MOVE`, `STATUS_CHANGE`, `REOPTIMIZE`, `CREATED_BY_REOPTIMIZE`, `ROLLING_REPLAN`, `CREATED_BY_ROLLING_REPLAN`) with `actor`, `timestamp`, `before`, `after` and `note`. The actor is the logged-in planner's display name (or username). A request's `actor` field is accepted for older clients but ignored, so nobody can approve in someone else's name.
 - **Exports:** the schedule CSV lists each task's `Section`, the block window (`Block Window Start` / `Block Window End`) and the task's own `Task Start` / `Task End` inside it. It also adds `# Plan Status`, `# Approved By`, `# Approved At`, `# Status Note`, `# Pinned Tasks` header rows and a `Pinned By Planner` column; the plan JSON includes `status`, `approved_by`, `approved_at`, `status_note`, `pinned_assignments` and `audit_log`.
 - Workflow state is saved to the database with the plans themselves (see [Persistence](#persistence-database)): it survives workspace eviction and API restarts, and is dropped together with the plans on reset, dataset switch or upload.
+
+---
+
+## Login and Roles
+
+Only planners can change data; everyone else can look.
+
+| Who | Can do |
+|---|---|
+| Anonymous (public demo mode, the default) | Every `GET` endpoint: dashboard, tasks, blocks, plans, comparison, diagnostics, exports, audit logs |
+| `VIEWER` | The same reads (and the only way to read when public demo mode is off) |
+| `PLANNER` | Also every change: upload (`/api/ingest/csv`, `/api/ingest/upload-files`), reset (`/api/ingest/reset-demo`), dataset switch, `/api/plans/baseline`, `/api/plans/optimize` (incl. rolling), what-if / contingency (incl. their CSV exports), and the review actions pin / unpin / move / status (approve) / reoptimize |
+
+- **Login:** `POST /api/auth/token` (OAuth2 password flow, form fields `username` and `password`) returns a JWT (HS256). Send it as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the user; `GET /api/auth/config` returns `public_demo` and the user (if a token was sent). In Swagger UI (`/docs`) use the **Authorize** button.
+- **Errors:** a change without a login gets `401` (with `WWW-Authenticate: Bearer`); a `VIEWER` gets `403`. A bad or expired token gets `401` on every endpoint. A planner still needs a private workspace (`X-Workspace-Id`): the shared default workspace stays read-only (`403`) for everyone.
+- **Users** are stored in the `users` table with bcrypt password hashes (cost 12). There is no sign-up: the demo planner is created (or updated, e.g. after a password change) at startup from `IBPS_DEMO_PLANNER_USERNAME` / `IBPS_DEMO_PLANNER_PASSWORD` (optional `IBPS_DEMO_PLANNER_NAME`, used as `approved_by`), and an optional read-only account from `IBPS_DEMO_VIEWER_USERNAME` / `IBPS_DEMO_VIEWER_PASSWORD`. No credentials are in the repository. The role is read from the database on every request, so changing a user's role takes effect at once.
+- **Web app:** a **Log in** link in the sidebar opens `/login`; the token is kept in `localStorage` (`ibps.authToken`). Buttons that change data (upload, reset, generate plan, what-if, pin / move / approve) are disabled with a "Log in as a planner" hint unless a planner is logged in. With public demo mode off, every page redirects to `/login` first.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `IBPS_JWT_SECRET` | random per start | Token signing key, at least 32 characters. Unset = a new random key each start, so logins end on restart. `render.yaml` has Render generate one |
+| `IBPS_JWT_EXPIRE_MINUTES` | 480 | Token lifetime (one 8-hour shift) |
+| `IBPS_PUBLIC_DEMO` | `1` | `1` = anonymous visitors can read everything; `0` = reads need a `VIEWER` or `PLANNER` login |
+| `IBPS_DEMO_PLANNER_USERNAME` / `_PASSWORD` / `_NAME` | unset | Demo planner created at startup (both username and password needed) |
+| `IBPS_DEMO_VIEWER_USERNAME` / `_PASSWORD` / `_NAME` | unset | Optional demo viewer |
+
+```bash
+TOKEN=$(curl -s -X POST https://ibps-api-1d5z.onrender.com/api/auth/token \
+  -d "username=$PLANNER_USER" --data-urlencode "password=$PLANNER_PASSWORD" | python3 -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
+```
 
 ---
 
@@ -470,6 +501,7 @@ Workspaces, their datasets (tasks, blocks, trains, goods), every plan version wi
 | `datasets` | The workspace's current tasks, blocks, trains and goods (JSON) |
 | `plans` | Every plan version: `status`, `horizon`, `approved_by`, `approved_at`, the full plan as JSON (assignments, metrics, pins, block windows) and the task snapshot it was solved on |
 | `plan_audit_log` | One row per planner action (`timestamp`, `actor`, `action`, `task_id`, `before`, `after`, `note`), in order |
+| `users` | Login accounts: `username`, `display_name`, `role` (`PLANNER` or `VIEWER`), bcrypt `password_hash` |
 
 JSON columns are `JSONB` on PostgreSQL and `JSON` on SQLite. The shared read-only default workspace (no `X-Workspace-Id`) is never stored.
 
@@ -514,11 +546,15 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 - The web app creates a random id on first load, keeps it in `localStorage` (`ibps.workspaceId`) and sends it as the `X-Workspace-Id` header on every API call. Download links that cannot set headers pass it as the `workspace_id` query parameter instead.
 - Ids are 8–64 characters of letters, digits, `-` or `_`; anything else gets `400`. A new id starts from the demo fixture.
 - The server keeps at most **50** workspaces in memory (least recently used is dropped first) and drops a workspace from memory after **2 hours** idle. A dropped workspace is reloaded from the database on its next request, with its dataset, plans, approvals and audit logs; so is every workspace after an API restart. Workspaces not changed for `IBPS_WORKSPACE_RETENTION_DAYS` (default 30) are deleted from the database at startup.
-- Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency`, the two contingency CSV exports and the review actions `/api/plans/{id}/pin`, `/unpin`, `/move`, `/status` and `/reoptimize`.
+- Every endpoint that changes state also needs a `PLANNER` login (see [Login and Roles](#login-and-roles)).
+- Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there, even for a planner: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency`, the two contingency CSV exports and the review actions `/api/plans/{id}/pin`, `/unpin`, `/move`, `/status` and `/reoptimize`.
 
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | System health check |
+| `POST` | `/api/auth/token` | Log in (form `username`, `password`); returns a bearer token |
+| `GET` | `/api/auth/me` | The logged-in user (`401` without a valid token) |
+| `GET` | `/api/auth/config` | `public_demo` flag and the logged-in user, if any |
 | `GET` | `/api/dashboard` | Aggregated KPI dashboard |
 | `GET` | `/api/tasks` | List all maintenance tasks |
 | `GET` | `/api/blocks` | List all block windows, with the active plan's possession in each (`possession_start_time`, `possession_end_time`, `possession_hours`, `timing_chosen_by_solver`) and its `traffic_gaps` |
@@ -532,7 +568,7 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 | `GET` | `/api/plans/{id}/review` | One plan version with review status, approver, pins and audit log |
 | `GET` | `/api/plans/{id}/audit` | Plan audit log (who, what, when, before/after) |
 | `GET` | `/api/plans/{id}/tasks/{task_id}/feasible-blocks` | Every block with `feasible` and the reasons a move there would be rejected |
-| `POST` | `/api/plans/{id}/pin` | Pin a task (`task_id`, optional `block_id`, `actor`, `note`) |
+| `POST` | `/api/plans/{id}/pin` | Pin a task (`task_id`, optional `block_id`, `note`) |
 | `POST` | `/api/plans/{id}/unpin` | Remove a pin (`task_id`) |
 | `POST` | `/api/plans/{id}/move` | Move a task (`task_id`, `new_block_id`); `422` with reasons if infeasible |
 | `POST` | `/api/plans/{id}/status` | Change status (`status`: `REVIEWED`, `APPROVED`, `REJECTED`, `DRAFT`) |
@@ -548,12 +584,13 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 - Each CSV (tasks, blocks, trains) may be at most **2 MB** and **5,000 data rows**. Larger input gets `413` with a message naming the file and the limit it broke. The Ingestion page checks the same limits before sending.
 - The ingest routes run in FastAPI's threadpool (plain `def` routes), so the parse and CP-SAT solve never block the event loop: `/api/health` and other reads keep answering while an ingest runs (`tests/api/test_api_ingest_limits_and_responsiveness.py` checks health answers within 1 s during a full-dataset ingest). The Ingestion page shows a progress panel with elapsed time while the solve runs.
 
-**Quick test:**
+**Quick test** (with `$TOKEN` from a planner login, see [Login and Roles](#login-and-roles)):
 
 ```bash
 curl -s -X POST \
   https://ibps-api-1d5z.onrender.com/api/plans/optimize \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "X-Workspace-Id: my-curl-workspace" \
   -d '{"horizon": "WEEKLY", "objective_profile": "balanced"}' | python3 -m json.tool
 ```
@@ -600,10 +637,10 @@ The API runs as a Python 3.11 web service on Render, defined by the Blueprint in
 - **Build:** `pip install -r requirements.txt`
 - **Start (from the repo root):** `uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port $PORT`
 - **Health check:** `/api/health`
-- **Env:** `PYTHON_VERSION=3.11.9`; `IBPS_SOLVER_WORKERS=2` and `IBPS_POSSESSION_TIME_LIMIT_SECONDS=10` (free-tier CPU; one plan request is capped at about 40 s of solver time); `CORS_ORIGINS` (comma-separated frontend origins) and `DATABASE_URL` are entered in the Render dashboard
+- **Env:** `PYTHON_VERSION=3.11.9`; `IBPS_SOLVER_WORKERS=2` and `IBPS_POSSESSION_TIME_LIMIT_SECONDS=10` (free-tier CPU; one plan request is capped at about 40 s of solver time); `CORS_ORIGINS=https://ibps-railway-planner.vercel.app` (only the Vercel frontend may call the API from a browser; Vercel's `/api` proxy is server-side and unaffected); `IBPS_JWT_SECRET` generated by Render; `IBPS_PUBLIC_DEMO=1`. `DATABASE_URL`, `IBPS_DEMO_PLANNER_USERNAME` and `IBPS_DEMO_PLANNER_PASSWORD` are entered in the Render dashboard
 - **Database:** set `DATABASE_URL` to a PostgreSQL connection string, e.g. a Render Postgres instance (its *Internal Database URL*) or a Neon free-tier database (its connection string, which includes `sslmode=require`). Migrations run on startup. Without `DATABASE_URL` the API falls back to a SQLite file on the instance's disk, which Render wipes on every deploy or restart.
 
-To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `CORS_ORIGINS` and `DATABASE_URL` → **Apply**. Render redeploys on every push to `main`.
+To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `DATABASE_URL`, `IBPS_DEMO_PLANNER_USERNAME` and `IBPS_DEMO_PLANNER_PASSWORD` → **Apply**. Render redeploys on every push to `main`.
 
 Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually) to avoid cold starts.
 

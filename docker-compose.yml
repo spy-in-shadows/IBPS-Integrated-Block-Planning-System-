@@ -26,6 +26,10 @@ services:
     environment:
       DATABASE_URL: postgresql://ibps:ibps@db:5432/ibps
       PORT: "8000"
+      # Login (P15): taken from your shell or a .env file next to this one; never committed.
+      IBPS_JWT_SECRET: ${IBPS_JWT_SECRET:-}
+      IBPS_DEMO_PLANNER_USERNAME: ${IBPS_DEMO_PLANNER_USERNAME:-}
+      IBPS_DEMO_PLANNER_PASSWORD: ${IBPS_DEMO_PLANNER_PASSWORD:-}
     ports:
       - "8000:8000"
     depends_on:
