@@ -47,12 +47,13 @@ def test_what_if_emergency_task_insertion_and_displacement():
         deadline=base_t + timedelta(days=2),
     )
     
-    # Block with capacity of 8 crew (4 + 4 = 8, exactly full)
+    # Block with capacity of 8 crew (4 + 4 = 8, exactly full). It is 90 minutes long, so a
+    # third 60-minute task would overlap the other two and cannot run after them.
     block = BlockWindow(
         block_id="BLK-NIGHT-01",
         corridor_id="KYN-PUN",
         start_time=base_t + timedelta(hours=1),
-        end_time=base_t + timedelta(hours=4),
+        end_time=base_t + timedelta(hours=2, minutes=30),
         available_capacity=4,
         resource_capacity=8,
         safety_constraints=["POWER_BLOCK_AVAILABLE"],

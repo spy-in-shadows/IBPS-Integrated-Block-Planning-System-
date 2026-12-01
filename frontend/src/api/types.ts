@@ -70,6 +70,8 @@ export interface TaskItemResponse {
   asset_type: string;
   corridor_id: string;
   location: string;
+  /** Track section (e.g. "KYN-PUN:KM100-110"); clubbing only counts work in the same section. */
+  section_id?: string | null;
   defect_type: string;
   severity: string;
   criticality: number;
@@ -126,7 +128,10 @@ export interface BlockItemResponse {
   safety_constraints: string[];
   permitted_departments: Department[];
   traffic_density: TrafficDensity;
+  /** Track sections the block covers; empty = the whole corridor. */
+  section_ids?: string[];
   used_slots: number;
+  /** Peak crew working at the same time in the block. */
   used_crew: number;
   slot_utilization_pct: number;
   crew_utilization_pct: number;
@@ -145,6 +150,8 @@ export interface BlockTaskAssignmentSummary {
   priority_band: string;
   crew_required: number;
   estimated_duration_min: number;
+  section_id?: string | null;
+  /** Task start and end inside the block (not the block window). */
   scheduled_start: string;
   scheduled_end: string;
   explanation: string;
@@ -212,6 +219,7 @@ export interface PlanMetrics {
 export interface ScheduledTask {
   task_id: string;
   block_id: string;
+  /** Task start and end inside the block (not the block window). */
   scheduled_start: string;
   scheduled_end: string;
   explanation: string;

@@ -19,8 +19,9 @@ class BlockTaskAssignmentSummary(BaseModel):
     priority_band: str
     crew_required: int
     estimated_duration_min: int
-    scheduled_start: datetime
-    scheduled_end: datetime
+    section_id: Optional[str] = None
+    scheduled_start: datetime = Field(..., description="Task start inside the block")
+    scheduled_end: datetime = Field(..., description="Task end inside the block")
     explanation: str
 
 
@@ -57,12 +58,13 @@ class BlockItemResponse(BaseModel):
     safety_constraints: List[str]
     permitted_departments: List[Department]
     traffic_density: TrafficDensity
+    section_ids: List[str] = Field(default_factory=list, description="Track sections the block covers; empty = whole corridor")
     used_slots: int
-    used_crew: int
+    used_crew: int = Field(..., description="Peak crew working at the same time in the block")
     slot_utilization_pct: float
-    crew_utilization_pct: float
+    crew_utilization_pct: float = Field(..., description="used_crew (peak) / resource_capacity x 100")
     assigned_departments: List[Department]
-    is_multi_department_clubbed: bool
+    is_multi_department_clubbed: bool = Field(..., description="Two or more departments work in the same track section")
     scheduled_tasks_count: int
     train_disruption_cost: float
 

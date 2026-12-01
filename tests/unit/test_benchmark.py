@@ -93,7 +93,10 @@ def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
     assert ill["tasks"] == 21
     assert ill["blocks"] == 7
     assert ill["optimiser"]["solver_status"] == "OPTIMAL"
-    assert ill["optimiser"]["block_hours"] < ill["baseline"]["block_hours"]
+    assert ill["optimiser"]["block_hours"] <= ill["baseline"]["block_hours"]
+    # Same block-hours as the baseline since both time crews inside blocks (P10), but
+    # the optimiser clubs more departments at the same place.
+    assert ill["optimiser"]["clubbed_blocks"] > ill["baseline"]["clubbed_blocks"]
 
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):

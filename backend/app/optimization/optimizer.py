@@ -8,7 +8,7 @@ Includes solver audit/diagnostic reporting and what-if replanning diff generatio
 from collections import defaultdict
 import math
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Tuple, Optional, Any, Set
 import uuid
 
@@ -42,6 +42,8 @@ from app.config import (
     SolverSettings,
     settings,
 )
+from app.domain.location import clubbing_key
+from app.optimization.block_timing import left_shift
 from app.optimization.candidate_model import CandidateModel
 from app.scoring.priority_engine import PriorityEngine
 
@@ -197,14 +199,44 @@ class BlockPlanOptimizer:
             if assigned_vars:
                 model.Add(sum(assigned_vars) <= 1)
 
-        # Constraint 2: Resource / Crew capacity per block
+        # Constraint 2: Crew capacity over time inside each block (cumulative).
+        # Each candidate (task, block) is an optional interval of the task's duration,
+        # present only if the task is assigned there, starting between the block start
+        # and block end - duration (minutes from block start). At any moment the crew of
+        # the tasks working may not exceed resource_capacity, so tasks whose crews add up
+        # to more than the capacity run one after another instead of side by side.
+        start_vars: Dict[Tuple[str, str], cp_model.IntVar] = {}
         for b_id, block in self.block_map.items():
-            crew_terms = [
-                var * self.task_map[t_id].crew_required
-                for t_id, var in x_by_block[b_id]
-            ]
-            if crew_terms:
-                model.Add(sum(crew_terms) <= block.resource_capacity)
+            intervals = []
+            demands = []
+            block_minutes = block.duration_minutes
+            for t_id, var in x_by_block[b_id]:
+                task = self.task_map[t_id]
+                duration = task.estimated_duration_min
+                start = model.NewIntVar(0, block_minutes - duration, f"start_{t_id}_{b_id}")
+                intervals.append(
+                    model.NewOptionalFixedSizeIntervalVar(start, duration, var, f"iv_{t_id}_{b_id}")
+                )
+                demands.append(task.crew_required)
+                start_vars[(t_id, b_id)] = start
+            if not intervals:
+                continue
+            # The cumulative can only bind if the largest crews that fit in the block's
+            # task slots add up to more than the capacity; otherwise skip it (and the
+            # search over start times it would add).
+            largest = sorted(demands, reverse=True)[: block.available_capacity]
+            if sum(largest) <= block.resource_capacity:
+                continue
+            model.AddCumulative(intervals, demands, block.resource_capacity)
+            # Redundant energy cut (crew-minutes used <= capacity x block minutes); it
+            # implies nothing new but gives the LP relaxation the time limit directly.
+            model.Add(
+                sum(
+                    var * self.task_map[t_id].crew_required * self.task_map[t_id].estimated_duration_min
+                    for t_id, var in x_by_block[b_id]
+                )
+                <= block.resource_capacity * block_minutes
+            )
 
         # Constraint 3: Available task slots capacity per block
         for b_id, block in self.block_map.items():
@@ -251,30 +283,38 @@ class BlockPlanOptimizer:
                 model.AddHint(var, 1 if solution_hint.get(t_id) == b_id else 0)
 
         # -------------------------------------------------------------
-        # 3. CLUBBING AUXILIARY VARIABLES
+        # 3. CLUBBING AUXILIARY VARIABLES (per block and track section)
         # -------------------------------------------------------------
+        # Clubbing only counts departments working at the same place: within one block,
+        # tasks are grouped by section_id, and each group earns one bonus per department
+        # beyond the first (extra = departments present - 1 if any are present, else 0).
+        # Two tasks in one block but different sections earn nothing.
         extra_depts_list = []
         for b_id, block in self.block_map.items():
-            dept_vars = []
-            for dept in [Department.ENGINEERING, Department.S_AND_T, Department.TRD]:
-                dept_tasks = [
-                    var for t_id, var in x_by_block[b_id]
-                    if self.task_map[t_id].department == dept
-                ]
-                if dept_tasks:
-                    d_act = model.NewBoolVar(f"dept_{dept.value}_{b_id}")
+            groups: Dict[str, Dict[Department, List[cp_model.IntVar]]] = {}
+            for t_id, var in x_by_block[b_id]:
+                task = self.task_map[t_id]
+                groups.setdefault(clubbing_key(task.section_id), {}).setdefault(task.department, []).append(var)
+
+            for group_idx, (section_key, by_dept) in enumerate(sorted(groups.items())):
+                if len(by_dept) < 2:
+                    continue
+                dept_vars = []
+                for dept in [Department.ENGINEERING, Department.S_AND_T, Department.TRD]:
+                    dept_tasks = by_dept.get(dept)
+                    if not dept_tasks:
+                        continue
+                    d_act = model.NewBoolVar(f"dept_{dept.value}_{b_id}_s{group_idx}")
                     for dt in dept_tasks:
                         model.Add(d_act >= dt)
                     model.Add(d_act <= sum(dept_tasks))
                     dept_vars.append(d_act)
-            
-            if len(dept_vars) >= 2:
-                num_depts_var = model.NewIntVar(0, 3, f"num_depts_{b_id}")
-                model.Add(num_depts_var == sum(dept_vars))
-                extra_dept_var = model.NewIntVar(0, 2, f"extra_depts_{b_id}")
-                model.Add(extra_dept_var >= num_depts_var - 1)
-                model.Add(extra_dept_var <= num_depts_var)
-                model.Add(extra_dept_var <= 2 * block_used[b_id])
+                any_dept = model.NewBoolVar(f"section_active_{b_id}_s{group_idx}")
+                for d_act in dept_vars:
+                    model.Add(any_dept >= d_act)
+                model.Add(any_dept <= sum(dept_vars))
+                extra_dept_var = model.NewIntVar(0, len(dept_vars) - 1, f"extra_depts_{b_id}_s{group_idx}")
+                model.Add(extra_dept_var == sum(dept_vars) - any_dept)
                 extra_depts_list.append((b_id, extra_dept_var))
 
         # Per-block train-disruption and goods-traffic costs, computed once and reused by
@@ -435,6 +475,8 @@ class BlockPlanOptimizer:
                 model.AddHint(var, solver.Value(var))
             for var in block_used.values():
                 model.AddHint(var, solver.Value(var))
+            for var in start_vars.values():
+                model.AddHint(var, solver.Value(var))
 
             model.Add(objective_expr >= objective_floor)
             if critical_ids:
@@ -504,11 +546,27 @@ class BlockPlanOptimizer:
         blocks_used_set: Set[str] = set()
 
         if status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # Task start times inside each block. CP-SAT returns some feasible start for
+            # every assigned task; shift each task as early as the crew limit allows so the
+            # reported times are compact and do not depend on which start the solver picked.
+            task_start_min: Dict[str, int] = {}
+            for b_id, block in self.block_map.items():
+                items = [
+                    (t_id, solver.Value(start_vars[(t_id, b_id)]),
+                     self.task_map[t_id].estimated_duration_min, self.task_map[t_id].crew_required)
+                    for t_id, var in x_by_block[b_id]
+                    if solver.Value(var) == 1
+                ]
+                if items:
+                    task_start_min.update(left_shift(items, block.resource_capacity, block.duration_minutes))
+
             for (t_id, b_id), var in x.items():
                 if solver.Value(var) == 1:
                     block = self.block_map[b_id]
                     task = self.task_map[t_id]
                     blocks_used_set.add(b_id)
+                    task_start = block.start_time + timedelta(minutes=task_start_min[t_id])
+                    task_end = task_start + timedelta(minutes=task.estimated_duration_min)
                     pin_note = (
                         " Pinned by planner (hard constraint)."
                         if hard_pins and hard_pins.get(t_id) == b_id else ""
@@ -518,11 +576,13 @@ class BlockPlanOptimizer:
                         ScheduledTask(
                             task_id=t_id,
                             block_id=b_id,
-                            scheduled_start=block.start_time,
-                            scheduled_end=block.start_time + (block.end_time - block.start_time),
+                            scheduled_start=task_start,
+                            scheduled_end=task_end,
                             status=TaskStatus.SCHEDULED,
                             explanation=(
-                                f"Assigned to {b_id} on corridor {block.corridor_id} ({block.traffic_density.value} traffic). "
+                                f"Assigned to {b_id} on corridor {block.corridor_id} ({block.traffic_density.value} traffic), "
+                                f"working {task_start.strftime('%H:%M')}-{task_end.strftime('%H:%M')}"
+                                f"{' in section ' + task.section_id if task.section_id else ''}. "
                                 f"Task Priority: {task.priority_score:.1f} ({task.priority_band.value if task.priority_band else 'ROUTINE'}). "
                                 f"Duration: {task.estimated_duration_min} min, Crew: {task.crew_required}."
                                 f"{pin_note}"

@@ -5,6 +5,7 @@ What-If Service - Handles Emergency Task Injection, Re-planning, and Structured 
 from typing import List, Dict, Optional, Any
 from datetime import datetime, timedelta
 
+from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockPlan
 from app.domain.enums import TaskStatus, PlanHorizon
 from app.schemas.what_if import (
@@ -45,6 +46,7 @@ class WhatIfService:
             asset_type=raw.asset_type or "RAIL_TRACK",
             corridor_id=raw.corridor_id,
             location=raw.location or "KM 100/0",
+            section_id=raw.section_id or section_from_location(raw.corridor_id, raw.location or "KM 100/0"),
             defect_type=raw.defect_type or "EMERGENCY_DEFECT",
             severity=raw.severity,
             criticality=float(raw.criticality),

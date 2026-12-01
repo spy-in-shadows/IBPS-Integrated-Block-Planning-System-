@@ -133,7 +133,8 @@ def test_hard_constraint_deadline_enforcement():
 
 def test_hard_constraint_resource_capacity():
     """
-    Two critical tasks together exceed the block crew capacity.
+    Two critical tasks together exceed the block crew capacity, and the block is too
+    short (90 min) to run the two 60-minute tasks one after the other.
     Solver must strictly respect resource capacity and NOT schedule both.
     """
     base_t = datetime(2026, 9, 1, 0, 0)
@@ -175,7 +176,7 @@ def test_hard_constraint_resource_capacity():
         block_id="B-CAP-10",
         corridor_id="KYN-PUN",
         start_time=base_t + timedelta(hours=1),
-        end_time=base_t + timedelta(hours=3),
+        end_time=base_t + timedelta(hours=2, minutes=30),
         available_capacity=4,
         resource_capacity=10,
         permitted_departments=[Department.ENGINEERING],

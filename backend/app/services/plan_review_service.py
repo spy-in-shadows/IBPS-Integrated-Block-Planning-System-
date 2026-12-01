@@ -5,19 +5,22 @@ A plan moves DRAFT -> REVIEWED -> APPROVED (or REJECTED). While it is a DRAFT th
 planner can pin a task to a block, unpin it, or move it to another block. A move is
 only applied when the target block passes the same checks the optimizer enforces:
 the candidate-model feasibility checks (corridor, department, duration, time window,
-crew per task, safety, premium trains) plus the plan-level checks (task slots, crew
-capacity, incompatible tasks, precedence). Re-optimising a plan solves it again with
+crew per task, safety, premium trains, track section) plus the plan-level checks (task
+slots, crew working at the same time, incompatible tasks, precedence). A moved task is
+placed at the earliest time inside the block where its crew fits next to the tasks
+already there. Re-optimising a plan solves it again with
 every pin as a hard constraint and stores the result as a new DRAFT plan version.
 
 Every action is written to the plan's audit log (who, what, when, before/after).
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from app.domain.enums import PlanStatus, SolverStatus, TaskStatus
 from app.domain.models import BlockPlan, BlockWindow, MaintenanceTask, PlanAuditEntry, ScheduledTask
 from app.metrics.evaluator import MetricsEvaluator
+from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.schemas.plans import FeasibleBlockOption, PlanResponse
@@ -123,6 +126,33 @@ def _audit(
     )
 
 
+def _block_timeline(
+    plan: BlockPlan, block: BlockWindow, tasks: Dict[str, MaintenanceTask], exclude_task_id: str
+) -> List[Placed]:
+    """(start_min, end_min, crew) of the tasks in `block`, other than `exclude_task_id`."""
+    timeline: List[Placed] = []
+    for st in plan.scheduled_tasks:
+        if st.block_id != block.block_id or st.task_id == exclude_task_id or st.task_id not in tasks:
+            continue
+        start = int((st.scheduled_start - block.start_time).total_seconds() // 60)
+        end = int((st.scheduled_end - block.start_time).total_seconds() // 60)
+        timeline.append((start, end, tasks[st.task_id].crew_required))
+    return timeline
+
+
+def _fit_start(
+    plan: BlockPlan, task: MaintenanceTask, block: BlockWindow, tasks: Dict[str, MaintenanceTask]
+) -> Optional[int]:
+    """Earliest minute from the block start where `task` fits under the crew limit; None if never."""
+    return earliest_start(
+        _block_timeline(plan, block, tasks, task.task_id),
+        task.estimated_duration_min,
+        task.crew_required,
+        block.resource_capacity,
+        block.duration_minutes,
+    )
+
+
 def check_assignment(
     state: StateService,
     plan: BlockPlan,
@@ -152,11 +182,15 @@ def check_assignment(
             f"BLOCK_SLOTS_FULL: Block '{block.block_id}' already holds {len(others)} of "
             f"{block.available_capacity} task slots"
         )
-    crew_used = sum(tasks[st.task_id].crew_required for st in others if st.task_id in tasks)
-    if crew_used + task.crew_required > block.resource_capacity:
+    if (
+        task.crew_required <= block.resource_capacity
+        and task.estimated_duration_min <= block.duration_minutes
+        and _fit_start(plan, task, block, tasks) is None
+    ):
         reasons.append(
-            f"CREW_CAPACITY_EXCEEDED: Block '{block.block_id}' has {crew_used} of {block.resource_capacity} "
-            f"crew in use; task needs {task.crew_required} more"
+            f"CREW_CAPACITY_EXCEEDED: No {task.estimated_duration_min}-minute slot in block '{block.block_id}' "
+            f"has {task.crew_required} crew free next to the tasks already there "
+            f"(capacity {block.resource_capacity} at a time)"
         )
 
     # Incompatible tasks may not share a block (constraint 5, either direction).
@@ -208,13 +242,17 @@ def _apply_assignment(
     explanation: str,
 ) -> None:
     """Put `task` in `block` and recompute the plan's metrics."""
+    start_min = _fit_start(plan, task, block, tasks)
+    if start_min is None:  # check_assignment rejects this case; keep the block start as a fallback
+        start_min = 0
+    task_start = block.start_time + timedelta(minutes=start_min)
     plan.scheduled_tasks = [st for st in plan.scheduled_tasks if st.task_id != task.task_id]
     plan.scheduled_tasks.append(
         ScheduledTask(
             task_id=task.task_id,
             block_id=block.block_id,
-            scheduled_start=block.start_time,
-            scheduled_end=block.end_time,
+            scheduled_start=task_start,
+            scheduled_end=task_start + timedelta(minutes=task.estimated_duration_min),
             status=TaskStatus.SCHEDULED,
             explanation=explanation,
         )

@@ -25,6 +25,7 @@ class TaskService:
             asset_type=task.asset_type,
             corridor_id=task.corridor_id,
             location=task.location,
+            section_id=task.section_id,
             defect_type=task.defect_type,
             severity=task.severity,
             criticality=task.criticality,

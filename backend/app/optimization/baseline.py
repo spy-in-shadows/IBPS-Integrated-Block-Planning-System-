@@ -4,9 +4,12 @@ Simulates current fragmented, siloed railway maintenance scheduling:
 - Departments (Engineering, S&T, TRD) plan sequentially and independently.
 - Each department greedily takes the earliest available block window (First-Fit).
 - No cross-department co-scheduling or multi-objective global optimization.
+It follows the same hard rules as the optimiser: candidate checks (corridor, section,
+department, time, safety, trains), task slots per block, and the crew limit over time
+inside a block (a task starts at the earliest minute its crew fits).
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Set
 import uuid
 
@@ -21,6 +24,7 @@ from app.domain.models import (
 )
 from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
 from app.domain.enums import PriorityBand, Severity
+from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
 from app.scoring.priority_engine import PriorityEngine
 
@@ -54,7 +58,8 @@ class BaselineScheduler:
         
         # Track dynamic block state during greedy allocation
         block_slots_used: Dict[str, int] = {b.block_id: 0 for b in self.blocks}
-        block_crew_used: Dict[str, int] = {b.block_id: 0 for b in self.blocks}
+        # (start_min, end_min, crew) of the tasks already placed in each block
+        block_timeline: Dict[str, List[Placed]] = {b.block_id: [] for b in self.blocks}
         block_map = {b.block_id: b for b in self.blocks}
         
         # Precedence tracker: map of task_id -> block_end_time
@@ -96,21 +101,29 @@ class BaselineScheduler:
                     if block.start_time < min_start_time:
                         continue
 
-                    # Capacity check
-                    current_slots = block_slots_used[block.block_id]
-                    current_crew = block_crew_used[block.block_id]
-
-                    if (current_slots + 1 <= block.available_capacity and 
-                        current_crew + task.crew_required <= block.resource_capacity):
+                    # Capacity checks: a free task slot, and a time inside the block at
+                    # which the task's crew fits next to the tasks already placed there.
+                    if block_slots_used[block.block_id] + 1 > block.available_capacity:
+                        continue
+                    timeline = block_timeline[block.block_id]
+                    start_min = earliest_start(
+                        timeline,
+                        task.estimated_duration_min,
+                        task.crew_required,
+                        block.resource_capacity,
+                        block.duration_minutes,
+                    )
+                    if start_min is not None:
                         # Assign to this block
                         block_slots_used[block.block_id] += 1
-                        block_crew_used[block.block_id] += task.crew_required
-                        
+                        end_min = start_min + task.estimated_duration_min
+                        timeline.append((start_min, end_min, task.crew_required))
+
                         sch_task = ScheduledTask(
                             task_id=task.task_id,
                             block_id=block.block_id,
-                            scheduled_start=block.start_time,
-                            scheduled_end=block.start_time + (block.end_time - block.start_time),
+                            scheduled_start=block.start_time + timedelta(minutes=start_min),
+                            scheduled_end=block.start_time + timedelta(minutes=end_min),
                             status=TaskStatus.SCHEDULED,
                             explanation=f"Assigned by Baseline Greedy (First-Fit) to {block.block_id}",
                         )

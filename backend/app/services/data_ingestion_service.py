@@ -10,6 +10,7 @@ import io
 import re
 from typing import List, Dict, Any, Tuple, Optional, Set
 
+from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import (
     Department,
@@ -58,6 +59,8 @@ class DataIngestionService:
         "asset_type": ["asset_type", "assettype", "type", "equipment"],
         "corridor_id": ["corridor_id", "corridor", "section", "route", "corridor id"],
         "location": ["location", "km", "chainage", "yard", "station", "loc"],
+        # "section" alone already means the corridor, so the track section needs a longer name.
+        "section_id": ["section_id", "track_section", "track section", "km_section", "sub_section", "work_section"],
         "defect_type": ["defect_type", "defect", "activity", "work_nature", "fault", "issue"],
         "severity": ["severity", "priority", "criticality_level", "urgency"],
         "criticality": ["criticality", "asset_criticality", "importance", "criticality_score"],
@@ -76,6 +79,7 @@ class DataIngestionService:
     BLOCK_HEADER_ALIASES: Dict[str, List[str]] = {
         "block_id": ["block_id", "blockid", "block id", "id", "window_id", "slot_id"],
         "corridor_id": ["corridor_id", "corridor", "section", "route"],
+        "section_ids": ["section_ids", "section_id", "track_sections", "track_section", "track sections", "km_sections"],
         "start_time": ["start_time", "start", "from", "window_start", "from_time"],
         "end_time": ["end_time", "end", "to", "window_end", "to_time"],
         "available_capacity": ["available_capacity", "capacity", "slots", "max_tasks", "task_capacity"],
@@ -285,13 +289,39 @@ class DataIngestionService:
             precedence = self.parse_list(row_data.get("precedence"))
             incompatible = self.parse_list(row_data.get("incompatible_tasks"))
 
+            # Track section: used for clubbing (only work in the same section counts) and
+            # for blocks limited to some sections. Taken from the column if given,
+            # otherwise derived from the KM post in the location ("KM 62/14" -> KM060-070).
+            raw_location = row_data.get("location") or ""
+            section_id = (row_data.get("section_id") or "").strip().upper() or None
+            if section_id is None:
+                section_id = section_from_location(corridor, raw_location)
+                if section_id:
+                    report.auto_corrected_count += 1
+                    report.corrections.append({
+                        "row": row_idx,
+                        "field": "section_id",
+                        "original": "",
+                        "corrected": section_id,
+                        "reason": "Missing track section; derived from the KM post in the location."
+                    })
+                else:
+                    report.warnings_count += 1
+                    report.warnings.append({
+                        "row": row_idx,
+                        "task_id": task_id,
+                        "message": "No track section and no KM post in the location; the task only clubs "
+                                   "with other tasks of unknown location in the same block."
+                    })
+
             task = MaintenanceTask(
                 task_id=task_id,
                 department=dept,
                 asset_id=row_data.get("asset_id") or f"AST-{corridor[:3]}-{row_idx:02d}",
                 asset_type=row_data.get("asset_type") or "RAIL_ASSET",
                 corridor_id=corridor,
-                location=row_data.get("location") or "KM 0/0",
+                location=raw_location or "KM 0/0",
+                section_id=section_id,
                 defect_type=row_data.get("defect_type") or "ROUTINE_INSPECTION",
                 severity=sev,
                 criticality=criticality,
@@ -428,9 +458,12 @@ class DataIngestionService:
                 if Department.TRD in permitted:
                     safety.append("POWER_BLOCK_AVAILABLE")
 
+            section_ids = [sec.upper() for sec in self.parse_list(row_data.get("section_ids"))]
+
             block = BlockWindow(
                 block_id=block_id,
                 corridor_id=corridor,
+                section_ids=section_ids,
                 start_time=start_time,
                 end_time=end_time,
                 available_capacity=avail_cap,
@@ -522,23 +555,23 @@ class DataIngestionService:
     def get_sample_csv_template(entity_type: str) -> str:
         if entity_type == "tasks":
             return (
-                "Task ID,Department,Asset ID,Asset Type,Corridor,Location,Defect Type,Severity,Criticality,Safety Risk,Overdue Days,Duration (min),Crew,Earliest Start,Deadline,Precedence\n"
-                "TASK-ENG-101,ENGINEERING,TRK-KP-M01,TURNOUT,KYN-PUN,KM 62/14 (Kalyan Yard),Turnout Switch Rail Wear,CRITICAL,92,85,5,180,8,2026-09-01 01:00,2026-09-03 23:59,\n"
-                "TASK-SNT-102,S&T,SIG-KP-A04,AXLE_COUNTER,KYN-PUN,KM 62/18 (Kalyan Outer),Digital Axle Counter Reset Drift,MAJOR,78,80,3,90,3,2026-09-01 01:00,2026-09-03 23:59,\n"
-                "TASK-TRD-103,TRD,OHE-KP-C12,CONTACT_WIRE,KYN-PUN,KM 63/02,OHE Cantilever Insulator Flashover,CRITICAL,95,90,7,150,6,2026-09-01 01:00,2026-09-02 12:00,\n"
-                "TASK-ENG-104,ENGINEERING,TRK-KP-M02,MAINLINE_TRACK,KYN-PUN,KM 71/08,Track Geometry Twist Defect,MAJOR,70,65,2,120,5,2026-09-01 01:00,2026-09-04 18:00,TASK-ENG-101\n"
-                "TASK-SNT-105,S&T,SIG-CK-P09,POINT_MACHINE,CSTM-KYN,KM 22/04 (Kurla Yard),Point Machine Overhaul,MAJOR,72,60,1,110,4,2026-09-01 00:30,2026-09-03 18:00,\n"
-                "TASK-TRD-106,TRD,OHE-CK-T08,AUTO_TENSIONER,CSTM-KYN,KM 28/10 (Thane Section),Auto Tensioning Device Check,MINOR,45,40,0,90,3,2026-09-01 01:00,2026-09-04 23:59,\n"
-                "TASK-ENG-107,ENGINEERING,TRK-CK-R15,RAIL_JOINT,CSTM-KYN,KM 34/06 (Diva Junction),Fishplate Bolt Tightening & Inspection,ROUTINE,30,25,0,60,2,2026-09-01 02:00,2026-09-05 23:59,\n"
+                "Task ID,Department,Asset ID,Asset Type,Corridor,Location,Track Section,Defect Type,Severity,Criticality,Safety Risk,Overdue Days,Duration (min),Crew,Earliest Start,Deadline,Precedence\n"
+                "TASK-ENG-101,ENGINEERING,TRK-KP-M01,TURNOUT,KYN-PUN,KM 62/14 (Kalyan Yard),KYN-PUN:KM060-070,Turnout Switch Rail Wear,CRITICAL,92,85,5,180,8,2026-09-01 01:00,2026-09-03 23:59,\n"
+                "TASK-SNT-102,S&T,SIG-KP-A04,AXLE_COUNTER,KYN-PUN,KM 62/18 (Kalyan Outer),KYN-PUN:KM060-070,Digital Axle Counter Reset Drift,MAJOR,78,80,3,90,3,2026-09-01 01:00,2026-09-03 23:59,\n"
+                "TASK-TRD-103,TRD,OHE-KP-C12,CONTACT_WIRE,KYN-PUN,KM 63/02,KYN-PUN:KM060-070,OHE Cantilever Insulator Flashover,CRITICAL,95,90,7,150,6,2026-09-01 01:00,2026-09-02 12:00,\n"
+                "TASK-ENG-104,ENGINEERING,TRK-KP-M02,MAINLINE_TRACK,KYN-PUN,KM 71/08,KYN-PUN:KM070-080,Track Geometry Twist Defect,MAJOR,70,65,2,120,5,2026-09-01 01:00,2026-09-04 18:00,TASK-ENG-101\n"
+                "TASK-SNT-105,S&T,SIG-CK-P09,POINT_MACHINE,CSTM-KYN,KM 22/04 (Kurla Yard),CSTM-KYN:KM020-030,Point Machine Overhaul,MAJOR,72,60,1,110,4,2026-09-01 00:30,2026-09-03 18:00,\n"
+                "TASK-TRD-106,TRD,OHE-CK-T08,AUTO_TENSIONER,CSTM-KYN,KM 28/10 (Thane Section),CSTM-KYN:KM020-030,Auto Tensioning Device Check,MINOR,45,40,0,90,3,2026-09-01 01:00,2026-09-04 23:59,\n"
+                "TASK-ENG-107,ENGINEERING,TRK-CK-R15,RAIL_JOINT,CSTM-KYN,KM 34/06 (Diva Junction),CSTM-KYN:KM030-040,Fishplate Bolt Tightening & Inspection,ROUTINE,30,25,0,60,2,2026-09-01 02:00,2026-09-05 23:59,\n"
             )
         elif entity_type == "blocks":
             return (
-                "Block ID,Corridor,Start Time,End Time,Available Capacity,Resource Capacity,Safety Constraints,Permitted Departments,Traffic Density\n"
-                "BLK-KP-NIGHT-01,KYN-PUN,2026-09-01 01:30,2026-09-01 05:00,4,14,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
-                "BLK-KP-ENG-EARLY,KYN-PUN,2026-09-01 05:30,2026-09-01 07:30,2,6,TRAFFIC_BLOCK_GRANTED,ENGINEERING,MEDIUM\n"
-                "BLK-KP-NIGHT-02,KYN-PUN,2026-09-02 01:30,2026-09-02 05:00,4,14,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
-                "BLK-CK-NIGHT-01,CSTM-KYN,2026-09-01 01:15,2026-09-01 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
-                "BLK-CK-NIGHT-02,CSTM-KYN,2026-09-02 01:15,2026-09-02 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
+                "Block ID,Corridor,Track Sections,Start Time,End Time,Available Capacity,Resource Capacity,Safety Constraints,Permitted Departments,Traffic Density\n"
+                "BLK-KP-NIGHT-01,KYN-PUN,,2026-09-01 01:30,2026-09-01 05:00,4,14,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
+                "BLK-KP-ENG-EARLY,KYN-PUN,KYN-PUN:KM060-070,2026-09-01 05:30,2026-09-01 07:30,2,6,TRAFFIC_BLOCK_GRANTED,ENGINEERING,MEDIUM\n"
+                "BLK-KP-NIGHT-02,KYN-PUN,,2026-09-02 01:30,2026-09-02 05:00,4,14,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
+                "BLK-CK-NIGHT-01,CSTM-KYN,,2026-09-01 01:15,2026-09-01 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
+                "BLK-CK-NIGHT-02,CSTM-KYN,,2026-09-02 01:15,2026-09-02 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
             )
         elif entity_type == "trains":
             return (

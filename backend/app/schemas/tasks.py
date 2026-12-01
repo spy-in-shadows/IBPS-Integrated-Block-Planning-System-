@@ -17,6 +17,7 @@ class TaskItemResponse(BaseModel):
     asset_type: str
     corridor_id: str
     location: str
+    section_id: Optional[str] = None
     defect_type: str
     severity: Severity
     criticality: float

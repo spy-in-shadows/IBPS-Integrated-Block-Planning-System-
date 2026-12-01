@@ -48,10 +48,15 @@ def test_end_to_end_demo_story(demo_fixture):
     # 7. Train conflict avoided: BLK-KP-DAY-PEAK (overlapping Vande Bharat) should NOT be used
     assert "BLK-KP-DAY-PEAK" not in opt_plan.blocks_used
 
-    # 8. Resource bottleneck enforced: BLK-CK-NIGHT-01 has max 8 crew capacity
+    # 8. Resource bottleneck enforced: BLK-CK-NIGHT-01 has max 8 crew working at a time.
+    # Tasks may run one after another, so check the crew in use at every task start.
     ck_night_tasks = [st for st in opt_plan.scheduled_tasks if st.block_id == "BLK-CK-NIGHT-01"]
-    ck_total_crew = sum(optimizer.task_map[st.task_id].crew_required for st in ck_night_tasks)
-    assert ck_total_crew <= 8  # Bottleneck capacity limit
+    for st in ck_night_tasks:
+        working = [
+            o for o in ck_night_tasks
+            if o.scheduled_start <= st.scheduled_start < o.scheduled_end
+        ]
+        assert sum(optimizer.task_map[o.task_id].crew_required for o in working) <= 8  # Bottleneck capacity limit
 
     # 9. Precedence preserved: TASK-ENG-004 depends on TASK-TRD-002
     if "TASK-ENG-004" in scheduled_map:

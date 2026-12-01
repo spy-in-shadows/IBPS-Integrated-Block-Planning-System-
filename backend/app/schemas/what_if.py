@@ -35,6 +35,9 @@ class EmergencyTaskInput(BaseModel):
     asset_type: str = Field(default="RAIL_TRACK", description="Track/Signal/OHE asset class")
     corridor_id: str = Field(default="KYN-PUN", description="Corridor section ID")
     location: str = Field(default="KM 118/6", description="Kilometer marker")
+    section_id: Optional[str] = Field(
+        default=None, description="Track section; derived from the KM marker in `location` when omitted"
+    )
     defect_type: str = Field(default="SUDDEN_TRANSVERSE_RAIL_CRACK", description="Defect description")
     severity: Severity = Field(default=Severity.CRITICAL, description="CRITICAL, MAJOR, MINOR or ROUTINE")
     criticality: float = Field(default=100.0, ge=0.0, le=100.0, description="Asset criticality (0-100)")
