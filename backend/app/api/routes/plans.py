@@ -10,9 +10,17 @@ from app.schemas.plans import (
     PlanResponse,
     PlanComparisonResponse,
     PlanRegistryItem,
+    PlanPinRequest,
+    PlanUnpinRequest,
+    PlanMoveRequest,
+    PlanStatusRequest,
+    PlanReoptimizeRequest,
+    FeasibleBlockOption,
 )
 from app.domain.enums import PlanHorizon
+from app.domain.models import PlanAuditEntry
 from app.services.plan_service import PlanService
+from app.services.plan_review_service import PlanReviewError, PlanReviewService
 from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["Block Planning & Optimization"])
@@ -87,6 +95,8 @@ def list_plan_versions():
             scheduled_tasks_count=len(plan.scheduled_tasks),
             unscheduled_tasks_count=len(plan.unscheduled_tasks),
             is_active=plan.plan_id == active_id,
+            status=plan.status,
+            approved_by=plan.approved_by,
         )
         for plan in state.list_registered_plans()
     ]
@@ -184,3 +194,138 @@ def export_plan_by_id_json(plan_id: str):
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="ibps_plan_{plan_id.lower()}.json"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Planner review & approval workflow (DRAFT -> REVIEWED -> APPROVED / REJECTED)
+# ---------------------------------------------------------------------------
+
+def _review_call(fn, *args, **kwargs):
+    """Run a review action and turn PlanReviewError into an HTTP error with reasons."""
+    try:
+        return fn(*args, **kwargs)
+    except PlanReviewError as exc:
+        detail = {"message": exc.message, "reasons": exc.reasons} if exc.reasons else exc.message
+        raise HTTPException(status_code=exc.status_code, detail=detail)
+
+
+_REVIEW_ERRORS = {
+    404: {"description": "Plan, task or block not found"},
+    409: {"description": "Plan status does not allow this action (only DRAFT plans can be edited; APPROVED is final)"},
+    422: {"description": "Rejected; `error.reasons` lists every failed check"},
+}
+
+
+@router.get(
+    "/plans/{plan_id}/review",
+    response_model=PlanResponse,
+    summary="Get Plan with Review Status",
+    description="Returns one stored plan version with its review status, approver, pins and audit log.",
+    responses={404: _REVIEW_ERRORS[404]},
+)
+def get_plan_review(plan_id: str):
+    return _review_call(PlanReviewService.get_plan, plan_id)
+
+
+@router.get(
+    "/plans/{plan_id}/audit",
+    response_model=list[PlanAuditEntry],
+    summary="Plan Audit Log",
+    description="Planner actions on the plan, oldest first: who, what, when, before and after.",
+    responses={404: _REVIEW_ERRORS[404]},
+)
+def get_plan_audit_log(plan_id: str):
+    return _review_call(PlanReviewService.audit_log, plan_id)
+
+
+@router.get(
+    "/plans/{plan_id}/tasks/{task_id}/feasible-blocks",
+    response_model=list[FeasibleBlockOption],
+    summary="Blocks a Task Could Move To",
+    description=(
+        "Every block with `feasible` and the reasons a move of the task there would be rejected "
+        "(candidate-model checks plus slot/crew capacity, incompatibility and precedence in this plan)."
+    ),
+    responses={404: _REVIEW_ERRORS[404]},
+)
+def get_feasible_blocks(plan_id: str, task_id: str):
+    return _review_call(PlanReviewService.feasible_blocks, plan_id, task_id)
+
+
+@router.post(
+    "/plans/{plan_id}/pin",
+    response_model=PlanResponse,
+    summary="Pin a Task to a Block",
+    description=(
+        "Pins the task to `block_id` (default: its current block). Pinning to a different block moves "
+        "the task there and runs the same checks as /move. Pins are hard constraints on /reoptimize. DRAFT plans only."
+    ),
+    responses=_REVIEW_ERRORS,
+    dependencies=[Depends(require_writable_workspace)],
+)
+def pin_task(plan_id: str, request: PlanPinRequest):
+    return _review_call(
+        PlanReviewService.pin, plan_id, request.task_id, request.block_id, request.actor, request.note
+    )
+
+
+@router.post(
+    "/plans/{plan_id}/unpin",
+    response_model=PlanResponse,
+    summary="Unpin a Task",
+    description="Removes the task's pin; the task stays in its block. DRAFT plans only.",
+    responses=_REVIEW_ERRORS,
+    dependencies=[Depends(require_writable_workspace)],
+)
+def unpin_task(plan_id: str, request: PlanUnpinRequest):
+    return _review_call(PlanReviewService.unpin, plan_id, request.task_id, request.actor, request.note)
+
+
+@router.post(
+    "/plans/{plan_id}/move",
+    response_model=PlanResponse,
+    summary="Move a Task to Another Block",
+    description=(
+        "Moves the task to `new_block_id` if the block passes the candidate-model feasibility checks and the "
+        "plan's slot/crew capacity, incompatibility and precedence checks; otherwise 422 with the reasons. "
+        "Metrics are recomputed. Pinned tasks must be unpinned first. DRAFT plans only."
+    ),
+    responses=_REVIEW_ERRORS,
+    dependencies=[Depends(require_writable_workspace)],
+)
+def move_task(plan_id: str, request: PlanMoveRequest):
+    return _review_call(
+        PlanReviewService.move, plan_id, request.task_id, request.new_block_id, request.actor, request.note
+    )
+
+
+@router.post(
+    "/plans/{plan_id}/status",
+    response_model=PlanResponse,
+    summary="Change Plan Review Status",
+    description=(
+        "Allowed: DRAFT -> REVIEWED | REJECTED; REVIEWED -> APPROVED | REJECTED | DRAFT; REJECTED -> DRAFT. "
+        "APPROVED is final and read-only. Approving records `approved_by` and `approved_at`."
+    ),
+    responses={404: _REVIEW_ERRORS[404], 409: _REVIEW_ERRORS[409]},
+    dependencies=[Depends(require_writable_workspace)],
+)
+def change_plan_status(plan_id: str, request: PlanStatusRequest):
+    return _review_call(PlanReviewService.set_status, plan_id, request.status, request.actor, request.note)
+
+
+@router.post(
+    "/plans/{plan_id}/reoptimize",
+    response_model=PlanResponse,
+    summary="Re-optimise with Pins as Hard Constraints",
+    description=(
+        "Solves the plan's task set again with CP-SAT, with every pinned task fixed to its pinned block "
+        "(hard constraint, not the soft what-if bonus). The result is stored as a new DRAFT plan version "
+        "`<plan>-REOPT-NN` that keeps the pins and becomes the active plan. Not allowed on APPROVED plans."
+    ),
+    responses=_REVIEW_ERRORS,
+    dependencies=[Depends(require_writable_workspace)],
+)
+def reoptimize_plan(plan_id: str, request: PlanReoptimizeRequest | None = None):
+    request = request or PlanReoptimizeRequest()
+    return _review_call(PlanReviewService.reoptimize, plan_id, request.actor, request.note)

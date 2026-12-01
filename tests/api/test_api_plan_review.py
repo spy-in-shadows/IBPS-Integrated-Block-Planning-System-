@@ -1,0 +1,355 @@
+"""
+Planner review & approval workflow (task P07, deck step 9).
+
+A plan moves DRAFT -> REVIEWED -> APPROVED (or REJECTED). While DRAFT the planner can
+pin, unpin and move tasks; moves are checked against candidate feasibility and block
+capacity. Re-optimising keeps every pin as a hard constraint. Every action is logged.
+
+Demo-fixture facts used below: the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
+empty, and TASK-ENG-002 (scheduled in BLK-KP-NIGHT-02) and the unscheduled TASK-ENG-006
+both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+"""
+
+import csv
+import io
+import json
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
+if str(backend_dir) not in sys.path:
+    sys.path.insert(0, str(backend_dir))
+
+from app.main import app
+from app.services.state_service import WORKSPACE_HEADER
+
+FREE_BLOCK = "BLK-KP-ENG-EARLY"
+MOVABLE_TASK = "TASK-ENG-002"
+UNSCHEDULED_TASK = "TASK-ENG-006"
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, headers={WORKSPACE_HEADER: f"review-{uuid.uuid4().hex[:12]}"})
+
+
+def _plan(client):
+    res = client.get("/api/plans/latest")
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _block_of(plan, task_id):
+    for st in plan["scheduled_tasks"]:
+        if st["task_id"] == task_id:
+            return st["block_id"]
+    return None
+
+
+def _status(client, plan_id, status, actor="planner", note=None):
+    return client.post(f"/api/plans/{plan_id}/status", json={"status": status, "actor": actor, "note": note})
+
+
+# ---------------------------------------------------------------- status transitions
+
+def test_new_plan_is_draft_without_approver(client):
+    plan = _plan(client)
+    assert plan["status"] == "DRAFT"
+    assert plan["approved_by"] is None and plan["approved_at"] is None
+    assert plan["pinned_assignments"] == {} and plan["audit_log"] == []
+    registry = client.get("/api/plans/registry").json()
+    assert {item["status"] for item in registry} == {"DRAFT"}
+
+
+def test_draft_to_reviewed_to_approved_records_approver_and_audit(client):
+    plan_id = _plan(client)["plan_id"]
+
+    res = _status(client, plan_id, "REVIEWED", actor="R. Sharma", note="Checked crew rosters")
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "REVIEWED"
+    assert res.json()["approved_by"] is None
+
+    res = _status(client, plan_id, "APPROVED", actor="Sr. DEN Pune", note="Approved for week 49")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "APPROVED"
+    assert body["approved_by"] == "Sr. DEN Pune"
+    assert body["approved_at"] is not None
+    assert body["status_note"] == "Approved for week 49"
+
+    audit = client.get(f"/api/plans/{plan_id}/audit").json()
+    assert [(e["action"], e["actor"], e["before"], e["after"]) for e in audit] == [
+        ("STATUS_CHANGE", "R. Sharma", {"status": "DRAFT"}, {"status": "REVIEWED"}),
+        ("STATUS_CHANGE", "Sr. DEN Pune", {"status": "REVIEWED"}, {"status": "APPROVED"}),
+    ]
+    assert all(e["timestamp"] for e in audit)
+
+
+def test_draft_cannot_skip_review_and_approved_is_final(client):
+    plan_id = _plan(client)["plan_id"]
+    res = _status(client, plan_id, "APPROVED")
+    assert res.status_code == 409
+    assert "Allowed: REVIEWED, REJECTED" in res.json()["error"]["message"]
+
+    assert _status(client, plan_id, "REVIEWED").status_code == 200
+    assert _status(client, plan_id, "APPROVED").status_code == 200
+    for target in ("DRAFT", "REVIEWED", "REJECTED", "APPROVED"):
+        assert _status(client, plan_id, target).status_code == 409
+
+
+def test_reject_and_reopen_transitions(client):
+    plan_id = _plan(client)["plan_id"]
+    # DRAFT -> REJECTED -> DRAFT
+    res = _status(client, plan_id, "REJECTED", actor="Sr. DEN", note="Too many night blocks")
+    assert res.status_code == 200 and res.json()["status"] == "REJECTED"
+    assert res.json()["status_note"] == "Too many night blocks"
+    assert res.json()["approved_by"] is None
+    assert _status(client, plan_id, "REVIEWED").status_code == 409  # must reopen first
+    assert _status(client, plan_id, "DRAFT").json()["status"] == "DRAFT"
+    # DRAFT -> REVIEWED -> DRAFT (sent back) -> REVIEWED -> REJECTED
+    assert _status(client, plan_id, "REVIEWED").status_code == 200
+    assert _status(client, plan_id, "DRAFT").json()["status"] == "DRAFT"
+    assert _status(client, plan_id, "REVIEWED").status_code == 200
+    assert _status(client, plan_id, "REJECTED").json()["status"] == "REJECTED"
+    assert len(client.get(f"/api/plans/{plan_id}/audit").json()) == 6
+
+
+def test_approved_and_reviewed_plans_are_read_only(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    assert _status(client, plan_id, "REVIEWED").status_code == 200
+    edits = [
+        ("pin", {"task_id": MOVABLE_TASK}),
+        ("unpin", {"task_id": MOVABLE_TASK}),
+        ("move", {"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}),
+    ]
+    for path, body in edits:
+        assert client.post(f"/api/plans/{plan_id}/{path}", json=body).status_code == 409
+
+    assert _status(client, plan_id, "APPROVED").status_code == 200
+    for path, body in edits:
+        assert client.post(f"/api/plans/{plan_id}/{path}", json=body).status_code == 409
+    assert client.post(f"/api/plans/{plan_id}/reoptimize", json={}).status_code == 409
+    assert _block_of(client.get(f"/api/plans/{plan_id}/review").json(), MOVABLE_TASK) == _block_of(plan, MOVABLE_TASK)
+
+
+# ---------------------------------------------------------------- moves
+
+def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    res = client.post(
+        f"/api/plans/{plan_id}/move",
+        json={"task_id": "TASK-ENG-001", "new_block_id": "BLK-CK-NIGHT-02", "actor": "planner"},
+    )
+    assert res.status_code == 422
+    error = res.json()["error"]
+    assert "rejected" in error["message"]
+    assert any(r.startswith("CORRIDOR_MISMATCH") for r in error["reasons"])  # candidate-model feasibility
+
+    after = client.get(f"/api/plans/{plan_id}/review").json()
+    assert after["scheduled_tasks"] == plan["scheduled_tasks"]
+    assert after["audit_log"] == []
+
+
+def test_move_into_full_block_reports_capacity(client):
+    # Fill BLK-KP-ENG-EARLY (2 slots, 6 crew) with TASK-ENG-002 (3 crew) and TASK-ENG-006 (2 crew),
+    # then try the unscheduled TASK-ENG-HEAVY-009 (4 crew): no slot and not enough crew left.
+    plan_id = _plan(client)["plan_id"]
+    for task_id in (MOVABLE_TASK, UNSCHEDULED_TASK):
+        res = client.post(f"/api/plans/{plan_id}/move", json={"task_id": task_id, "new_block_id": FREE_BLOCK})
+        assert res.status_code == 200, res.text
+
+    res = client.post(
+        f"/api/plans/{plan_id}/move",
+        json={"task_id": "TASK-ENG-HEAVY-009", "new_block_id": FREE_BLOCK},
+    )
+    assert res.status_code == 422
+    reasons = res.json()["error"]["reasons"]
+    assert any(r.startswith("BLOCK_SLOTS_FULL") for r in reasons)
+    assert any(r.startswith("CREW_CAPACITY_EXCEEDED") for r in reasons)
+    assert not any(r.startswith("CORRIDOR_MISMATCH") for r in reasons)  # feasible pair, capacity only
+
+    options = client.get(f"/api/plans/{plan_id}/tasks/TASK-ENG-HEAVY-009/feasible-blocks").json()
+    free = next(o for o in options if o["block_id"] == FREE_BLOCK)
+    assert not free["feasible"] and free["reasons"] == reasons
+
+
+def test_feasible_move_updates_plan_metrics_and_audit(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    old_block = _block_of(plan, MOVABLE_TASK)
+
+    options = client.get(f"/api/plans/{plan_id}/tasks/{MOVABLE_TASK}/feasible-blocks").json()
+    by_id = {o["block_id"]: o for o in options}
+    assert by_id[FREE_BLOCK]["feasible"] and by_id[FREE_BLOCK]["reasons"] == []
+    assert by_id[old_block]["is_current"]
+
+    res = client.post(
+        f"/api/plans/{plan_id}/move",
+        json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK, "actor": "A. Patil", "note": "Free night block"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert _block_of(body, MOVABLE_TASK) == FREE_BLOCK
+    assert FREE_BLOCK in body["blocks_used"]
+    assert body["metrics"]["blocks_used_count"] == plan["metrics"]["blocks_used_count"] + 1
+    assert body["metrics"]["total_block_hours"] > plan["metrics"]["total_block_hours"]
+    assert any("Adjusted by the planner" in w for w in body["warnings"])
+
+    (entry,) = body["audit_log"]
+    assert entry["action"] == "MOVE" and entry["actor"] == "A. Patil" and entry["task_id"] == MOVABLE_TASK
+    assert entry["before"] == {"block_id": old_block} and entry["after"] == {"block_id": FREE_BLOCK}
+    assert entry["note"] == "Free night block"
+
+    # The active plan (dashboard, latest, exports) sees the change.
+    assert _block_of(_plan(client), MOVABLE_TASK) == FREE_BLOCK
+
+
+def test_move_unknown_ids_return_404(client):
+    plan_id = _plan(client)["plan_id"]
+    assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": "NOPE", "new_block_id": FREE_BLOCK}).status_code == 404
+    assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": "NOPE"}).status_code == 404
+    assert client.post("/api/plans/PLAN-NOPE/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 404
+
+
+# ---------------------------------------------------------------- pins
+
+def test_pin_unpin_and_pinned_task_cannot_move(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    current = _block_of(plan, MOVABLE_TASK)
+
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK, "actor": "planner"})
+    assert res.status_code == 200, res.text
+    assert res.json()["pinned_assignments"] == {MOVABLE_TASK: current}
+
+    res = client.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK})
+    assert res.status_code == 422
+    assert any(r.startswith("TASK_PINNED") for r in res.json()["error"]["reasons"])
+
+    res = client.post(f"/api/plans/{plan_id}/unpin", json={"task_id": MOVABLE_TASK})
+    assert res.status_code == 200 and res.json()["pinned_assignments"] == {}
+    assert client.post(f"/api/plans/{plan_id}/unpin", json={"task_id": MOVABLE_TASK}).status_code == 422
+
+    actions = [(e["action"], e["before"], e["after"]) for e in client.get(f"/api/plans/{plan_id}/audit").json()]
+    assert actions == [
+        ("PIN", {"block_id": current, "pinned_block_id": None}, {"block_id": current, "pinned_block_id": current}),
+        ("UNPIN", {"pinned_block_id": current}, {"pinned_block_id": None}),
+    ]
+
+
+def test_pin_unscheduled_task_into_free_block(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    assert UNSCHEDULED_TASK in plan["unscheduled_tasks"]
+
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": UNSCHEDULED_TASK})
+    assert res.status_code == 422  # no block to pin to yet
+    assert res.json()["error"]["reasons"][0].startswith("TASK_NOT_SCHEDULED")
+
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": UNSCHEDULED_TASK, "block_id": FREE_BLOCK})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert _block_of(body, UNSCHEDULED_TASK) == FREE_BLOCK
+    assert UNSCHEDULED_TASK not in body["unscheduled_tasks"]
+    assert body["scheduled_tasks_count"] == plan["scheduled_tasks_count"] + 1
+
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": "TASK-ENG-001", "block_id": "BLK-CK-NIGHT-02"})
+    assert res.status_code == 422
+    assert any(r.startswith("CORRIDOR_MISMATCH") for r in res.json()["error"]["reasons"])
+
+
+# ---------------------------------------------------------------- re-optimise
+
+def test_hard_pin_is_respected_after_reoptimize(client):
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    original_block = _block_of(plan, MOVABLE_TASK)
+    assert original_block != FREE_BLOCK
+
+    # Without a pin, re-optimising puts the moved task back where the optimizer prefers it.
+    assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 200
+    unpinned = client.post(f"/api/plans/{plan_id}/reoptimize", json={"actor": "planner"})
+    assert unpinned.status_code == 200, unpinned.text
+    assert _block_of(unpinned.json(), MOVABLE_TASK) != FREE_BLOCK
+
+    # With the pin as a hard constraint it stays in the pinned block.
+    assert client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK, "actor": "planner"}).status_code == 200
+    res = client.post(f"/api/plans/{plan_id}/reoptimize", json={"actor": "R. Sharma", "note": "Keep early block"})
+    assert res.status_code == 200, res.text
+    new_plan = res.json()
+    assert _block_of(new_plan, MOVABLE_TASK) == FREE_BLOCK
+    assert new_plan["pinned_assignments"] == {MOVABLE_TASK: FREE_BLOCK}
+    assert new_plan["solver_status"] in ("OPTIMAL", "FEASIBLE")
+    assert new_plan["status"] == "DRAFT"
+    assert new_plan["plan_id"].startswith(f"{plan_id}-REOPT-")
+    pinned_row = next(st for st in new_plan["scheduled_tasks"] if st["task_id"] == MOVABLE_TASK)
+    assert "Pinned by planner" in pinned_row["explanation"]
+
+    # New version is registered and active; both plans log the re-optimisation.
+    assert _plan(client)["plan_id"] == new_plan["plan_id"]
+    registry = {item["plan_id"]: item for item in client.get("/api/plans/registry").json()}
+    assert registry[new_plan["plan_id"]]["is_active"]
+    (created,) = new_plan["audit_log"]
+    assert created["action"] == "CREATED_BY_REOPTIMIZE" and created["actor"] == "R. Sharma"
+    assert created["before"]["plan_id"] == plan_id and created["after"]["hard_pins"] == 1
+    source_actions = [e["action"] for e in client.get(f"/api/plans/{plan_id}/audit").json()]
+    assert source_actions == ["MOVE", "REOPTIMIZE", "PIN", "REOPTIMIZE"]
+
+    # Re-optimising the new version keeps the plan-id root short.
+    again = client.post(f"/api/plans/{new_plan['plan_id']}/reoptimize").json()
+    assert again["plan_id"].count("-REOPT-") == 1
+    assert _block_of(again, MOVABLE_TASK) == FREE_BLOCK
+
+
+# ---------------------------------------------------------------- exports & access
+
+def test_exports_include_status_and_approver(client):
+    plan_id = _plan(client)["plan_id"]
+    client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK})
+    _status(client, plan_id, "REVIEWED")
+    _status(client, plan_id, "APPROVED", actor="Sr. DEN Pune", note="OK")
+
+    rows = list(csv.reader(io.StringIO(client.get(f"/api/plans/{plan_id}/export/csv").text)))
+    meta = {r[0]: r[1] for r in rows if len(r) >= 2 and r[0].startswith("#")}
+    assert meta["# Plan Status"] == "APPROVED"
+    assert meta["# Approved By"] == "Sr. DEN Pune"
+    assert meta["# Approved At"]
+    assert meta["# Status Note"] == "OK"
+    header = next(r for r in rows if r and r[0] == "Task ID")
+    assert header[-1] == "Pinned By Planner"
+    pinned = [r for r in rows if r and r[0] == MOVABLE_TASK]
+    assert pinned and pinned[0][-1] == "YES"
+
+    payload = json.loads(client.get(f"/api/plans/{plan_id}/export/json").text)
+    assert payload["status"] == "APPROVED"
+    assert payload["approved_by"] == "Sr. DEN Pune"
+    assert payload["approved_at"]
+    assert payload["pinned_assignments"] == {MOVABLE_TASK: _block_of(_plan(client), MOVABLE_TASK)}
+    assert [e["action"] for e in payload["audit_log"]] == ["PIN", "STATUS_CHANGE", "STATUS_CHANGE"]
+
+    latest = json.loads(client.get("/api/plans/export/json").text)
+    assert latest["status"] == "APPROVED"
+
+
+def test_shared_read_only_workspace_rejects_review_actions():
+    anon = TestClient(app)
+    plan_id = anon.get("/api/plans/latest").json()["plan_id"]
+    assert anon.post(f"/api/plans/{plan_id}/status", json={"status": "REVIEWED"}).status_code == 403
+    assert anon.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK}).status_code == 403
+    assert anon.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 403
+    assert anon.post(f"/api/plans/{plan_id}/reoptimize", json={}).status_code == 403
+    # Reads still work.
+    assert anon.get(f"/api/plans/{plan_id}/audit").status_code == 200
+    assert anon.get(f"/api/plans/{plan_id}/tasks/{MOVABLE_TASK}/feasible-blocks").status_code == 200
+
+
+def test_actor_is_validated(client):
+    plan_id = _plan(client)["plan_id"]
+    assert _status(client, plan_id, "REVIEWED", actor="").status_code == 422
+    assert client.post(f"/api/plans/{plan_id}/status", json={"status": "DONE"}).status_code == 422

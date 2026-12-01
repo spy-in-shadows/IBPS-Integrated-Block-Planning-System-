@@ -13,16 +13,18 @@ logger = logging.getLogger("ibps.api")
 
 
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": {
-                "status_code": exc.status_code,
-                "message": exc.detail,
-                "path": str(request.url.path),
-            }
-        },
-    )
+    error = {
+        "status_code": exc.status_code,
+        "message": exc.detail,
+        "path": str(request.url.path),
+    }
+    # Structured detail ({"message": ..., "reasons": [...]}) keeps "message" a string
+    # and adds the reasons list next to it.
+    if isinstance(exc.detail, dict) and "message" in exc.detail:
+        error["message"] = exc.detail["message"]
+        if "reasons" in exc.detail:
+            error["reasons"] = exc.detail["reasons"]
+    return JSONResponse(status_code=exc.status_code, content={"error": error})
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

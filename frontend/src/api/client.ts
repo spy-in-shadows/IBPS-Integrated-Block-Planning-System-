@@ -51,11 +51,14 @@ export function withWorkspaceQuery(url: string): string {
 
 export class ApiError extends Error {
   public status: number;
+  /** Failed checks sent with some errors (for example a rejected plan move). */
+  public reasons: string[];
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, reasons: string[] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.reasons = reasons;
   }
 }
 
@@ -67,11 +70,13 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
   });
   if (!resp.ok) {
     let msg = `HTTP ${resp.status}`;
+    let reasons: string[] = [];
     try {
       const err = await resp.json();
       msg = err?.error?.message ?? err?.detail ?? msg;
+      if (Array.isArray(err?.error?.reasons)) reasons = err.error.reasons.map(String);
     } catch {}
-    throw new ApiError(resp.status, msg);
+    throw new ApiError(resp.status, msg, reasons);
   }
   return resp.json() as Promise<T>;
 }

@@ -45,6 +45,11 @@ class ExportService:
         writer.writerow(["# Generated At", plan.generated_at.isoformat()])
         writer.writerow(["# Horizon", plan.horizon.value])
         writer.writerow(["# Solver Status", plan.solver_status.value])
+        writer.writerow(["# Plan Status", plan.status.value])
+        writer.writerow(["# Approved By", plan.approved_by or ""])
+        writer.writerow(["# Approved At", plan.approved_at.isoformat() if plan.approved_at else ""])
+        writer.writerow(["# Status Note", plan.status_note or ""])
+        writer.writerow(["# Pinned Tasks", len(plan.pinned_assignments)])
         writer.writerow(["# Total Tasks", plan.metrics.total_tasks])
         writer.writerow(["# Scheduled Tasks", plan.metrics.scheduled_tasks_count])
         writer.writerow(["# Unscheduled Tasks", plan.metrics.unscheduled_tasks_count])
@@ -69,6 +74,7 @@ class ExportService:
             "Crew Allocated",
             "Status",
             "Assignment Explanation",
+            "Pinned By Planner",
         ])
 
         for st in sorted(plan.scheduled_tasks, key=lambda x: (x.block_id, x.scheduled_start)):
@@ -102,6 +108,7 @@ class ExportService:
                 crew,
                 st.status.value,
                 st.explanation,
+                "YES" if plan.pinned_assignments.get(st.task_id) == st.block_id else "",
             ])
 
         writer.writerow([])

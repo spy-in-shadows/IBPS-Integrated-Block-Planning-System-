@@ -1,0 +1,462 @@
+"""
+Plan Review Service - the planner's review, adjustment and approval step.
+
+A plan moves DRAFT -> REVIEWED -> APPROVED (or REJECTED). While it is a DRAFT the
+planner can pin a task to a block, unpin it, or move it to another block. A move is
+only applied when the target block passes the same checks the optimizer enforces:
+the candidate-model feasibility checks (corridor, department, duration, time window,
+crew per task, safety, premium trains) plus the plan-level checks (task slots, crew
+capacity, incompatible tasks, precedence). Re-optimising a plan solves it again with
+every pin as a hard constraint and stores the result as a new DRAFT plan version.
+
+Every action is written to the plan's audit log (who, what, when, before/after).
+"""
+
+from datetime import datetime
+from typing import Dict, List, Optional
+
+from app.domain.enums import PlanStatus, SolverStatus, TaskStatus
+from app.domain.models import BlockPlan, BlockWindow, MaintenanceTask, PlanAuditEntry, ScheduledTask
+from app.metrics.evaluator import MetricsEvaluator
+from app.optimization.candidate_model import CandidateModel
+from app.optimization.optimizer import BlockPlanOptimizer
+from app.schemas.plans import FeasibleBlockOption, PlanResponse
+from app.services.plan_service import PlanService
+from app.services.state_service import StateService, get_state
+
+
+# Allowed status transitions. APPROVED is final: an approved plan is read-only.
+ALLOWED_TRANSITIONS: Dict[PlanStatus, List[PlanStatus]] = {
+    PlanStatus.DRAFT: [PlanStatus.REVIEWED, PlanStatus.REJECTED],
+    PlanStatus.REVIEWED: [PlanStatus.APPROVED, PlanStatus.REJECTED, PlanStatus.DRAFT],
+    PlanStatus.REJECTED: [PlanStatus.DRAFT],
+    PlanStatus.APPROVED: [],
+}
+
+MANUAL_EDIT_WARNING = (
+    "Adjusted by the planner after the solve: solver status, objective value and objective "
+    "breakdown describe the original solver output; metrics are recomputed for the edited plan."
+)
+
+
+class PlanReviewError(Exception):
+    """A review action that cannot be applied. Routes turn it into an HTTP error."""
+
+    def __init__(self, status_code: int, message: str, reasons: Optional[List[str]] = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+        self.reasons = reasons or []
+
+
+def _now() -> datetime:
+    return datetime.now()
+
+
+def _plan_type(plan: BlockPlan) -> str:
+    return "baseline" if plan.plan_id.startswith("PLAN-BASELINE") else "optimized"
+
+
+def _get_plan(state: StateService, plan_id: str) -> BlockPlan:
+    plan = state.get_plan_by_id(plan_id)
+    if plan is None:
+        raise PlanReviewError(404, f"Plan '{plan_id}' not found.")
+    return plan
+
+
+def _require_draft(plan: BlockPlan) -> None:
+    if plan.status != PlanStatus.DRAFT:
+        raise PlanReviewError(
+            409,
+            f"Plan '{plan.plan_id}' is {plan.status.value}; pins and moves are only allowed on a DRAFT plan.",
+        )
+
+
+def _task_map(state: StateService, plan: BlockPlan) -> Dict[str, MaintenanceTask]:
+    return {t.task_id: t for t in state.get_tasks_for_plan(plan.plan_id)}
+
+
+def _block_map(state: StateService) -> Dict[str, BlockWindow]:
+    return {b.block_id: b for b in state.blocks}
+
+
+def _require_task(tasks: Dict[str, MaintenanceTask], plan: BlockPlan, task_id: str) -> MaintenanceTask:
+    task = tasks.get(task_id)
+    if task is None:
+        raise PlanReviewError(404, f"Task '{task_id}' is not part of plan '{plan.plan_id}'.")
+    return task
+
+
+def _require_block(blocks: Dict[str, BlockWindow], block_id: str) -> BlockWindow:
+    block = blocks.get(block_id)
+    if block is None:
+        raise PlanReviewError(404, f"Block '{block_id}' not found.")
+    return block
+
+
+def _current_block(plan: BlockPlan, task_id: str) -> Optional[str]:
+    for st in plan.scheduled_tasks:
+        if st.task_id == task_id:
+            return st.block_id
+    return None
+
+
+def _audit(
+    plan: BlockPlan,
+    actor: str,
+    action: str,
+    task_id: Optional[str] = None,
+    before: Optional[dict] = None,
+    after: Optional[dict] = None,
+    note: Optional[str] = None,
+) -> None:
+    plan.audit_log.append(
+        PlanAuditEntry(
+            timestamp=_now(),
+            actor=actor,
+            action=action,
+            task_id=task_id,
+            before=before or {},
+            after=after or {},
+            note=note,
+        )
+    )
+
+
+def check_assignment(
+    state: StateService,
+    plan: BlockPlan,
+    task: MaintenanceTask,
+    block: BlockWindow,
+    tasks: Dict[str, MaintenanceTask],
+    blocks: Dict[str, BlockWindow],
+    candidate_model: Optional[CandidateModel] = None,
+) -> List[str]:
+    """Reasons why `task` cannot be placed in `block` in this plan (empty list = allowed).
+
+    The task's own current assignment is ignored, so this answers "what if it moved there".
+    """
+    if candidate_model is None:
+        candidate_model = CandidateModel(list(tasks.values()), state.blocks, state.trains, state.goods)
+    evaluation = candidate_model.evaluate_pair(task, block)
+    reasons = [] if evaluation.feasible else list(evaluation.reasons)
+
+    others = [
+        st for st in plan.scheduled_tasks
+        if st.block_id == block.block_id and st.task_id != task.task_id
+    ]
+
+    # Plan-level capacity checks (same as optimizer constraints 2 and 3).
+    if len(others) + 1 > block.available_capacity:
+        reasons.append(
+            f"BLOCK_SLOTS_FULL: Block '{block.block_id}' already holds {len(others)} of "
+            f"{block.available_capacity} task slots"
+        )
+    crew_used = sum(tasks[st.task_id].crew_required for st in others if st.task_id in tasks)
+    if crew_used + task.crew_required > block.resource_capacity:
+        reasons.append(
+            f"CREW_CAPACITY_EXCEEDED: Block '{block.block_id}' has {crew_used} of {block.resource_capacity} "
+            f"crew in use; task needs {task.crew_required} more"
+        )
+
+    # Incompatible tasks may not share a block (constraint 5, either direction).
+    for st in others:
+        other = tasks.get(st.task_id)
+        if other is None:
+            continue
+        if other.task_id in task.incompatible_tasks or task.task_id in other.incompatible_tasks:
+            reasons.append(
+                f"INCOMPATIBLE_TASK_IN_BLOCK: Task '{other.task_id}' in block '{block.block_id}' "
+                f"cannot share a block with '{task.task_id}'"
+            )
+
+    # Precedence (constraint 4): predecessors scheduled and finished before this block starts,
+    # and scheduled successors start after this block ends.
+    assignment = {st.task_id: st.block_id for st in plan.scheduled_tasks if st.task_id != task.task_id}
+    for pred_id in task.precedence:
+        if pred_id not in tasks:
+            continue
+        pred_block_id = assignment.get(pred_id)
+        if pred_block_id is None:
+            reasons.append(f"PREDECESSOR_UNSCHEDULED: Predecessor '{pred_id}' is not scheduled in this plan")
+            continue
+        pred_block = blocks.get(pred_block_id)
+        if pred_block is not None and block.start_time < pred_block.end_time:
+            reasons.append(
+                f"PRECEDENCE_VIOLATION: Predecessor '{pred_id}' in block '{pred_block_id}' ends "
+                f"{pred_block.end_time} after block '{block.block_id}' starts {block.start_time}"
+            )
+    for succ in tasks.values():
+        if task.task_id not in succ.precedence:
+            continue
+        succ_block_id = assignment.get(succ.task_id)
+        succ_block = blocks.get(succ_block_id) if succ_block_id else None
+        if succ_block is not None and succ_block.start_time < block.end_time:
+            reasons.append(
+                f"SUCCESSOR_CONFLICT: Successor '{succ.task_id}' in block '{succ_block_id}' starts "
+                f"{succ_block.start_time} before block '{block.block_id}' ends {block.end_time}"
+            )
+    return reasons
+
+
+def _apply_assignment(
+    state: StateService,
+    plan: BlockPlan,
+    task: MaintenanceTask,
+    block: BlockWindow,
+    tasks: Dict[str, MaintenanceTask],
+    explanation: str,
+) -> None:
+    """Put `task` in `block` and recompute the plan's metrics."""
+    plan.scheduled_tasks = [st for st in plan.scheduled_tasks if st.task_id != task.task_id]
+    plan.scheduled_tasks.append(
+        ScheduledTask(
+            task_id=task.task_id,
+            block_id=block.block_id,
+            scheduled_start=block.start_time,
+            scheduled_end=block.end_time,
+            status=TaskStatus.SCHEDULED,
+            explanation=explanation,
+        )
+    )
+    evaluator = MetricsEvaluator(list(tasks.values()), state.blocks, state.trains, state.goods)
+    evaluator.evaluate_plan(plan)  # also refreshes blocks_used and unscheduled_tasks
+    if MANUAL_EDIT_WARNING not in plan.warnings:
+        plan.warnings.append(MANUAL_EDIT_WARNING)
+
+
+class PlanReviewService:
+    @staticmethod
+    def to_response(plan: BlockPlan) -> PlanResponse:
+        return PlanService._to_plan_response(plan, _plan_type(plan))
+
+    @staticmethod
+    def get_plan(plan_id: str) -> PlanResponse:
+        state = get_state()
+        return PlanReviewService.to_response(_get_plan(state, plan_id))
+
+    @staticmethod
+    def feasible_blocks(plan_id: str, task_id: str) -> List[FeasibleBlockOption]:
+        """Every block with the reasons a move of `task_id` there would be rejected."""
+        state = get_state()
+        plan = _get_plan(state, plan_id)
+        tasks = _task_map(state, plan)
+        task = _require_task(tasks, plan, task_id)
+        blocks = _block_map(state)
+        candidate_model = CandidateModel(list(tasks.values()), state.blocks, state.trains, state.goods)
+        current = _current_block(plan, task_id)
+        options = []
+        for block in state.blocks:
+            reasons = check_assignment(state, plan, task, block, tasks, blocks, candidate_model)
+            options.append(
+                FeasibleBlockOption(
+                    block_id=block.block_id,
+                    corridor_id=block.corridor_id,
+                    start_time=block.start_time,
+                    end_time=block.end_time,
+                    feasible=not reasons,
+                    is_current=block.block_id == current,
+                    reasons=reasons,
+                )
+            )
+        return options
+
+    @staticmethod
+    def move(plan_id: str, task_id: str, new_block_id: str, actor: str, note: Optional[str] = None) -> PlanResponse:
+        state = get_state()
+        with state._lock:
+            plan = _get_plan(state, plan_id)
+            _require_draft(plan)
+            tasks = _task_map(state, plan)
+            blocks = _block_map(state)
+            task = _require_task(tasks, plan, task_id)
+            block = _require_block(blocks, new_block_id)
+            current = _current_block(plan, task_id)
+
+            reasons: List[str] = []
+            if current == new_block_id:
+                reasons.append(f"ALREADY_IN_BLOCK: Task '{task_id}' is already in block '{new_block_id}'")
+            pinned_to = plan.pinned_assignments.get(task_id)
+            if pinned_to is not None:
+                reasons.append(f"TASK_PINNED: Task '{task_id}' is pinned to block '{pinned_to}'; unpin it first")
+            reasons += check_assignment(state, plan, task, block, tasks, blocks)
+            if reasons:
+                raise PlanReviewError(422, f"Move of task '{task_id}' to block '{new_block_id}' rejected.", reasons)
+
+            _apply_assignment(
+                state, plan, task, block, tasks,
+                explanation=f"Moved by {actor} from {current or 'UNSCHEDULED'} to {new_block_id} during plan review.",
+            )
+            _audit(
+                plan, actor, "MOVE", task_id,
+                before={"block_id": current},
+                after={"block_id": new_block_id},
+                note=note,
+            )
+            return PlanReviewService.to_response(plan)
+
+    @staticmethod
+    def pin(
+        plan_id: str, task_id: str, block_id: Optional[str], actor: str, note: Optional[str] = None
+    ) -> PlanResponse:
+        state = get_state()
+        with state._lock:
+            plan = _get_plan(state, plan_id)
+            _require_draft(plan)
+            tasks = _task_map(state, plan)
+            blocks = _block_map(state)
+            task = _require_task(tasks, plan, task_id)
+            current = _current_block(plan, task_id)
+            target = block_id or current
+            if target is None:
+                raise PlanReviewError(
+                    422,
+                    f"Task '{task_id}' is not scheduled; give a block_id to pin it.",
+                    [f"TASK_NOT_SCHEDULED: Task '{task_id}' has no block in plan '{plan_id}'"],
+                )
+            block = _require_block(blocks, target)
+            previous_pin = plan.pinned_assignments.get(task_id)
+
+            if target != current:
+                # Pinning to another block places the task there: same checks as a move.
+                reasons = check_assignment(state, plan, task, block, tasks, blocks)
+                if reasons:
+                    raise PlanReviewError(422, f"Pin of task '{task_id}' to block '{target}' rejected.", reasons)
+                _apply_assignment(
+                    state, plan, task, block, tasks,
+                    explanation=f"Pinned by {actor} to {target} (moved from {current or 'UNSCHEDULED'}) during plan review.",
+                )
+            plan.pinned_assignments[task_id] = target
+            _audit(
+                plan, actor, "PIN", task_id,
+                before={"block_id": current, "pinned_block_id": previous_pin},
+                after={"block_id": target, "pinned_block_id": target},
+                note=note,
+            )
+            return PlanReviewService.to_response(plan)
+
+    @staticmethod
+    def unpin(plan_id: str, task_id: str, actor: str, note: Optional[str] = None) -> PlanResponse:
+        state = get_state()
+        with state._lock:
+            plan = _get_plan(state, plan_id)
+            _require_draft(plan)
+            previous_pin = plan.pinned_assignments.get(task_id)
+            if previous_pin is None:
+                raise PlanReviewError(
+                    422,
+                    f"Task '{task_id}' is not pinned in plan '{plan_id}'.",
+                    [f"TASK_NOT_PINNED: Task '{task_id}' has no pin"],
+                )
+            del plan.pinned_assignments[task_id]
+            _audit(
+                plan, actor, "UNPIN", task_id,
+                before={"pinned_block_id": previous_pin},
+                after={"pinned_block_id": None},
+                note=note,
+            )
+            return PlanReviewService.to_response(plan)
+
+    @staticmethod
+    def set_status(plan_id: str, new_status: PlanStatus, actor: str, note: Optional[str] = None) -> PlanResponse:
+        state = get_state()
+        with state._lock:
+            plan = _get_plan(state, plan_id)
+            allowed = ALLOWED_TRANSITIONS[plan.status]
+            if new_status not in allowed:
+                allowed_txt = ", ".join(s.value for s in allowed) or "none (APPROVED is final)"
+                raise PlanReviewError(
+                    409,
+                    f"Cannot change plan '{plan_id}' from {plan.status.value} to {new_status.value}. "
+                    f"Allowed: {allowed_txt}.",
+                )
+            before = {"status": plan.status.value}
+            plan.status = new_status
+            plan.status_note = note
+            if new_status == PlanStatus.APPROVED:
+                plan.approved_by = actor
+                plan.approved_at = _now()
+            _audit(
+                plan, actor, "STATUS_CHANGE",
+                before=before,
+                after={"status": new_status.value},
+                note=note,
+            )
+            return PlanReviewService.to_response(plan)
+
+    @staticmethod
+    def reoptimize(plan_id: str, actor: str, note: Optional[str] = None) -> PlanResponse:
+        """Solve the plan again with every pin as a hard constraint; store it as a new DRAFT version."""
+        state = get_state()
+        with state._lock:
+            source = _get_plan(state, plan_id)
+            if source.status == PlanStatus.APPROVED:
+                raise PlanReviewError(409, f"Plan '{plan_id}' is APPROVED and read-only; it cannot be re-optimised.")
+            tasks = list(state.get_tasks_for_plan(plan_id))
+            task_map = {t.task_id: t for t in tasks}
+            blocks = _block_map(state)
+            pins = dict(source.pinned_assignments)
+            hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
+            block_list, trains, goods = list(state.blocks), list(state.trains), list(state.goods)
+
+        # Every pin must be a feasible candidate pair, or CP-SAT has no solution.
+        candidate_model = CandidateModel(tasks, block_list, trains, goods)
+        reasons: List[str] = []
+        for t_id, b_id in pins.items():
+            if t_id not in task_map or b_id not in blocks:
+                reasons.append(f"UNKNOWN_PIN: Pin {t_id} -> {b_id} refers to a missing task or block")
+                continue
+            evaluation = candidate_model.evaluate_pair(task_map[t_id], blocks[b_id])
+            if not evaluation.feasible:
+                reasons += [f"PIN {t_id} -> {b_id}: {r}" for r in evaluation.reasons]
+        if reasons:
+            raise PlanReviewError(422, "Pinned assignments are not feasible; unpin them and retry.", reasons)
+
+        # Solve outside the workspace lock: it can take seconds on large datasets.
+        optimizer = BlockPlanOptimizer(tasks, block_list, trains, goods)
+        new_plan = optimizer.solve(
+            horizon=source.horizon,
+            enable_objective=True,
+            hard_pins=pins,
+            solution_hint=hint,
+        )
+        placed = {st.task_id: st.block_id for st in new_plan.scheduled_tasks}
+        broken = [f"{t} -> {b}" for t, b in pins.items() if placed.get(t) != b]
+        if new_plan.solver_status not in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE) or broken:
+            raise PlanReviewError(
+                422,
+                "Re-optimisation found no plan that keeps every pin.",
+                [f"SOLVER_STATUS: {new_plan.solver_status.value}"]
+                + [f"PIN_NOT_HONOURED: {b}" for b in broken]
+                + new_plan.warnings,
+            )
+
+        MetricsEvaluator(tasks, block_list, trains, goods).evaluate_plan(new_plan)
+
+        with state._lock:
+            root_id = source.plan_id.split("-REOPT-")[0]
+            new_plan.plan_id = f"{root_id}-REOPT-{state.next_plan_sequence():02d}"
+            new_plan.pinned_assignments = pins
+            new_plan.status = PlanStatus.DRAFT
+            moved = sorted(t for t, b in placed.items() if hint.get(t) != b)
+            summary_before = {
+                "plan_id": source.plan_id,
+                "scheduled_tasks_count": len(source.scheduled_tasks),
+                "total_block_hours": round(source.metrics.total_block_hours, 2),
+            }
+            summary_after = {
+                "plan_id": new_plan.plan_id,
+                "scheduled_tasks_count": len(new_plan.scheduled_tasks),
+                "total_block_hours": round(new_plan.metrics.total_block_hours, 2),
+                "hard_pins": len(pins),
+                "tasks_changed": moved,
+            }
+            _audit(new_plan, actor, "CREATED_BY_REOPTIMIZE", before=summary_before, after=summary_after, note=note)
+            _audit(source, actor, "REOPTIMIZE", before=summary_before, after=summary_after, note=note)
+            state.register_plan(new_plan, tasks=tasks, make_active=True)
+            return PlanReviewService.to_response(new_plan)
+
+    @staticmethod
+    def audit_log(plan_id: str) -> List[PlanAuditEntry]:
+        state = get_state()
+        return list(_get_plan(state, plan_id).audit_log)

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Sidebar } from './components/Sidebar';
+import { PlanReviewPanel } from './components/PlanReview';
 import {
   Card,
   CardHeader,
@@ -1394,6 +1395,13 @@ function PlanningPage() {
     });
   }, []);
 
+  // Review actions change the plan (moves recompute its metrics; re-optimise makes a new
+  // active version), so refresh the comparison too.
+  const handleReviewChange = (plan: PlanResponse) => {
+    setOptimized(plan);
+    fetchPlanComparison().then(setComparison).catch(() => undefined);
+  };
+
   const generate = async () => {
     setLoading(true);
     setError(null);
@@ -1473,6 +1481,8 @@ function PlanningPage() {
         <PlanCard title="IBPS Optimized Plan" plan={optimized} />
       </div>
 
+      <PlanReviewPanel plan={optimized} onPlanChange={handleReviewChange} />
+
       {comparison && (
         <Card>
           <CardHeader title="Plan Comparison Analysis" sub={`${comparison.baseline_plan_id} vs ${comparison.optimized_plan_id}`} />
@@ -1495,6 +1505,11 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
 
   const items = [
     { label: 'Status', value: plan.solver_status, tone: plan.solver_status === 'OPTIMAL' ? ('success' as const) : ('default' as const) },
+    {
+      label: 'Review',
+      value: plan.status,
+      tone: plan.status === 'APPROVED' ? ('success' as const) : plan.status === 'REJECTED' ? ('danger' as const) : ('default' as const),
+    },
     { label: 'Objective Score', value: plan.objective_value?.toFixed(0) ?? 'NA' },
     { label: 'Scheduled Tasks', value: plan.scheduled_tasks_count },
     { label: 'Unscheduled Tasks', value: plan.unscheduled_tasks_count },

@@ -41,6 +41,12 @@ class PlanService:
             wall_time_seconds=plan.wall_time_seconds,
             model_build_seconds=plan.model_build_seconds,
             optimality_gap_pct=plan.optimality_gap_pct,
+            status=plan.status,
+            approved_by=plan.approved_by,
+            approved_at=plan.approved_at,
+            status_note=plan.status_note,
+            pinned_assignments=dict(plan.pinned_assignments),
+            audit_log=list(plan.audit_log),
         )
 
     @staticmethod

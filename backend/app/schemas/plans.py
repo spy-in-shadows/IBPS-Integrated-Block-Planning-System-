@@ -6,8 +6,8 @@ from datetime import datetime
 from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
 
-from app.domain.enums import PlanHorizon, SolverStatus
-from app.domain.models import ScheduledTask, PlanMetrics
+from app.domain.enums import PlanHorizon, PlanStatus, SolverStatus
+from app.domain.models import ScheduledTask, PlanMetrics, PlanAuditEntry
 from app.schemas.common import MetricDetail
 
 
@@ -57,6 +57,12 @@ class PlanResponse(BaseModel):
             "0 means proven optimal. None for the baseline plan, the 'pure_csp' profile, or when no solution was found."
         ),
     )
+    status: PlanStatus = Field(default=PlanStatus.DRAFT, description="Review status: DRAFT, REVIEWED, APPROVED or REJECTED")
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    status_note: Optional[str] = Field(default=None, description="Note given with the latest status change")
+    pinned_assignments: Dict[str, str] = Field(default_factory=dict, description="task_id -> pinned block_id")
+    audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
 
 
 class PlanRegistryItem(BaseModel):
@@ -67,6 +73,61 @@ class PlanRegistryItem(BaseModel):
     scheduled_tasks_count: int
     unscheduled_tasks_count: int
     is_active: bool = False
+    status: PlanStatus = PlanStatus.DRAFT
+    approved_by: Optional[str] = None
+
+
+_ACTOR_FIELD = Field(
+    default="planner",
+    min_length=1,
+    max_length=80,
+    description="Name of the planner doing the action (no login exists; recorded in the audit log)",
+)
+_NOTE_FIELD = Field(default=None, max_length=1000, description="Optional note recorded in the audit log")
+
+
+class PlanPinRequest(BaseModel):
+    """Pin a task to a block. Without block_id the task is pinned to its current block."""
+    task_id: str
+    block_id: Optional[str] = Field(default=None, description="Block to pin to; defaults to the task's current block")
+    actor: str = _ACTOR_FIELD
+    note: Optional[str] = _NOTE_FIELD
+
+
+class PlanUnpinRequest(BaseModel):
+    task_id: str
+    actor: str = _ACTOR_FIELD
+    note: Optional[str] = _NOTE_FIELD
+
+
+class PlanMoveRequest(BaseModel):
+    """Move a task to another block; rejected with reasons if the block fails any check."""
+    task_id: str
+    new_block_id: str
+    actor: str = _ACTOR_FIELD
+    note: Optional[str] = _NOTE_FIELD
+
+
+class PlanStatusRequest(BaseModel):
+    status: PlanStatus
+    actor: str = _ACTOR_FIELD
+    note: Optional[str] = _NOTE_FIELD
+
+
+class PlanReoptimizeRequest(BaseModel):
+    actor: str = _ACTOR_FIELD
+    note: Optional[str] = _NOTE_FIELD
+
+
+class FeasibleBlockOption(BaseModel):
+    """One block and whether the task could be moved there in this plan."""
+    block_id: str
+    corridor_id: str
+    start_time: datetime
+    end_time: datetime
+    feasible: bool
+    is_current: bool = False
+    reasons: List[str] = Field(default_factory=list, description="Why the move would be rejected (empty when feasible)")
 
 
 class PlanComparisonResponse(BaseModel):

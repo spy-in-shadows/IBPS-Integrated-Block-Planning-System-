@@ -10,6 +10,7 @@ from app.domain.enums import (
     TrafficDensity,
     SolverStatus,
     PlanHorizon,
+    PlanStatus,
 )
 from app.domain.models import (
     MaintenanceTask,
@@ -21,6 +22,7 @@ from app.domain.models import (
     PlanMetrics,
     MetricComparison,
     BlockPlan,
+    PlanAuditEntry,
     ReplanTaskChange,
     ReplanDiff,
     SolverDiagnosticReport,
@@ -36,6 +38,7 @@ __all__ = [
     "TrafficDensity",
     "SolverStatus",
     "PlanHorizon",
+    "PlanStatus",
     "MaintenanceTask",
     "TrainMovement",
     "GoodsForecast",
@@ -45,6 +48,7 @@ __all__ = [
     "PlanMetrics",
     "MetricComparison",
     "BlockPlan",
+    "PlanAuditEntry",
     "ReplanTaskChange",
     "ReplanDiff",
     "SolverDiagnosticReport",
