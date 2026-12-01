@@ -20,10 +20,17 @@ from app.schemas.plans import (
     PlanGenerateRequest,
     PlanResponse,
     PlanComparisonResponse,
+    BaselineSummary,
 )
 from app.schemas.common import MetricDetail
 from app.metrics.evaluator import MetricsEvaluator
-from app.optimization.baseline import BaselineScheduler
+from app.optimization.baseline import (
+    BASELINE_LABELS,
+    BASELINE_PRIORITY_FIRST,
+    BASELINE_ROUND_ROBIN,
+    BASELINE_SILOED,
+    BaselineScheduler,
+)
 from app.optimization.horizon import HorizonScope, default_plan_start, horizon_days, scope_for_horizon
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.services.state_service import StateService, get_state
@@ -363,7 +370,19 @@ class PlanService:
 
         baseline = state.baseline_plan
         optimized = state.optimized_plan
-        comparisons = state.evaluator.compare_plans(baseline, optimized)
+        # The stored baseline is the siloed one; the other greedy strategies are re-run on
+        # the same horizon so each KPI is compared with the strongest of the three.
+        scope = scope_for_horizon(state.tasks, state.blocks, baseline.horizon, baseline.plan_start)
+        evaluator = MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods)
+        baselines: Dict[str, BlockPlan] = {BASELINE_SILOED: baseline}
+        for strategy in (BASELINE_PRIORITY_FIRST, BASELINE_ROUND_ROBIN):
+            plan = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods, strategy=strategy).solve(
+                horizon=baseline.horizon
+            )
+            _stamp_horizon(plan, scope)
+            evaluator.evaluate_plan(plan)
+            baselines[strategy] = plan
+        comparisons = evaluator.compare_with_strongest(baselines, optimized)
 
         metric_details = []
         for c in comparisons:
@@ -379,6 +398,8 @@ class PlanService:
                 higher_is_better=c.higher_is_better,
                 label=label,
                 formula=c.formula,
+                baseline_name=c.baseline_name,
+                baseline_values=c.baseline_values,
             ))
 
         return PlanComparisonResponse(
@@ -387,7 +408,18 @@ class PlanService:
             baseline_metrics=baseline.metrics,
             optimized_metrics=optimized.metrics,
             comparisons=metric_details,
+            baselines=[
+                BaselineSummary(
+                    strategy=name,
+                    label=BASELINE_LABELS[name],
+                    scheduled_tasks_count=len(plan.scheduled_tasks),
+                    blocks_used_count=len(plan.blocks_used),
+                    total_block_hours=plan.metrics.total_block_hours,
+                    metrics=plan.metrics,
+                )
+                for name, plan in baselines.items()
+            ],
             possession_hours_saved=round(
-                baseline.metrics.total_block_hours - optimized.metrics.total_block_hours, 2
+                min(p.metrics.total_block_hours for p in baselines.values()) - optimized.metrics.total_block_hours, 2
             ),
         )

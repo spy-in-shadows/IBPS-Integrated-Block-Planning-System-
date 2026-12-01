@@ -29,6 +29,10 @@ export interface MetricDetail {
   label: string;
   /** Plain-text formula used to compute the metric. */
   formula?: string | null;
+  /** Baseline strategy whose value is baseline_value (strongest on this metric), when several were compared. */
+  baseline_name?: string | null;
+  /** This metric under every baseline strategy compared. */
+  baseline_values?: Record<string, number>;
 }
 
 export interface TaskDashboardSummary {
@@ -313,13 +317,26 @@ export interface FeasibleBlockOption {
   reasons: string[];
 }
 
+export interface BaselineSummary {
+  strategy: 'siloed' | 'priority_first' | 'round_robin';
+  label: string;
+  scheduled_tasks_count: number;
+  blocks_used_count: number;
+  total_block_hours: number;
+  metrics: PlanMetrics;
+}
+
 export interface PlanComparisonResponse {
+  /** The stored (siloed) baseline plan. */
   baseline_plan_id: string;
   optimized_plan_id: string;
   baseline_metrics: PlanMetrics;
   optimized_metrics: PlanMetrics;
+  /** One row per KPI; baseline_value is the strongest baseline on that KPI. */
   comparisons: MetricDetail[];
-  /** Baseline total block hours minus optimized total block hours (positive = IBPS uses fewer). */
+  /** Every baseline strategy compared, in tie-break order. */
+  baselines: BaselineSummary[];
+  /** Fewest block hours of any baseline minus optimized total block hours (positive = IBPS uses fewer). */
   possession_hours_saved: number;
   human_in_the_loop_positioning: string;
 }

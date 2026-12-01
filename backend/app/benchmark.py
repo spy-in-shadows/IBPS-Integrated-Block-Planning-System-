@@ -6,14 +6,21 @@ Run from backend/:
     python -m app.benchmark --scenarios 100 --seed 42 [--update-readme]
 
 It generates N seeded synthetic scenarios with app.data.generator.generate_synthetic_scenario,
-runs the greedy baseline and the CP-SAT optimiser (both passes) on each, and writes
+runs the three greedy baselines (siloed departments, global priority-first, department
+round-robin; see app.optimization.baseline) and the CP-SAT optimiser (both passes) on each,
+and writes
 
     results/benchmark.json  - settings, per-scenario KPIs and summary statistics
     results/benchmark.md    - the markdown tables that README.md's Key Results section embeds
 
-For every KPI it reports the mean, the median and a 95% interval (2.5th to 97.5th percentile
-across scenarios) for the baseline, the optimiser and the paired difference (optimiser -
-baseline), plus one "illustrative scenario" table for the hand-built demo fixture.
+The optimiser is compared with the *strongest* baseline per KPI: in every scenario, for every
+KPI, the "baseline" value is the best of the three baselines' values on that KPI (highest, or
+lowest when lower is better). That is a stricter reference than any single baseline, because
+the best value on one KPI and on another may come from different baselines. For every KPI it
+reports the mean, the median and a 95% interval (2.5th to 97.5th percentile across scenarios)
+for each baseline, the strongest baseline, the optimiser and the paired difference
+(optimiser - strongest baseline), plus one "illustrative scenario" table for the hand-built
+demo fixture.
 
 Reproducibility: scenario seeds are drawn from --seed, and CP-SAT runs in deterministic
 interleaved mode (SolverSettings.deterministic_search) with a time limit far above the
@@ -43,7 +50,7 @@ from app.config import BLOCK_TIMING_FIXED, AppConfig, BlockTimingSettings, Posse
 from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data, SYNTHETIC_CORRIDORS
 from app.domain.models import BlockPlan, PlanMetrics
 from app.metrics.evaluator import MetricsEvaluator
-from app.optimization.baseline import BaselineScheduler
+from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.scoring.priority_engine import PriorityEngine
 
@@ -62,6 +69,12 @@ DEFAULT_TIME_LIMIT_SECONDS = 120.0
 
 # Keys whose values are wall-clock measurements and therefore differ between runs.
 TIMING_KEYS = frozenset({"solve_time_s", "total_runtime_s"})
+
+BASELINE_NAMES: Dict[str, str] = {
+    "siloed": "Siloed departments",
+    "priority_first": "Global priority-first",
+    "round_robin": "Department round-robin",
+}
 
 
 @dataclass(frozen=True)
@@ -157,31 +170,57 @@ def _kpi_values(metrics: PlanMetrics, solve_time_s: float) -> Dict[str, float]:
     return values
 
 
+def strongest(kpi: Kpi, values: Dict[str, float]) -> Tuple[str, float]:
+    """(name, value) of the best baseline on one KPI; ties go to the earliest in BASELINE_STRATEGIES."""
+    best_name = None
+    for name in BASELINE_STRATEGIES:
+        v = values[name]
+        if best_name is None or ((v > values[best_name]) if kpi.higher_is_better else (v < values[best_name])):
+            best_name = name
+    return best_name, values[best_name]
+
+
 def run_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Dict[str, Any]:
-    """Run baseline and optimiser on one scenario and return their KPIs."""
+    """Run the three baselines and the optimiser on one scenario and return their KPIs.
+
+    "baseline" holds, per KPI, the strongest of the three baselines' values and
+    "strongest_baseline" names which baseline that was.
+    """
     scored = [t.model_copy(deep=True) for t in tasks]
     PriorityEngine(weights=config.priority_weights, thresholds=config.priority_thresholds).score_all(scored)
     evaluator = MetricsEvaluator(scored, blocks, trains, goods)
 
-    started = time.perf_counter()
-    baseline_plan: BlockPlan = BaselineScheduler(scored, blocks, trains, goods).solve()
-    baseline_time = time.perf_counter() - started
+    baselines: Dict[str, Dict[str, Any]] = {}
+    for strategy in BASELINE_STRATEGIES:
+        started = time.perf_counter()
+        plan: BlockPlan = BaselineScheduler(scored, blocks, trains, goods, strategy=strategy).solve()
+        elapsed = time.perf_counter() - started
+        m = evaluator.evaluate_plan(plan)
+        baselines[strategy] = {
+            **_kpi_values(m, elapsed),
+            "tasks_scheduled": m.scheduled_tasks_count,
+            "blocks_used": m.blocks_used_count,
+        }
 
     started = time.perf_counter()
     optimised_plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve()
     optimiser_time = time.perf_counter() - started
-
-    bm = evaluator.evaluate_plan(baseline_plan)
     om = evaluator.evaluate_plan(optimised_plan)
+
+    best: Dict[str, float] = {}
+    best_by: Dict[str, str] = {}
+    for kpi in KPIS:
+        name, value = strongest(kpi, {n: b[kpi.key] for n, b in baselines.items()})
+        best[kpi.key] = value
+        if not kpi.timing:
+            best_by[kpi.key] = name
     return {
         "tasks": len(tasks),
         "blocks": len(blocks),
-        "critical_tasks_total": bm.total_critical_tasks,
-        "baseline": {
-            **_kpi_values(bm, baseline_time),
-            "tasks_scheduled": bm.scheduled_tasks_count,
-            "blocks_used": bm.blocks_used_count,
-        },
+        "critical_tasks_total": om.total_critical_tasks,
+        "baselines": baselines,
+        "baseline": best,
+        "strongest_baseline": best_by,
         "optimiser": {
             **_kpi_values(om, optimiser_time),
             "tasks_scheduled": om.scheduled_tasks_count,
@@ -244,6 +283,10 @@ def run_benchmark(
             "label": kpi.label,
             "unit": kpi.unit,
             "higher_is_better": kpi.higher_is_better,
+            "baselines": {
+                name: summarise([s["baselines"][name][kpi.key] for s in per_scenario])
+                for name in BASELINE_STRATEGIES
+            },
             "baseline": summarise(b),
             "optimiser": summarise(o),
             "difference": summarise(d),
@@ -252,6 +295,8 @@ def run_benchmark(
             entry["optimiser_vs_baseline"] = dict(
                 sorted(Counter(_compare(kpi, bv, ov) for bv, ov in zip(b, o)).items())
             )
+            picked = Counter(s["strongest_baseline"][kpi.key] for s in per_scenario)
+            entry["strongest_baseline_counts"] = {name: picked.get(name, 0) for name in BASELINE_STRATEGIES}
         summary[kpi.key] = entry
 
     if progress:
@@ -352,18 +397,32 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"Each scenario has {s['tasks_per_scenario']} random maintenance tasks on {s['corridors_per_scenario']} corridors "
         f"({blocks} block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py` "
         f"with a per-scenario seed drawn from master seed {s['seed']}. "
-        f"Baseline = greedy first-fit scheduler; IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass), "
+        f"IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass), "
         f"{s['solver_workers']} workers in deterministic interleaved mode, {s['time_limit_seconds_per_pass']:g} s limit per pass. "
         f"Optimiser status: {status_text}."
     )
     add("")
     add(
-        "Per KPI: mean, median and 95% interval (2.5th to 97.5th percentile across scenarios). "
-        "\"Change\" is the per-scenario difference IBPS − baseline (percentage points for % KPIs); "
-        "the last column counts the scenarios in which IBPS was better, equal or worse than the baseline."
+        "Three greedy first-fit baselines (`backend/app/optimization/baseline.py`) run on every scenario under the same "
+        "hard rules as IBPS (candidate checks, task slots, crew over time, incompatible tasks, precedence): "
+        "**siloed departments** (Engineering, then S&T, then TRD, each by priority), "
+        "**global priority-first** (one queue over all departments, highest priority first) and "
+        "**department round-robin** (departments take turns placing their next-highest-priority task)."
     )
     add("")
-    add("| KPI | Baseline mean | Baseline median | Baseline 95% interval | IBPS mean | IBPS median | IBPS 95% interval "
+    add("##### IBPS vs the strongest baseline")
+    add("")
+    add(
+        "In every scenario and for every KPI, the \"strongest baseline\" value is the best of the three baselines' values "
+        "(highest, or lowest when lower is better), so IBPS is measured against the best greedy result on each KPI "
+        "separately. "
+        "Per KPI: mean, median and 95% interval (2.5th to 97.5th percentile across scenarios). "
+        "\"Change\" is the per-scenario difference IBPS − strongest baseline (percentage points for % KPIs); "
+        "the last column counts the scenarios in which IBPS was better, equal or worse than the strongest baseline."
+    )
+    add("")
+    add("| KPI | Strongest baseline mean | Strongest baseline median | Strongest baseline 95% interval "
+        "| IBPS mean | IBPS median | IBPS 95% interval "
         "| Change: mean | Change: 95% interval | IBPS better / equal / worse |")
     add("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for kpi in KPIS:
@@ -374,9 +433,8 @@ def render_markdown(result: Dict[str, Any]) -> str:
         else:
             c = e["optimiser_vs_baseline"]
             counts = f"{c.get('better', 0)} / {c.get('equal', 0)} / {c.get('worse', 0)}"
-        direction = "higher is better" if kpi.higher_is_better else "lower is better"
         add(
-            f"| {kpi.label} ({kpi.unit}; {direction}) "
+            f"| {kpi.label} ({kpi.unit}; {_direction(kpi)}) "
             f"| {_fmt(e['baseline']['mean'], dec)} | {_fmt(e['baseline']['median'], dec)} "
             f"| {_interval(e['baseline'], dec)} "
             f"| **{_fmt(e['optimiser']['mean'], dec)}** | {_fmt(e['optimiser']['median'], dec)} "
@@ -386,24 +444,50 @@ def render_markdown(result: Dict[str, Any]) -> str:
         )
     add("")
     add(
-        "Solve time is wall-clock time on the machine that ran the benchmark (baseline: greedy pass; IBPS: "
-        "model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed."
+        "Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy "
+        "pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed."
     )
+    add("")
+    add("##### All three baselines")
+    add("")
+    add(
+        "Mean per KPI across scenarios for each baseline and for IBPS. \"Strongest in\" counts the scenarios in which "
+        "each baseline supplied the strongest-baseline value (ties go to the first baseline listed)."
+    )
+    add("")
+    names = [BASELINE_NAMES[name] for name in BASELINE_STRATEGIES]
+    add("| KPI | " + " | ".join(f"{nm} mean" for nm in names) + " | IBPS mean | Strongest in ("
+        + " / ".join(names) + ") |")
+    add("|---|" + "---:|" * (len(names) + 2))
+    for kpi in KPIS:
+        e = result["summary"][kpi.key]
+        dec = kpi.decimals
+        means = " | ".join(_fmt(e["baselines"][name]["mean"], dec) for name in BASELINE_STRATEGIES)
+        if kpi.timing:
+            picked = "n/a (timing)"
+        else:
+            picked = " / ".join(str(e["strongest_baseline_counts"][name]) for name in BASELINE_STRATEGIES)
+        add(f"| {kpi.label} ({kpi.unit}; {_direction(kpi)}) | {means} | **{_fmt(e['optimiser']['mean'], dec)}** | {picked} |")
     add("")
 
     ill = result["illustrative_scenario"]
-    b, o = ill["baseline"], ill["optimiser"]
+    bs, b, o = ill["baselines"], ill["baseline"], ill["optimiser"]
     add("#### Illustrative scenario: demo fixture")
     add("")
+    sched = "; ".join(
+        f"{BASELINE_NAMES[name]} {bs[name]['tasks_scheduled']} tasks in {bs[name]['blocks_used']} blocks"
+        for name in BASELINE_STRATEGIES
+    )
     add(
         f"The hand-built demo fixture (`get_demo_fixture_data`, {ill['tasks']} tasks, {ill['blocks']} block windows, "
         f"{ill['critical_tasks_total']} critical tasks) that the API and UI load by default, run with the same settings. "
-        f"Baseline schedules {b['tasks_scheduled']} tasks in {b['blocks_used']} blocks; IBPS schedules "
-        f"{o['tasks_scheduled']} tasks in {o['blocks_used']} blocks (solver status {o['solver_status']})."
+        f"Baselines schedule: {sched}. IBPS schedules "
+        f"{o['tasks_scheduled']} tasks in {o['blocks_used']} blocks (solver status {o['solver_status']}). "
+        f"\"Change\" is IBPS − strongest baseline."
     )
     add("")
-    add("| KPI | Baseline | IBPS | Change |")
-    add("|---|---:|---:|---:|")
+    add("| KPI | " + " | ".join(names) + " | Strongest baseline | IBPS | Change |")
+    add("|---|" + "---:|" * (len(names) + 3))
     for kpi in KPIS:
         bv, ov = b[kpi.key], o[kpi.key]
         if ov == bv:
@@ -413,8 +497,13 @@ def render_markdown(result: Dict[str, Any]) -> str:
             diff = f"{_fmt(ov - bv, dec, signed=True)} {_diff_unit(kpi)}"
             if bv != 0 and not kpi.timing and kpi.unit != "%":
                 diff += f" ({_fmt((ov - bv) / abs(bv) * 100, 1, signed=True)}%)"
-        add(f"| {kpi.label} | {_value(kpi, bv)} | **{_value(kpi, ov)}** | {diff} |")
+        each = " | ".join(_value(kpi, bs[name][kpi.key]) for name in BASELINE_STRATEGIES)
+        add(f"| {kpi.label} | {each} | {_value(kpi, bv)} | **{_value(kpi, ov)}** | {diff} |")
     return "\n".join(lines) + "\n"
+
+
+def _direction(kpi: Kpi) -> str:
+    return "higher is better" if kpi.higher_is_better else "lower is better"
 
 
 # ---------------------------------------------------------------------------
@@ -451,7 +540,7 @@ def update_readme(markdown: str, readme_path: Path = README_PATH) -> None:
 def main(argv: Optional[Iterable[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.benchmark",
-        description="Benchmark the IBPS optimiser against the greedy baseline on seeded synthetic scenarios.",
+        description="Benchmark the IBPS optimiser against three greedy baselines on seeded synthetic scenarios.",
     )
     parser.add_argument("--scenarios", type=int, default=DEFAULT_SCENARIOS, help="number of synthetic scenarios")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="master seed for the scenario seeds")

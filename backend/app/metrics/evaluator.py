@@ -417,3 +417,32 @@ class MetricsEvaluator:
         ]
 
         return comparisons
+
+    def compare_with_strongest(
+        self, baselines: Dict[str, BlockPlan], optimized: BlockPlan
+    ) -> List[MetricComparison]:
+        """Compare the optimised plan, metric by metric, against the strongest baseline.
+
+        ``baselines`` maps a baseline name to its (evaluated) plan. For every metric the
+        baseline with the best value (highest, or lowest when lower is better) is the
+        reference; ties go to the earliest baseline in ``baselines``. Each comparison
+        records that baseline's name and every baseline's value.
+        """
+        if not baselines:
+            raise ValueError("compare_with_strongest needs at least one baseline plan")
+        per_baseline = {name: self.compare_plans(plan, optimized) for name, plan in baselines.items()}
+        names = list(per_baseline)
+        result: List[MetricComparison] = []
+        for i, first in enumerate(per_baseline[names[0]]):
+            best_name = names[0]
+            for name in names[1:]:
+                v = per_baseline[name][i].baseline_value
+                best_v = per_baseline[best_name][i].baseline_value
+                if (v > best_v) if first.higher_is_better else (v < best_v):
+                    best_name = name
+            chosen = per_baseline[best_name][i].model_copy(update={
+                "baseline_name": best_name,
+                "baseline_values": {name: per_baseline[name][i].baseline_value for name in names},
+            })
+            result.append(chosen)
+        return result

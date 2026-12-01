@@ -861,7 +861,7 @@ function ComparisonPage() {
           <span className="section-kicker">Decision summary</span>
           <h2>What changes when departments plan together?</h2>
           <p>
-            The baseline represents separate first-fit scheduling. IBPS evaluates the same synthetic workbank against shared corridor, possession, crew, safety, train, and precedence constraints.
+            Three greedy first-fit baselines (siloed departments, global priority-first, department round-robin) follow the same hard rules; on every measure IBPS is compared with whichever baseline does best on it. IBPS evaluates the same synthetic workbank against shared corridor, possession, crew, safety, train, and precedence constraints.
           </p>
         </div>
         <div className="comparison-score">
@@ -874,8 +874,8 @@ function ComparisonPage() {
       <div className="comparison-meta-grid">
         <Card className="comparison-plan-card baseline-card">
           <div className="plan-card-topline"><span className="plan-dot baseline-dot" /> Reference case</div>
-          <h3>Fragmented baseline</h3>
-          <p>Departmental first-fit scheduling without integrated clubbing.</p>
+          <h3>Strongest greedy baseline</h3>
+          <p>Best of {comparison.baselines.length || 1} first-fit baselines on each measure; the stored plan below is the siloed one.</p>
           <div className="plan-id mono">{comparison.baseline_plan_id}</div>
         </Card>
         <Card className="comparison-plan-card ibps-card">
@@ -892,13 +892,13 @@ function ComparisonPage() {
       </div>
 
       <Card className="comparison-matrix-card">
-        <CardHeader title="Full KPI comparison" sub="Every metric returned by the planning service, with baseline value, IBPS value, absolute movement, and relative change." />
+        <CardHeader title="Full KPI comparison" sub="Every metric returned by the planning service, with the strongest baseline's value (named under it), IBPS value, absolute movement, and relative change." />
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead>
               <tr>
                 <th>Measure</th>
-                <th>Baseline</th>
+                <th>Strongest baseline</th>
                 <th>IBPS</th>
                 <th>Movement</th>
                 <th>Relative change</th>
@@ -951,7 +951,7 @@ function ComparisonPage() {
         <div className="method-icon"><InfoIcon size={18} /></div>
         <div>
           <h3>What this comparison does and does not claim</h3>
-          <p>This is a transparent simulation against the project’s synthetic fragmented-planning baseline. It shows how the optimizer behaves on the active dataset; it is not a measured claim about live Indian Railways performance.</p>
+          <p>This is a transparent simulation against the strongest of three greedy baselines on the active dataset. It shows how the optimizer behaves on the active dataset; it is not a measured claim about live Indian Railways performance.</p>
         </div>
       </Card>
     </Page>
@@ -969,13 +969,28 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
         <span className="metric-subtext">{metric.higher_is_better ? 'Higher is better' : 'Lower is better'}</span>
         {metric.formula && <span className="metric-formula">= {metric.formula}</span>}
       </td>
-      <td className="mono">{formatMetric(metric.baseline_value, metric.unit)}</td>
+      <td className="mono" title={baselineValuesTitle(metric)}>
+        {formatMetric(metric.baseline_value, metric.unit)}
+        {metric.baseline_name && <span className="metric-subtext">{BASELINE_SHORT_NAMES[metric.baseline_name] ?? metric.baseline_name}</span>}
+      </td>
       <td className="mono ibps-value">{formatMetric(metric.optimized_value, metric.unit)}</td>
       <td className={`mono movement ${favorable ? 'positive-text' : 'caution-text'}`}>{movement}</td>
       <td className={`mono movement ${favorable ? 'positive-text' : 'caution-text'}`}>{formatRelative(metric.percentage_change)}</td>
       <td><span className={`assessment ${unchanged ? 'assessment-stable' : favorable ? 'assessment-positive' : 'assessment-caution'}`}>{unchanged ? 'Stable' : favorable ? 'Favorable' : 'Review trade-off'}</span></td>
     </tr>
   );
+}
+
+const BASELINE_SHORT_NAMES: Record<string, string> = {
+  siloed: 'Siloed departments',
+  priority_first: 'Priority-first',
+  round_robin: 'Round-robin',
+};
+
+function baselineValuesTitle(metric: MetricDetail): string | undefined {
+  const values = Object.entries(metric.baseline_values ?? {});
+  if (values.length === 0) return undefined;
+  return values.map(([name, value]) => `${BASELINE_SHORT_NAMES[name] ?? name}: ${formatMetric(value, metric.unit)}`).join('\n');
 }
 
 const TRACK_AVAILABILITY_FORMULA =

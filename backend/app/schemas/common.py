@@ -31,3 +31,10 @@ class MetricDetail(BaseModel):
     higher_is_better: bool = Field(..., description="Direction of optimization")
     label: str = Field(..., description="Formatted change label (e.g. '+22.9%' or 'No change')")
     formula: Optional[str] = Field(default=None, description="Plain-text formula used to compute the metric")
+    baseline_name: Optional[str] = Field(
+        default=None,
+        description="Baseline strategy whose value is baseline_value (the strongest baseline on this metric), when several baselines were compared",
+    )
+    baseline_values: Dict[str, float] = Field(
+        default_factory=dict, description="Value of this metric under every baseline strategy compared"
+    )
