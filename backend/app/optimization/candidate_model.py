@@ -69,6 +69,14 @@ class CandidateModel:
             is_feasible = False
             reasons.append(f"CORRIDOR_MISMATCH: Task corridor '{task.corridor_id}' != Block corridor '{block.corridor_id}'")
 
+        # 1b. Section match: a block limited to some sections only serves work in them.
+        # Tasks with no known section are not rejected here.
+        if block.section_ids and task.section_id and task.section_id not in block.section_ids:
+            is_feasible = False
+            reasons.append(
+                f"SECTION_MISMATCH: Task section '{task.section_id}' is outside block sections {block.section_ids}"
+            )
+
         # 2. Department permission
         if task.department not in block.permitted_departments:
             is_feasible = False

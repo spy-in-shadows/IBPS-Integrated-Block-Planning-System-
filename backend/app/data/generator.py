@@ -12,6 +12,7 @@ import json
 import random
 from typing import List, Dict, Any, Tuple
 
+from app.domain.location import section_for_km, section_from_location
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import (
     Department,
@@ -701,6 +702,13 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         traffic_criticality=95.0,
     )
 
+    # Track sections (SECTION_LENGTH_KM-long stretches) from each task's KM post. Only
+    # departments working in the same section of a block count as clubbed: on KYN-PUN
+    # the KM 102-104 night-block set shares section KM100-110, while KM 55 (KM050-060)
+    # and KM 60 (KM060-070) are different sections.
+    for task in tasks + [emergency_task]:
+        task.section_id = section_from_location(task.corridor_id, task.location)
+
     return tasks, block_windows, train_movements, goods_forecast, emergency_task
 
 
@@ -727,6 +735,10 @@ def generate_synthetic_scenario(
     Generates one seeded synthetic scenario: n_tasks random tasks over the first
     n_corridors corridors of SYNTHETIC_CORRIDORS, each with 3 days of night/day
     block windows, premium/mail trains and goods forecasts.
+
+    Each task sits at a random KM post between 10 and 250 and gets the matching
+    SECTION_LENGTH_KM-long track section (KM010-020 to KM250-260). Block windows cover
+    the whole corridor (no section limit).
 
     Uses a private random.Random(seed), so the result depends only on the arguments
     (no global random state is read or changed). With the defaults it produces the
@@ -877,13 +889,18 @@ def generate_synthetic_scenario(
             safety = rng.uniform(15.0, 30.0)
             overdue = 0
 
+        # Same random draws, in the same order, as when the KM post was drawn inline.
+        km = rng.randint(10, 250)
+        km_sub = rng.randint(0, 9)
+
         tasks.append(MaintenanceTask(
             task_id=f"TASK-GEN-{i:04d}",
             department=dept,
             asset_id=f"AST-{corr[:3]}-{i:03d}",
             asset_type=asset_type,
             corridor_id=corr,
-            location=f"KM {rng.randint(10, 250)}/{rng.randint(0, 9)}",
+            location=f"KM {km}/{km_sub}",
+            section_id=section_for_km(corr, km),
             defect_type=defect_type,
             severity=sev,
             criticality=round(crit, 1),

@@ -29,6 +29,11 @@ class MaintenanceTask(BaseModel):
     asset_type: str
     corridor_id: str
     location: str
+    section_id: Optional[str] = Field(
+        default=None,
+        description="Track section of the corridor where the work is (e.g. 'KYN-PUN:KM100-110'). "
+        "Only tasks in the same section of a block count as clubbed. None = unknown location",
+    )
     defect_type: str
     severity: Severity
     criticality: float = Field(..., ge=0.0, le=100.0, description="Asset criticality 0-100")
@@ -81,7 +86,14 @@ class BlockWindow(BaseModel):
     start_time: datetime
     end_time: datetime
     available_capacity: int = Field(default=3, ge=1, description="Max concurrent task slots")
-    resource_capacity: int = Field(default=10, ge=1, description="Max crew/machine capacity")
+    resource_capacity: int = Field(
+        default=10, ge=1, description="Max crew working at the same time inside the block (cumulative capacity)"
+    )
+    section_ids: List[str] = Field(
+        default_factory=list,
+        description="Track sections this possession covers; empty = the whole corridor. "
+        "A task with a section_id outside this list cannot use the block",
+    )
     safety_constraints: List[str] = Field(default_factory=list)
     permitted_departments: List[Department] = Field(
         default_factory=lambda: [Department.ENGINEERING, Department.S_AND_T, Department.TRD]
@@ -106,11 +118,15 @@ class CandidateEvaluation(BaseModel):
 
 
 class ScheduledTask(BaseModel):
-    """Task assigned to a concrete block window in a generated plan."""
+    """Task assigned to a concrete block window in a generated plan.
+
+    scheduled_start / scheduled_end are the task's own working window inside the block
+    (start + estimated duration), not the block's start and end.
+    """
     task_id: str
     block_id: str
-    scheduled_start: datetime
-    scheduled_end: datetime
+    scheduled_start: datetime = Field(..., description="When work on the task starts, inside the block window")
+    scheduled_end: datetime = Field(..., description="scheduled_start + estimated duration; never after the block end")
     status: TaskStatus = TaskStatus.SCHEDULED
     explanation: str = ""
 
@@ -136,7 +152,9 @@ class PlanMetrics(BaseModel):
     average_block_utilization_pct: float = Field(
         ..., description="Mean over used blocks of min(100, tasks placed / available_capacity x 100) (slot-based)"
     )
-    multi_department_clubbed_blocks_count: int
+    multi_department_clubbed_blocks_count: int = Field(
+        ..., description="Used blocks in which two or more departments work in the same track section"
+    )
     track_availability_pct: float = Field(
         default=0.0,
         description="(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100, over all corridors",

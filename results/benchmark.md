@@ -8,26 +8,26 @@ Per KPI: mean, median and 95% interval (2.5th to 97.5th percentile across scenar
 
 | KPI | Baseline mean | Baseline median | Baseline 95% interval | IBPS mean | IBPS median | IBPS 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Critical tasks done (tasks; higher is better) | 8.4 | 8.0 | 4.0 to 14.0 | **9.1** | 9.0 | 4.0 to 14.5 | +0.7 tasks | 0.0 to +3.0 | 49 / 51 / 0 |
-| Cross-department clubbed blocks (blocks; higher is better) | 8.9 | 9.0 | 6.0 to 12.0 | **15.8** | 16.0 | 14.5 to 17.0 | +7.0 blocks | +4.0 to +10.0 | 100 / 0 / 0 |
-| Block-hours (track possession) (h; lower is better) | 65.5 | 64.0 | 56.0 to 72.0 | **63.7** | 64.0 | 60.0 to 68.0 | -1.8 h | -4.0 to +4.0 | 50 / 44 / 6 |
-| Track availability (%; higher is better) | 82.11 | 82.51 | 80.33 to 84.70 | **82.60** | 82.51 | 81.42 to 83.61 | +0.49 pts | -1.10 to +1.10 | 50 / 44 / 6 |
-| Block time utilisation (%; higher is better) | 30.1 | 30.2 | 27.4 to 33.3 | **32.5** | 32.6 | 29.6 to 34.8 | +2.4 pts | -0.4 to +4.7 | 94 / 0 / 6 |
-| Priority score fulfilled (%; higher is better) | 90.0 | 90.2 | 81.4 to 98.0 | **97.4** | 97.9 | 93.7 to 100.0 | +7.3 pts | +0.4 to +15.5 | 99 / 0 / 1 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **2.288** | 2.242 | 1.460 to 3.570 | +2.286 s | +1.458 to +3.567 | n/a (timing) |
+| Critical tasks done (tasks; higher is better) | 8.8 | 9.0 | 4.0 to 14.5 | **9.1** | 9.0 | 4.0 to 14.5 | +0.3 tasks | 0.0 to +2.0 | 24 / 76 / 0 |
+| Cross-department clubbed blocks (blocks; higher is better) | 5.8 | 6.0 | 3.0 to 8.0 | **12.9** | 13.0 | 11.0 to 14.5 | +7.1 blocks | +5.0 to +10.5 | 100 / 0 / 0 |
+| Block-hours (track possession) (h; lower is better) | 64.0 | 64.0 | 56.0 to 70.1 | **56.2** | 56.0 | 52.0 to 60.0 | -7.8 h | -16.0 to -4.0 | 98 / 2 / 0 |
+| Track availability (%; higher is better) | 82.52 | 82.51 | 80.85 to 84.70 | **84.66** | 84.70 | 83.61 to 85.79 | +2.13 pts | +1.09 to +4.37 | 98 / 2 / 0 |
+| Block time utilisation (%; higher is better) | 32.2 | 32.2 | 28.9 to 35.0 | **35.5** | 35.7 | 32.5 to 38.8 | +3.4 pts | +1.0 to +6.6 | 100 / 0 / 0 |
+| Priority score fulfilled (%; higher is better) | 94.3 | 94.4 | 88.5 to 99.3 | **94.8** | 95.0 | 90.5 to 98.0 | +0.5 pts | -3.9 to +6.3 | 56 / 0 / 44 |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.004 | **8.814** | 8.900 | 3.821 to 18.916 | +8.811 s | +3.819 to +18.914 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (baseline: greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
 #### Illustrative scenario: demo fixture
 
-The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baseline schedules 15 tasks in 6 blocks; IBPS schedules 16 tasks in 5 blocks (solver status OPTIMAL).
+The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baseline schedules 17 tasks in 5 blocks; IBPS schedules 17 tasks in 5 blocks (solver status OPTIMAL).
 
 | KPI | Baseline | IBPS | Change |
 |---|---:|---:|---:|
 | Critical tasks done | 4 tasks | **4 tasks** | no change |
-| Cross-department clubbed blocks | 3 blocks | **5 blocks** | +2 blocks (+66.7%) |
-| Block-hours (track possession) | 18.0 h | **16.0 h** | -2.0 h (-11.1%) |
-| Track availability | 68.70% | **72.17%** | +3.47 pts |
-| Block time utilisation | 38.2% | **46.3%** | +8.1 pts |
-| Priority score fulfilled | 76.6% | **87.3%** | +10.7 pts |
-| Solve time | 0.001 s | **0.180 s** | +0.180 s |
+| Cross-department clubbed blocks | 4 blocks | **5 blocks** | +1 blocks (+25.0%) |
+| Block-hours (track possession) | 16.0 h | **16.0 h** | no change |
+| Track availability | 72.17% | **72.17%** | no change |
+| Block time utilisation | 48.2% | **49.6%** | +1.4 pts |
+| Priority score fulfilled | 85.2% | **89.1%** | +3.8 pts |
+| Solve time | 0.001 s | **0.337 s** | +0.337 s |

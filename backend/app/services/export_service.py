@@ -66,10 +66,13 @@ class ExportService:
             "Priority Score",
             "Corridor",
             "Location / Station",
+            "Section",
             "Asset ID",
             "Assigned Block ID",
             "Block Window Start",
             "Block Window End",
+            "Task Start",
+            "Task End",
             "Task Duration (min)",
             "Crew Allocated",
             "Status",
@@ -89,8 +92,11 @@ class ExportService:
             asset = t.asset_id if t else ""
             dur = t.estimated_duration_min if t else ""
             crew = t.crew_required if t else ""
-            b_start = st.scheduled_start.strftime("%Y-%m-%d %H:%M") if st.scheduled_start else ""
-            b_end = st.scheduled_end.strftime("%Y-%m-%d %H:%M") if st.scheduled_end else ""
+            section = (t.section_id or "") if t else ""
+            b_start = b.start_time.strftime("%Y-%m-%d %H:%M") if b else ""
+            b_end = b.end_time.strftime("%Y-%m-%d %H:%M") if b else ""
+            t_start = st.scheduled_start.strftime("%Y-%m-%d %H:%M") if st.scheduled_start else ""
+            t_end = st.scheduled_end.strftime("%Y-%m-%d %H:%M") if st.scheduled_end else ""
 
             writer.writerow([
                 st.task_id,
@@ -100,10 +106,13 @@ class ExportService:
                 prio,
                 corridor,
                 loc,
+                section,
                 asset,
                 st.block_id,
                 b_start,
                 b_end,
+                t_start,
+                t_end,
                 dur,
                 crew,
                 st.status.value,

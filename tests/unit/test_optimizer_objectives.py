@@ -80,17 +80,26 @@ def _evaluated_plans(demo_fixture, **solve_kwargs):
     return baseline, optimized
 
 
-def test_possession_pass_uses_fewer_block_hours_than_baseline_on_fixture(demo_fixture):
+def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_fixture):
     """
-    The lexicographic second pass must save possession time against the first-fit baseline
-    on the demo fixture without clearing fewer critical tasks or less priority.
+    The lexicographic second pass must not use more possession time than the first-fit
+    baseline on the demo fixture, nor clear fewer critical tasks or less priority, and must club more departments
+    in the same section (5 blocks vs the baseline's 2).
+
+    Since tasks are timed inside blocks (crew limit over time, not a per-block crew sum),
+    the baseline also runs crews one after another and fills the same five night blocks
+    (16 h) as the optimiser, so the fixture no longer shows a strict block-hour saving.
     """
     baseline, optimized = _evaluated_plans(demo_fixture)
 
     assert optimized.solver_status in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE)
     assert optimized.objective_breakdown["possession_pass_applied"] == 1.0
-    assert optimized.metrics.total_block_hours < baseline.metrics.total_block_hours
-    assert optimized.metrics.blocks_used_count < baseline.metrics.blocks_used_count
+    assert optimized.metrics.total_block_hours <= baseline.metrics.total_block_hours
+    assert optimized.metrics.blocks_used_count <= baseline.metrics.blocks_used_count
+    assert (
+        optimized.metrics.multi_department_clubbed_blocks_count
+        > baseline.metrics.multi_department_clubbed_blocks_count
+    )
     assert optimized.metrics.critical_tasks_completed >= baseline.metrics.critical_tasks_completed
     assert (
         optimized.metrics.priority_score_completion_pct

@@ -26,6 +26,7 @@ from app.domain.models import (
     MetricComparison,
 )
 from app.domain.enums import Department, PriorityBand, Severity
+from app.domain.location import is_clubbed
 
 
 TRACK_AVAILABILITY_FORMULA = (
@@ -207,16 +208,18 @@ class MetricsEvaluator:
                     goods_exposure += gf.expected_goods_trains * gf.probability * (overlap_s / window_s)
 
         # Block Capacity Utilization & Clubbing
-        block_dept_map: Dict[str, Set[Department]] = {b_id: set() for b_id in blocks_used_ids}
+        # A block counts as clubbed when two or more departments work in the same track
+        # section of it; departments in the same block but far apart do not count.
+        block_dept_sections: Dict[str, List[tuple]] = {b_id: [] for b_id in blocks_used_ids}
         block_slots_map: Dict[str, int] = {b_id: 0 for b_id in blocks_used_ids}
-        
+
         for st in scheduled_tasks:
-            if st.block_id in block_dept_map and st.task_id in self.tasks:
+            if st.block_id in block_dept_sections and st.task_id in self.tasks:
                 task = self.tasks[st.task_id]
-                block_dept_map[st.block_id].add(task.department)
+                block_dept_sections[st.block_id].append((task.department, task.section_id))
                 block_slots_map[st.block_id] += 1
 
-        multi_dept_clubbed_count = sum(1 for b_id, depts in block_dept_map.items() if len(depts) >= 2)
+        multi_dept_clubbed_count = sum(1 for pairs in block_dept_sections.values() if is_clubbed(pairs))
 
         # Average Utilization (%) across used blocks
         utilization_percentages = []
@@ -368,7 +371,7 @@ class MetricsEvaluator:
                 float(om.multi_department_clubbed_blocks_count),
                 "blocks",
                 True,
-                "count of used blocks with tasks from 2 or more departments",
+                "count of used blocks in which 2 or more departments work in the same track section",
             ),
             make_comp(
                 "train_conflicts_count",

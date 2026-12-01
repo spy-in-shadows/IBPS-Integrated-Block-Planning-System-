@@ -26,7 +26,7 @@ Indian Railways maintains over 68,000 km of track, overhead electrification, and
 
 The result: critical safety tasks frequently go unscheduled, track possessions overlap wastefully, and planners spend 3–5 hours per week on coordination that should be automated.
 
-**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in well under a second on the 21-task demo fixture and in a few seconds on each 60-task benchmark scenario (measured times in [Key Results](#key-results)); on the 200-task synthetic dataset both CP-SAT passes are proven optimal in about **15–20 seconds** with the default 8 search workers (see [Solver Settings and Reporting](#solver-settings-and-reporting)). On the Render free tier (2 workers) the solver runs to its time limits (about 40 s) and returns a feasible plan; the response reports the remaining optimality gap instead of hiding it (see [Solver Settings and Reporting](#solver-settings-and-reporting)).
+**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in well under a second on the 21-task demo fixture and in a few seconds on each 60-task benchmark scenario (measured times in [Key Results](#key-results)); on the 200-task synthetic dataset pass 1 is proven optimal in about 10–25 seconds with the default 8 search workers, and the possession pass runs to its 30 s limit (about **40–50 seconds** end to end, status `FEASIBLE` with the gap reported) (see [Solver Settings and Reporting](#solver-settings-and-reporting)). On the Render free tier (2 workers) the solver can run to both time limits (up to about 60 s) and returns a feasible plan; the response reports the remaining optimality gap instead of hiding it (see [Solver Settings and Reporting](#solver-settings-and-reporting)).
 
 > **Human-in-the-Loop Notice:** IBPS provides AI-assisted decision support. Final approval and override authority remain with authorized railway controllers and sectional engineers.
 
@@ -45,7 +45,7 @@ The result: critical safety tasks frequently go unscheduled, track possessions o
 
 ## Key Results
 
-Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with the greedy first-fit baseline on seeded synthetic scenarios and on the demo fixture. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`); a test fails if they differ. To regenerate both files and this section (about 4 minutes on a 10-core laptop):
+Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with the greedy first-fit baseline on seeded synthetic scenarios and on the demo fixture. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`); a test fails if they differ. To regenerate both files and this section (about 15 minutes on a 10-core laptop):
 
 ```bash
 cd backend
@@ -65,29 +65,29 @@ Per KPI: mean, median and 95% interval (2.5th to 97.5th percentile across scenar
 
 | KPI | Baseline mean | Baseline median | Baseline 95% interval | IBPS mean | IBPS median | IBPS 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Critical tasks done (tasks; higher is better) | 8.4 | 8.0 | 4.0 to 14.0 | **9.1** | 9.0 | 4.0 to 14.5 | +0.7 tasks | 0.0 to +3.0 | 49 / 51 / 0 |
-| Cross-department clubbed blocks (blocks; higher is better) | 8.9 | 9.0 | 6.0 to 12.0 | **15.8** | 16.0 | 14.5 to 17.0 | +7.0 blocks | +4.0 to +10.0 | 100 / 0 / 0 |
-| Block-hours (track possession) (h; lower is better) | 65.5 | 64.0 | 56.0 to 72.0 | **63.7** | 64.0 | 60.0 to 68.0 | -1.8 h | -4.0 to +4.0 | 50 / 44 / 6 |
-| Track availability (%; higher is better) | 82.11 | 82.51 | 80.33 to 84.70 | **82.60** | 82.51 | 81.42 to 83.61 | +0.49 pts | -1.10 to +1.10 | 50 / 44 / 6 |
-| Block time utilisation (%; higher is better) | 30.1 | 30.2 | 27.4 to 33.3 | **32.5** | 32.6 | 29.6 to 34.8 | +2.4 pts | -0.4 to +4.7 | 94 / 0 / 6 |
-| Priority score fulfilled (%; higher is better) | 90.0 | 90.2 | 81.4 to 98.0 | **97.4** | 97.9 | 93.7 to 100.0 | +7.3 pts | +0.4 to +15.5 | 99 / 0 / 1 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **2.288** | 2.242 | 1.460 to 3.570 | +2.286 s | +1.458 to +3.567 | n/a (timing) |
+| Critical tasks done (tasks; higher is better) | 8.8 | 9.0 | 4.0 to 14.5 | **9.1** | 9.0 | 4.0 to 14.5 | +0.3 tasks | 0.0 to +2.0 | 24 / 76 / 0 |
+| Cross-department clubbed blocks (blocks; higher is better) | 5.8 | 6.0 | 3.0 to 8.0 | **12.9** | 13.0 | 11.0 to 14.5 | +7.1 blocks | +5.0 to +10.5 | 100 / 0 / 0 |
+| Block-hours (track possession) (h; lower is better) | 64.0 | 64.0 | 56.0 to 70.1 | **56.2** | 56.0 | 52.0 to 60.0 | -7.8 h | -16.0 to -4.0 | 98 / 2 / 0 |
+| Track availability (%; higher is better) | 82.52 | 82.51 | 80.85 to 84.70 | **84.66** | 84.70 | 83.61 to 85.79 | +2.13 pts | +1.09 to +4.37 | 98 / 2 / 0 |
+| Block time utilisation (%; higher is better) | 32.2 | 32.2 | 28.9 to 35.0 | **35.5** | 35.7 | 32.5 to 38.8 | +3.4 pts | +1.0 to +6.6 | 100 / 0 / 0 |
+| Priority score fulfilled (%; higher is better) | 94.3 | 94.4 | 88.5 to 99.3 | **94.8** | 95.0 | 90.5 to 98.0 | +0.5 pts | -3.9 to +6.3 | 56 / 0 / 44 |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.004 | **8.814** | 8.900 | 3.821 to 18.916 | +8.811 s | +3.819 to +18.914 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (baseline: greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
 #### Illustrative scenario: demo fixture
 
-The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baseline schedules 15 tasks in 6 blocks; IBPS schedules 16 tasks in 5 blocks (solver status OPTIMAL).
+The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baseline schedules 17 tasks in 5 blocks; IBPS schedules 17 tasks in 5 blocks (solver status OPTIMAL).
 
 | KPI | Baseline | IBPS | Change |
 |---|---:|---:|---:|
 | Critical tasks done | 4 tasks | **4 tasks** | no change |
-| Cross-department clubbed blocks | 3 blocks | **5 blocks** | +2 blocks (+66.7%) |
-| Block-hours (track possession) | 18.0 h | **16.0 h** | -2.0 h (-11.1%) |
-| Track availability | 68.70% | **72.17%** | +3.47 pts |
-| Block time utilisation | 38.2% | **46.3%** | +8.1 pts |
-| Priority score fulfilled | 76.6% | **87.3%** | +10.7 pts |
-| Solve time | 0.001 s | **0.180 s** | +0.180 s |
+| Cross-department clubbed blocks | 4 blocks | **5 blocks** | +1 blocks (+25.0%) |
+| Block-hours (track possession) | 16.0 h | **16.0 h** | no change |
+| Track availability | 72.17% | **72.17%** | no change |
+| Block time utilisation | 48.2% | **49.6%** | +1.4 pts |
+| Priority score fulfilled | 85.2% | **89.1%** | +3.8 pts |
+| Solve time | 0.001 s | **0.337 s** | +0.337 s |
 <!-- BENCHMARK:END -->
 
 How the time-based metrics are computed (every KPI is a count, a sum of hours/minutes, or a ratio of those; none uses hand-picked weights):
@@ -267,9 +267,10 @@ The test suite (unit, integration and API) covers the items below. The [CI workf
 
 The suite covers:
 
-- CP-SAT hard constraints (corridor isolation, crew capacity, precedence, safety incompatibility)
+- CP-SAT hard constraints (corridor isolation, crew capacity over time inside a block, precedence, safety incompatibility)
 - Priority scoring engine (5-factor weighted formula)
-- Objective function terms (clubbing incentive, critical bonus, penalty terms)
+- Objective function terms (same-section clubbing incentive, critical bonus, penalty terms)
+- Track sections and task timing (tasks 50 km apart are not clubbed; tasks whose crews exceed capacity run one after another; per-task start/end in plans and the CSV export), for both the optimiser and the baseline
 - Baseline greedy scheduler
 - Metrics evaluator & KPI computation
 - What-if emergency replanning and task displacement
@@ -288,24 +289,34 @@ $$x_{i,j} \in \{0, 1\} \quad \forall \text{ feasible (task } i\text{, block } j\
 
 $$\text{sched}_i \in \{0, 1\}, \quad u_j \in \{0, 1\} \quad \text{(task scheduled indicator, block used indicator)}$$
 
+$$s_{i,j} \in [0,\; L_j - d_i] \quad \text{(start of task } i \text{ in minutes from the start of block } j\text{; } L_j \text{ = block length, } d_i \text{ = task duration)}$$
+
 ### Hard Constraints
 
 | # | Constraint | Description |
 |---|---|---|
 | 1 | $\sum_j x_{i,j} \le 1$ | Each task assigned to at most one block |
-| 2 | $\sum_i x_{i,j} \cdot \text{crew}_i \le \text{Capacity}_j$ | Crew resource capacity per block |
+| 2 | $\text{Cumulative}_j\big(\{[s_{i,j},\, s_{i,j}+d_i) \text{ if } x_{i,j}\},\ \text{crew}_i,\ \text{Capacity}_j\big)$ | Crew capacity over time: each assigned task is an optional interval of its duration inside the block, and the crew working at any moment is at most `resource_capacity`. Tasks whose crews add up to more than the capacity run one after another, not side by side |
 | 3 | $\sum_i x_{i,j} \le \text{Slots}_j$ | Available task slot capacity per block |
 | 4 | $\text{sched}_B \le \text{sched}_A$ and temporal ordering | Precedence dependencies between tasks |
 | 5 | $x_{i,j} + x_{k,j} \le 1$ | Safety incompatibility (mutual exclusion within same block) |
 | 6 | $x_{i,j} = 1$ for each planner pin $(i, j)$ | Hard pins, only on `POST /api/plans/{id}/reoptimize` (see [Planner Review & Approval](#planner-review--approval)) |
 
-Pre-solve, infeasible pairs are pruned by the **CandidateModel** on corridor mismatch, deadline violations, and train conflict windows — dramatically reducing the problem search space.
+Pre-solve, infeasible pairs are pruned by the **CandidateModel** on corridor mismatch, track-section mismatch (a block with `section_ids` only serves those sections), deadline violations, and train conflict windows — dramatically reducing the problem search space.
+
+Each scheduled task reports its own `scheduled_start` and `scheduled_end` (start + duration) inside the block, not the block's start and end. CP-SAT's start times are shifted as early as the crew limit allows, keeping the order CP-SAT chose, so the reported times are compact.
 
 ### Objective Function (Maximization)
 
 $$\max \; \underbrace{10 \sum_{i,j} P_i \cdot x_{i,j}}_{\text{priority completion}} + \underbrace{500 \sum_{i \in C} \text{sched}_i}_{\text{critical bonus}} - \underbrace{800 \sum_{i \in C} (1-\text{sched}_i)}_{\text{critical penalty}} + \underbrace{350 \sum_j e_j}_{\text{clubbing bonus}} - \underbrace{40 \sum_j H_j \cdot u_j}_{\text{possession hours}} - \underbrace{15 \sum_j D_j \cdot u_j}_{\text{train disruption}} - \underbrace{\sum_j G_j \cdot u_j}_{\text{goods traffic}}$$
 
-Where $P_i$ = task priority score, $C$ = critical tasks, $e_j$ = extra departments per block beyond first (clubbing), $H_j$ = block duration in hours, $D_j$ = train disruption penalty, $G_j$ = goods traffic cost.
+Where $P_i$ = task priority score, $C$ = critical tasks, $e_j = \sum_s e_{j,s}$ with $e_{j,s}$ = departments working in track section $s$ of block $j$ beyond the first (clubbing; 0 if one or none), $H_j$ = block duration in hours, $D_j$ = train disruption penalty, $G_j$ = goods traffic cost.
+
+### Track Sections and Clubbing
+
+Clubbing only counts work at the same place. Every task has a `section_id`, a fixed 10 km stretch of its corridor (`SECTION_LENGTH_KM` in `backend/app/domain/location.py`), e.g. `KYN-PUN:KM100-110` for KM 104. Two departments in the same block count as clubbed only if they work in the same section. Since a section is 10 km long, two tasks in one section are always less than 10 km apart, so tasks 50 km apart (KM 30 and KM 80, KM 61 and KM 111, KM 5 and KM 55, ...) never earn the clubbing bonus or count in the "Cross-department clubbed blocks" KPI, wherever they sit. The trade-off is that sites a few km apart on either side of a section boundary (KM 59 and KM 61) do not club either; a CSV upload can give such tasks the same `section_id` explicitly, and an explicit `section_id` is kept as given. A block may list `section_ids` to restrict which sections it serves (empty = the whole corridor). The demo fixture and the synthetic generator derive each task's section from its KM post; their blocks cover the whole corridor. A task without a section (no KM post in its location) only clubs with other such tasks in the same block.
+
+CSV input: the tasks template has a `Track Section` column (if blank, ingestion derives it from a `KM x/y` location and logs the correction, or warns if there is no KM post); the blocks template has a `Track Sections` column (`;`-separated, blank = whole corridor). The column cannot be called just `Section`, because that header already means the corridor.
 
 ### Second Pass: Minimise Possession Hours (lexicographic)
 
@@ -317,7 +328,7 @@ where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_r
 
 `objective_profile` values `balanced` (default), `high_safety` and `high_traffic_penalty` run the second pass; `pure_csp` (feasibility only, no objective) does not.
 
-`tests/integration/test_full_dataset_possession.py` (marked `slow`, about 15 s with 8 workers) checks on the full dataset that the optimizer uses fewer block-hours than the baseline, clears at least as many critical tasks, and finishes within 60 s. Skip it with `pytest -m "not slow"`.
+`tests/integration/test_full_dataset_possession.py` (marked `slow`, about 40–50 s with 8 workers) checks on the full dataset that the optimizer uses fewer block-hours than the baseline (136 h vs 144 h), clears more critical tasks (32 vs 27), clubs more departments at the same place (26 vs 2 blocks), keeps the pass-1 objective floor, and finishes inside the two configured CP-SAT time limits plus 10 s (70 s by default). Since the baseline also runs crews one after another inside a block, it now places more routine tasks (141 vs 136) and its priority-% (70.5%) is above the optimiser's (68.0%); the optimiser trades those routine tasks for 8 fewer block-hours, within the 3% objective floor, and the test fails if the gap grows past 5 points. The time check follows the solver limits rather than a fixed 60 s because pass 2 always runs to its limit on this dataset: with 4 search workers (a GitHub runner) pass 1 can run to its limit too, and the run takes about 60 s. Skip it with `pytest -m "not slow"`.
 
 ### Solver Settings and Reporting
 
@@ -349,17 +360,19 @@ Measured on the 200-task dataset (10-core laptop):
 | Pass 2 | 10.0 s, time limit, FEASIBLE | ~9–17 s, OPTIMAL |
 | Plan (status, end-to-end) | FEASIBLE, ~40 s | OPTIMAL, ~14–20 s |
 
-The plan itself is unchanged (136 tasks scheduled, 34 blocks, objective 124,517). The build-time drop comes from indexing the feasible pairs by task and by block once, instead of rescanning them in every constraint loop, and from caching the per-block premium-train check in the candidate model.
+The plan itself is unchanged (136 tasks scheduled, 34 blocks, objective 124,517).
+
+Since tasks are timed inside blocks and clubbing counts only same-section work (P10), the same dataset takes longer: pass 1 is proven optimal in about 10–25 s, and pass 2 runs to its 30 s limit without closing the proof of its objective tie-break (about 57% gap on pass 2), so the plan is reported `FEASIBLE` after about 40–50 s with 8 workers (about 60 s with 4). It still schedules 136 tasks in 34 blocks (136 h), 26 of them with two or more departments in the same 10 km section. The build-time drop comes from indexing the feasible pairs by task and by block once, instead of rescanning them in every constraint loop, and from caching the per-block premium-train check in the candidate model.
 
 ### Planner Review & Approval
 
 IBPS proposes a plan; the planner reviews, adjusts and approves it (Planning page, "Planner Review & Approval" panel).
 
 - **Status:** every plan starts as `DRAFT`. Allowed changes: `DRAFT → REVIEWED | REJECTED`, `REVIEWED → APPROVED | REJECTED | DRAFT`, `REJECTED → DRAFT`. `APPROVED` is final and read-only. Anything else returns `409`. Approving records `approved_by` and `approved_at`; each change can carry a `note` (`status_note`).
-- **Pin / unpin / move** work only on `DRAFT` plans (`409` otherwise). A move is applied only if the target block passes the candidate-model checks (corridor, department, duration, earliest start/deadline, crew per task, TRD power block, premium-train conflict) **and** the plan's own checks: free task slots, crew capacity, no incompatible task in the block, predecessors finished before the block starts and scheduled successors starting after it ends. Otherwise the API returns `422` with every failed check in `error.reasons`, e.g. `CORRIDOR_MISMATCH: ...`, `BLOCK_SLOTS_FULL: ...`, `CREW_CAPACITY_EXCEEDED: ...`. A pinned task must be unpinned before it can be moved. Pinning to another block moves the task there with the same checks. After a move or pin the plan's metrics are recomputed and a warning notes that the solver status and objective describe the original solve.
+- **Pin / unpin / move** work only on `DRAFT` plans (`409` otherwise). A move is applied only if the target block passes the candidate-model checks (corridor, track section, department, duration, earliest start/deadline, crew per task, TRD power block, premium-train conflict) **and** the plan's own checks: free task slots, a time inside the block where the task's crew fits next to the tasks already there (the moved task is placed at the earliest such time), no incompatible task in the block, predecessors finished before the block starts and scheduled successors starting after it ends. Otherwise the API returns `422` with every failed check in `error.reasons`, e.g. `CORRIDOR_MISMATCH: ...`, `BLOCK_SLOTS_FULL: ...`, `CREW_CAPACITY_EXCEEDED: ...`. A pinned task must be unpinned before it can be moved. Pinning to another block moves the task there with the same checks. After a move or pin the plan's metrics are recomputed and a warning notes that the solver status and objective describe the original solve.
 - **Re-optimise:** `POST /api/plans/{id}/reoptimize` solves the plan's task set again with each pin as a hard constraint ($x_{i,j} = 1$, not the soft +250 bonus the what-if replanner uses) and the current assignment as a solver hint. The result is a new `DRAFT` version `<plan>-REOPT-NN` that keeps the pins and becomes the active plan. If the pins cannot all be kept, the API returns `422` with the reasons and stores nothing. Not allowed on `APPROVED` plans.
 - **Audit log:** each plan keeps a list of actions (`PIN`, `UNPIN`, `MOVE`, `STATUS_CHANGE`, `REOPTIMIZE`, `CREATED_BY_REOPTIMIZE`) with `actor`, `timestamp`, `before`, `after` and `note`. There is no login yet: the actor is the name the client sends (`actor`, default `planner`; the web app remembers it in `localStorage` as `ibps.plannerName`).
-- **Exports:** the schedule CSV adds `# Plan Status`, `# Approved By`, `# Approved At`, `# Status Note`, `# Pinned Tasks` header rows and a `Pinned By Planner` column; the plan JSON includes `status`, `approved_by`, `approved_at`, `status_note`, `pinned_assignments` and `audit_log`.
+- **Exports:** the schedule CSV lists each task's `Section`, the block window (`Block Window Start` / `Block Window End`) and the task's own `Task Start` / `Task End` inside it. It also adds `# Plan Status`, `# Approved By`, `# Approved At`, `# Status Note`, `# Pinned Tasks` header rows and a `Pinned By Planner` column; the plan JSON includes `status`, `approved_by`, `approved_at`, `status_note`, `pinned_assignments` and `audit_log`.
 - Workflow state lives in the workspace's memory like the plans themselves: it is lost on reset, dataset switch, upload, workspace eviction or server restart.
 
 ---

@@ -3,8 +3,10 @@ Block Service - Querying and Detail Inspection for Corridor Block Windows.
 """
 
 from typing import List, Optional, Dict, Any
-from app.domain.models import BlockWindow
+from app.domain.location import is_clubbed
+from app.domain.models import BlockWindow, MaintenanceTask, ScheduledTask
 from app.domain.enums import Department
+from app.optimization.block_timing import crew_in_use
 from app.schemas.blocks import (
     BlockItemResponse,
     BlockDetailResponse,
@@ -13,6 +15,25 @@ from app.schemas.blocks import (
     BlockFreightImpactSummary,
 )
 from app.services.state_service import get_state
+
+
+def _peak_crew(block: BlockWindow, b_tasks: List[ScheduledTask], tasks: Dict[str, MaintenanceTask]) -> int:
+    """Most crew working at the same time in the block, from the tasks' own start/end times."""
+    placed = [
+        (
+            int((st.scheduled_start - block.start_time).total_seconds() // 60),
+            int((st.scheduled_end - block.start_time).total_seconds() // 60),
+            tasks[st.task_id].crew_required,
+        )
+        for st in b_tasks if st.task_id in tasks
+    ]
+    if not placed:
+        return 0
+    return max(crew_in_use(placed, s, e) for s, e, _ in placed)
+
+
+def _is_clubbed(b_tasks: List[ScheduledTask], tasks: Dict[str, MaintenanceTask]) -> bool:
+    return is_clubbed((tasks[st.task_id].department, tasks[st.task_id].section_id) for st in b_tasks if st.task_id in tasks)
 
 
 class BlockService:
@@ -32,7 +53,7 @@ class BlockService:
 
             b_tasks = [st for st in scheduled_tasks if st.block_id == block.block_id]
             used_slots = len(b_tasks)
-            used_crew = sum(tasks[st.task_id].crew_required for st in b_tasks if st.task_id in tasks)
+            used_crew = _peak_crew(block, b_tasks, tasks)
             assigned_depts = sorted(list({tasks[st.task_id].department for st in b_tasks if st.task_id in tasks}))
 
             # Train disruption cost
@@ -57,12 +78,13 @@ class BlockService:
                 safety_constraints=block.safety_constraints,
                 permitted_departments=block.permitted_departments,
                 traffic_density=block.traffic_density,
+                section_ids=block.section_ids,
                 used_slots=used_slots,
                 used_crew=used_crew,
                 slot_utilization_pct=round(slot_util, 1),
                 crew_utilization_pct=round(crew_util, 1),
                 assigned_departments=assigned_depts,
-                is_multi_department_clubbed=len(assigned_depts) >= 2,
+                is_multi_department_clubbed=_is_clubbed(b_tasks, tasks),
                 scheduled_tasks_count=len(b_tasks),
                 train_disruption_cost=round(train_cost, 1),
             ))
@@ -89,7 +111,7 @@ class BlockService:
 
         b_tasks = [st for st in scheduled_tasks if st.block_id == block.block_id]
         used_slots = len(b_tasks)
-        used_crew = sum(tasks[st.task_id].crew_required for st in b_tasks if st.task_id in tasks)
+        used_crew = _peak_crew(block, b_tasks, tasks)
         assigned_depts = sorted(list({tasks[st.task_id].department for st in b_tasks if st.task_id in tasks}))
 
         train_cost = 0.0
@@ -133,6 +155,7 @@ class BlockService:
                     priority_band=t.priority_band.value if t.priority_band else "ROUTINE",
                     crew_required=t.crew_required,
                     estimated_duration_min=t.estimated_duration_min,
+                    section_id=t.section_id,
                     scheduled_start=st.scheduled_start,
                     scheduled_end=st.scheduled_end,
                     explanation=st.explanation,
@@ -141,6 +164,7 @@ class BlockService:
         slot_util = (used_slots / block.available_capacity * 100.0) if block.available_capacity > 0 else 0.0
         crew_util = (used_crew / block.resource_capacity * 100.0) if block.resource_capacity > 0 else 0.0
 
+        clubbed = _is_clubbed(b_tasks, tasks)
         item = BlockItemResponse(
             block_id=block.block_id,
             corridor_id=block.corridor_id,
@@ -153,18 +177,24 @@ class BlockService:
             safety_constraints=block.safety_constraints,
             permitted_departments=block.permitted_departments,
             traffic_density=block.traffic_density,
+            section_ids=block.section_ids,
             used_slots=used_slots,
             used_crew=used_crew,
             slot_utilization_pct=round(slot_util, 1),
             crew_utilization_pct=round(crew_util, 1),
             assigned_departments=assigned_depts,
-            is_multi_department_clubbed=len(assigned_depts) >= 2,
+            is_multi_department_clubbed=clubbed,
             scheduled_tasks_count=len(b_tasks),
             train_disruption_cost=round(train_cost, 1),
         )
 
-        if len(assigned_depts) >= 2:
+        if clubbed:
             club_desc = f"Coordinated Multi-Department Block ({', '.join(d.value for d in assigned_depts)}) reducing total corridor closure."
+        elif len(assigned_depts) >= 2:
+            club_desc = (
+                f"Multi-Department Block ({', '.join(d.value for d in assigned_depts)}), but the departments "
+                "work in different track sections, so it does not count as clubbed."
+            )
         elif len(assigned_depts) == 1:
             club_desc = f"Single Department Block ({assigned_depts[0].value})."
         else:
