@@ -3,10 +3,10 @@ import type { FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn } from 'lucide-react';
 import { useAuth } from '../auth/context';
-import { Card, CardHeader } from './ui';
+import { Card, CardHeader } from '../components/ui';
 
 /** OAuth2 password login. Planners can change data; viewers (and, in public demo mode, anyone) can look. */
-export function LoginPage() {
+export default function LoginPage() {
   const { user, publicDemo, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

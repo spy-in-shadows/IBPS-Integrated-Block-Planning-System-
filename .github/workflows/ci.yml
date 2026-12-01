@@ -40,7 +40,7 @@ jobs:
         run: python -m pytest -q
 
   frontend:
-    name: Frontend (tsc, oxlint, vite build)
+    name: Frontend (tsc, oxlint, vitest, vite build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -63,6 +63,9 @@ jobs:
 
       - name: Lint
         run: npx oxlint
+
+      - name: Test
+        run: npx vitest run
 
       - name: Build
         run: npx vite build

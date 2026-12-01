@@ -203,8 +203,13 @@ IBPS-Integrated-Block-Planning-System/
 │
 ├── frontend/                       # React 19 + Vite 8 + Tailwind v4 SPA
 │   ├── src/
-│   │   ├── components/             # UI components (dashboard, charts, tables)
-│   │   └── api/                    # Typed API client
+│   │   ├── App.tsx                 # Shell + routes (each page lazy-loaded as its own chunk)
+│   │   ├── pages/                  # One file per page (Dashboard, Planning, Ingestion, ...)
+│   │   ├── components/             # Shared UI (layout, badges, plan review, recharts chart)
+│   │   ├── hooks/useAsync.ts       # Data-loading hook used by the read-only pages
+│   │   ├── api/                    # Typed API client
+│   │   └── test/                   # Vitest + React Testing Library smoke tests
+│   ├── README.md                   # Frontend setup, scripts and structure
 │   ├── vercel.json                 # Vercel deploy config + API proxy rewrite
 │   └── vite.config.ts
 │
@@ -227,7 +232,7 @@ IBPS-Integrated-Block-Planning-System/
 ├── Dockerfile                      # Portable Docker image for the API
 ├── docker-compose.yml              # Local development: API + PostgreSQL 16
 ├── render.yaml                     # Render Blueprint for the API
-├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/build on every push and PR
+├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/vitest/build on every push and PR
 ├── .github/workflows/keep-alive.yml # Pings the Render API every 10 min
 ├── requirements.txt                # Runtime Python dependencies (pinned)
 ├── requirements-dev.txt            # Runtime + test dependencies (pytest, httpx)
@@ -241,7 +246,7 @@ IBPS-Integrated-Block-Planning-System/
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 20.19+ or 22.12+ (required by Vite 8) and npm
+- Node.js 22.12+ (or 24+) and npm (Vite 8 needs 20.19+/22.12+; Vitest 5 and jsdom need 22.12+)
 
 ### 1. Clone & Configure Environment
 
@@ -280,7 +285,7 @@ npm install
 npm run dev
 ```
 
-App available at **http://localhost:5173**
+App available at **http://localhost:5173**. See [frontend/README.md](frontend/README.md) for the scripts, tests and code layout.
 
 ---
 
@@ -292,6 +297,9 @@ App available at **http://localhost:5173**
 
 # Verbose output
 .venv/bin/pytest -v
+
+# Frontend smoke tests (Vitest + React Testing Library, API mocked; no backend needed)
+cd frontend && npm test
 
 # Tests always use a temporary SQLite database (tests/conftest.py overrides DATABASE_URL
 # and deletes it afterwards), so they never touch ibps.db or a real PostgreSQL.
@@ -313,7 +321,7 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vite build` on Node 22); the CI badge at the top shows the latest result.
+The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22); the CI badge at the top shows the latest result.
 
 The suite covers:
 
