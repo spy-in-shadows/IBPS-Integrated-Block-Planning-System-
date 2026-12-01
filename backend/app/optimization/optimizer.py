@@ -358,6 +358,8 @@ class BlockPlanOptimizer:
             s.parameters.num_workers = solver_settings.num_search_workers
             s.parameters.log_search_progress = solver_settings.log_search_progress
             s.parameters.random_seed = solver_settings.random_seed
+            if solver_settings.deterministic_search:
+                s.parameters.interleave_search = True
             return s
 
         solver = make_solver(solver_settings.time_limit_seconds)

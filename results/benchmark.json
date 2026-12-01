@@ -1,0 +1,3347 @@
+{
+  "command": "python -m app.benchmark --scenarios 100 --seed 42",
+  "settings": {
+    "scenarios": 100,
+    "seed": 42,
+    "tasks_per_scenario": 60,
+    "corridors_per_scenario": 6,
+    "corridors": [
+      "CSTM-KYN",
+      "KYN-PUN",
+      "NDLS-GZB",
+      "HWH-BWN",
+      "MAS-AJJ",
+      "SBC-JTJ"
+    ],
+    "solver_workers": 8,
+    "deterministic_search": true,
+    "time_limit_seconds_per_pass": 120.0,
+    "interval": "95% interval = 2.5th to 97.5th percentile across scenarios (linear interpolation)",
+    "ortools_version": "9.15.6755",
+    "python_version": "3.11.15"
+  },
+  "optimiser_status_counts": {
+    "OPTIMAL": 100
+  },
+  "summary": {
+    "critical_tasks_done": {
+      "label": "Critical tasks done",
+      "unit": "tasks",
+      "higher_is_better": true,
+      "baseline": {
+        "mean": 8.38,
+        "median": 8.0,
+        "p2_5": 4.0,
+        "p97_5": 14.0
+      },
+      "optimiser": {
+        "mean": 9.07,
+        "median": 9.0,
+        "p2_5": 4.0,
+        "p97_5": 14.525
+      },
+      "difference": {
+        "mean": 0.69,
+        "median": 0.0,
+        "p2_5": 0.0,
+        "p97_5": 3.0
+      },
+      "optimiser_vs_baseline": {
+        "better": 49,
+        "equal": 51
+      }
+    },
+    "clubbed_blocks": {
+      "label": "Cross-department clubbed blocks",
+      "unit": "blocks",
+      "higher_is_better": true,
+      "baseline": {
+        "mean": 8.9,
+        "median": 9.0,
+        "p2_5": 6.0,
+        "p97_5": 12.0
+      },
+      "optimiser": {
+        "mean": 15.85,
+        "median": 16.0,
+        "p2_5": 14.475,
+        "p97_5": 17.0
+      },
+      "difference": {
+        "mean": 6.95,
+        "median": 7.0,
+        "p2_5": 4.0,
+        "p97_5": 10.0
+      },
+      "optimiser_vs_baseline": {
+        "better": 100
+      }
+    },
+    "block_hours": {
+      "label": "Block-hours (track possession)",
+      "unit": "h",
+      "higher_is_better": false,
+      "baseline": {
+        "mean": 65.48,
+        "median": 64.0,
+        "p2_5": 56.0,
+        "p97_5": 72.0
+      },
+      "optimiser": {
+        "mean": 63.68,
+        "median": 64.0,
+        "p2_5": 60.0,
+        "p97_5": 68.0
+      },
+      "difference": {
+        "mean": -1.8,
+        "median": -2.0,
+        "p2_5": -4.0,
+        "p97_5": 4.0
+      },
+      "optimiser_vs_baseline": {
+        "better": 50,
+        "equal": 44,
+        "worse": 6
+      }
+    },
+    "track_availability_pct": {
+      "label": "Track availability",
+      "unit": "%",
+      "higher_is_better": true,
+      "baseline": {
+        "mean": 82.1078,
+        "median": 82.51,
+        "p2_5": 80.33,
+        "p97_5": 84.7
+      },
+      "optimiser": {
+        "mean": 82.5988,
+        "median": 82.51,
+        "p2_5": 81.42,
+        "p97_5": 83.61
+      },
+      "difference": {
+        "mean": 0.491,
+        "median": 0.545,
+        "p2_5": -1.0952,
+        "p97_5": 1.1
+      },
+      "optimiser_vs_baseline": {
+        "better": 50,
+        "equal": 44,
+        "worse": 6
+      }
+    },
+    "time_utilisation_pct": {
+      "label": "Block time utilisation",
+      "unit": "%",
+      "higher_is_better": true,
+      "baseline": {
+        "mean": 30.0699,
+        "median": 30.175,
+        "p2_5": 27.359,
+        "p97_5": 33.254
+      },
+      "optimiser": {
+        "mean": 32.4679,
+        "median": 32.565,
+        "p2_5": 29.5763,
+        "p97_5": 34.751
+      },
+      "difference": {
+        "mean": 2.398,
+        "median": 2.445,
+        "p2_5": -0.38,
+        "p97_5": 4.722
+      },
+      "optimiser_vs_baseline": {
+        "better": 94,
+        "worse": 6
+      }
+    },
+    "priority_fulfilled_pct": {
+      "label": "Priority score fulfilled",
+      "unit": "%",
+      "higher_is_better": true,
+      "baseline": {
+        "mean": 90.0003,
+        "median": 90.175,
+        "p2_5": 81.3795,
+        "p97_5": 97.96
+      },
+      "optimiser": {
+        "mean": 97.3502,
+        "median": 97.865,
+        "p2_5": 93.6617,
+        "p97_5": 100.0
+      },
+      "difference": {
+        "mean": 7.3499,
+        "median": 7.46,
+        "p2_5": 0.4215,
+        "p97_5": 15.4817
+      },
+      "optimiser_vs_baseline": {
+        "better": 99,
+        "worse": 1
+      }
+    },
+    "solve_time_s": {
+      "label": "Solve time",
+      "unit": "s",
+      "higher_is_better": false,
+      "baseline": {
+        "mean": 0.0026,
+        "median": 0.0025,
+        "p2_5": 0.0023,
+        "p97_5": 0.0027
+      },
+      "optimiser": {
+        "mean": 2.2885,
+        "median": 2.2416,
+        "p2_5": 1.4605,
+        "p97_5": 3.5697
+      },
+      "difference": {
+        "mean": 2.2859,
+        "median": 2.2391,
+        "p2_5": 1.4582,
+        "p97_5": 3.5673
+      }
+    }
+  },
+  "illustrative_scenario": {
+    "name": "demo fixture (app.data.generator.get_demo_fixture_data)",
+    "tasks": 21,
+    "blocks": 7,
+    "critical_tasks_total": 4,
+    "baseline": {
+      "critical_tasks_done": 4.0,
+      "clubbed_blocks": 3.0,
+      "block_hours": 18.0,
+      "track_availability_pct": 68.7,
+      "time_utilisation_pct": 38.17,
+      "priority_fulfilled_pct": 76.61,
+      "solve_time_s": 0.0005,
+      "tasks_scheduled": 15,
+      "blocks_used": 6
+    },
+    "optimiser": {
+      "critical_tasks_done": 4.0,
+      "clubbed_blocks": 5.0,
+      "block_hours": 16.0,
+      "track_availability_pct": 72.17,
+      "time_utilisation_pct": 46.3,
+      "priority_fulfilled_pct": 87.3,
+      "solve_time_s": 0.1803,
+      "tasks_scheduled": 16,
+      "blocks_used": 5,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0
+    }
+  },
+  "scenarios": [
+    {
+      "index": 1,
+      "seed": 478163327,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.13,
+        "priority_fulfilled_pct": 93.09,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.35,
+        "priority_fulfilled_pct": 97.86,
+        "solve_time_s": 2.8333,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 2,
+      "seed": 107420369,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 5,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.34,
+        "priority_fulfilled_pct": 86.86,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 50,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.98,
+        "priority_fulfilled_pct": 96.82,
+        "solve_time_s": 2.1213,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 3,
+      "seed": 1181241943,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.39,
+        "priority_fulfilled_pct": 82.02,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 48,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.19,
+        "priority_fulfilled_pct": 96.35,
+        "solve_time_s": 1.7127,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 4,
+      "seed": 1051802512,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.66,
+        "priority_fulfilled_pct": 91.11,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.16,
+        "priority_fulfilled_pct": 97.88,
+        "solve_time_s": 1.807,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 5,
+      "seed": 958682846,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 25.0,
+        "priority_fulfilled_pct": 84.93,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.11,
+        "priority_fulfilled_pct": 97.45,
+        "solve_time_s": 2.0654,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 6,
+      "seed": 599310825,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 28.68,
+        "priority_fulfilled_pct": 91.79,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.99,
+        "priority_fulfilled_pct": 99.27,
+        "solve_time_s": 1.7899,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 7,
+      "seed": 440213415,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.48,
+        "priority_fulfilled_pct": 89.43,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.46,
+        "priority_fulfilled_pct": 95.05,
+        "solve_time_s": 3.2204,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 8,
+      "seed": 373399426,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 6.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.43,
+        "priority_fulfilled_pct": 91.86,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.1,
+        "priority_fulfilled_pct": 99.16,
+        "solve_time_s": 2.499,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 9,
+      "seed": 1812140441,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 14,
+      "baseline": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.32,
+        "priority_fulfilled_pct": 94.7,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 57,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.38,
+        "priority_fulfilled_pct": 99.33,
+        "solve_time_s": 1.7079,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 10,
+      "seed": 136505587,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 26.82,
+        "priority_fulfilled_pct": 81.79,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 49,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.4,
+        "priority_fulfilled_pct": 97.97,
+        "solve_time_s": 1.5871,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 11,
+      "seed": 127978094,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 30.87,
+        "priority_fulfilled_pct": 84.4,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 51,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 14.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 33.6,
+        "priority_fulfilled_pct": 94.83,
+        "solve_time_s": 2.2733,
+        "tasks_scheduled": 53,
+        "blocks_used": 14,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 12,
+      "seed": 402418010,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.66,
+        "priority_fulfilled_pct": 95.98,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 35.38,
+        "priority_fulfilled_pct": 95.76,
+        "solve_time_s": 2.0415,
+        "tasks_scheduled": 55,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 13,
+      "seed": 939042955,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.73,
+        "priority_fulfilled_pct": 94.27,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.74,
+        "priority_fulfilled_pct": 97.86,
+        "solve_time_s": 1.7786,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 14,
+      "seed": 999270936,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.93,
+        "priority_fulfilled_pct": 88.23,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 53,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.24,
+        "priority_fulfilled_pct": 97.35,
+        "solve_time_s": 2.2473,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 15,
+      "seed": 113971123,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 15,
+      "baseline": {
+        "critical_tasks_done": 15.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.51,
+        "priority_fulfilled_pct": 96.75,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 57,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 15.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 33.83,
+        "priority_fulfilled_pct": 100.0,
+        "solve_time_s": 1.9727,
+        "tasks_scheduled": 60,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 16,
+      "seed": 854001193,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 28.29,
+        "priority_fulfilled_pct": 82.83,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 49,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.6,
+        "priority_fulfilled_pct": 93.96,
+        "solve_time_s": 2.3063,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 17,
+      "seed": 1801823908,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.08,
+        "priority_fulfilled_pct": 95.4,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 56,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.54,
+        "priority_fulfilled_pct": 99.21,
+        "solve_time_s": 2.1413,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 18,
+      "seed": 946785248,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 5,
+      "baseline": {
+        "critical_tasks_done": 3.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.8,
+        "priority_fulfilled_pct": 91.47,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.44,
+        "priority_fulfilled_pct": 97.0,
+        "solve_time_s": 1.4774,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 19,
+      "seed": 1929338154,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.82,
+        "priority_fulfilled_pct": 95.1,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 57,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.65,
+        "priority_fulfilled_pct": 98.52,
+        "solve_time_s": 1.5139,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 20,
+      "seed": 1194819984,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.23,
+        "priority_fulfilled_pct": 88.89,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.29,
+        "priority_fulfilled_pct": 99.39,
+        "solve_time_s": 1.4699,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 21,
+      "seed": 27911967,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 5,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.82,
+        "priority_fulfilled_pct": 85.94,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.75,
+        "priority_fulfilled_pct": 96.41,
+        "solve_time_s": 1.6821,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 22,
+      "seed": 685731524,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.56,
+        "priority_fulfilled_pct": 92.77,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.73,
+        "priority_fulfilled_pct": 98.59,
+        "solve_time_s": 2.7384,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 23,
+      "seed": 1815115025,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.01,
+        "priority_fulfilled_pct": 90.57,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 32.43,
+        "priority_fulfilled_pct": 95.02,
+        "solve_time_s": 3.7392,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 24,
+      "seed": 1461364854,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.32,
+        "priority_fulfilled_pct": 86.02,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.95,
+        "priority_fulfilled_pct": 94.48,
+        "solve_time_s": 2.6953,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 25,
+      "seed": 1193448329,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.46,
+        "priority_fulfilled_pct": 98.79,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 59,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.56,
+        "priority_fulfilled_pct": 98.8,
+        "solve_time_s": 1.8266,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 26,
+      "seed": 667779376,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 13,
+      "baseline": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 27.79,
+        "priority_fulfilled_pct": 90.32,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.27,
+        "priority_fulfilled_pct": 95.65,
+        "solve_time_s": 2.2295,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 27,
+      "seed": 924765563,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 27.94,
+        "priority_fulfilled_pct": 88.72,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.55,
+        "priority_fulfilled_pct": 98.55,
+        "solve_time_s": 1.7379,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 28,
+      "seed": 1445662585,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.17,
+        "priority_fulfilled_pct": 93.28,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.18,
+        "priority_fulfilled_pct": 99.27,
+        "solve_time_s": 2.4608,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 29,
+      "seed": 438989805,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 4,
+      "baseline": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.21,
+        "priority_fulfilled_pct": 87.97,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.83,
+        "priority_fulfilled_pct": 95.6,
+        "solve_time_s": 2.7419,
+        "tasks_scheduled": 54,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 30,
+      "seed": 398340369,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 13,
+      "baseline": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.55,
+        "priority_fulfilled_pct": 91.22,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.82,
+        "priority_fulfilled_pct": 98.78,
+        "solve_time_s": 1.7304,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 31,
+      "seed": 1631775357,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 5,
+      "baseline": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.4,
+        "priority_fulfilled_pct": 85.99,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 50,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 34.27,
+        "priority_fulfilled_pct": 95.66,
+        "solve_time_s": 2.1146,
+        "tasks_scheduled": 55,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 32,
+      "seed": 415393687,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.91,
+        "priority_fulfilled_pct": 92.29,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.44,
+        "priority_fulfilled_pct": 98.73,
+        "solve_time_s": 2.2643,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 33,
+      "seed": 1541804686,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.52,
+        "priority_fulfilled_pct": 90.56,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.91,
+        "priority_fulfilled_pct": 100.0,
+        "solve_time_s": 2.6226,
+        "tasks_scheduled": 60,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 34,
+      "seed": 1477278577,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 4,
+      "baseline": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.91,
+        "priority_fulfilled_pct": 94.54,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.17,
+        "priority_fulfilled_pct": 98.09,
+        "solve_time_s": 2.1558,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 35,
+      "seed": 1136108454,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 6,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 72.0,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 28.27,
+        "priority_fulfilled_pct": 92.35,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 18
+      },
+      "optimiser": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.99,
+        "priority_fulfilled_pct": 95.96,
+        "solve_time_s": 3.002,
+        "tasks_scheduled": 56,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 36,
+      "seed": 186618211,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 72.0,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 29.31,
+        "priority_fulfilled_pct": 89.61,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 18
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.11,
+        "priority_fulfilled_pct": 98.5,
+        "solve_time_s": 6.2118,
+        "tasks_scheduled": 58,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 37,
+      "seed": 1973214822,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 30.17,
+        "priority_fulfilled_pct": 84.63,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.68,
+        "priority_fulfilled_pct": 99.34,
+        "solve_time_s": 1.9403,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 38,
+      "seed": 536124280,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 12.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 32.52,
+        "priority_fulfilled_pct": 81.5,
+        "solve_time_s": 0.0027,
+        "tasks_scheduled": 48,
+        "blocks_used": 14
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 33.89,
+        "priority_fulfilled_pct": 93.99,
+        "solve_time_s": 2.5163,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 39,
+      "seed": 1625792787,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 27.63,
+        "priority_fulfilled_pct": 81.39,
+        "solve_time_s": 0.0131,
+        "tasks_scheduled": 50,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.34,
+        "priority_fulfilled_pct": 98.78,
+        "solve_time_s": 2.6496,
+        "tasks_scheduled": 59,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 40,
+      "seed": 338444264,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 4,
+      "baseline": {
+        "critical_tasks_done": 3.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.16,
+        "priority_fulfilled_pct": 86.06,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.17,
+        "priority_fulfilled_pct": 94.96,
+        "solve_time_s": 2.4854,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 41,
+      "seed": 1259191105,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.83,
+        "priority_fulfilled_pct": 87.73,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.58,
+        "priority_fulfilled_pct": 95.13,
+        "solve_time_s": 1.7457,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 42,
+      "seed": 1553210608,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.9,
+        "priority_fulfilled_pct": 90.55,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.17,
+        "priority_fulfilled_pct": 97.41,
+        "solve_time_s": 2.5282,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 43,
+      "seed": 825873196,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.13,
+        "priority_fulfilled_pct": 94.25,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.6,
+        "priority_fulfilled_pct": 99.16,
+        "solve_time_s": 2.1499,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 44,
+      "seed": 298737106,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.37,
+        "priority_fulfilled_pct": 93.59,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.38,
+        "priority_fulfilled_pct": 98.01,
+        "solve_time_s": 2.7393,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 45,
+      "seed": 196814233,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.83,
+        "priority_fulfilled_pct": 93.0,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.06,
+        "priority_fulfilled_pct": 98.41,
+        "solve_time_s": 1.8627,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 46,
+      "seed": 978815630,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.37,
+        "priority_fulfilled_pct": 92.47,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.71,
+        "priority_fulfilled_pct": 98.58,
+        "solve_time_s": 2.8774,
+        "tasks_scheduled": 58,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 47,
+      "seed": 1242911821,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 12,
+      "baseline": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.37,
+        "priority_fulfilled_pct": 92.12,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.26,
+        "priority_fulfilled_pct": 98.18,
+        "solve_time_s": 1.4386,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 48,
+      "seed": 342703921,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 6,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 12.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.52,
+        "priority_fulfilled_pct": 95.1,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.12,
+        "priority_fulfilled_pct": 97.88,
+        "solve_time_s": 2.3298,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 49,
+      "seed": 999829240,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 72.0,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 27.34,
+        "priority_fulfilled_pct": 98.53,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 58,
+        "blocks_used": 18
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.41,
+        "priority_fulfilled_pct": 98.79,
+        "solve_time_s": 1.6902,
+        "tasks_scheduled": 58,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 50,
+      "seed": 433797840,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.7,
+        "priority_fulfilled_pct": 98.65,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 58,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.78,
+        "priority_fulfilled_pct": 99.25,
+        "solve_time_s": 2.056,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 51,
+      "seed": 1632629719,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 6.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 30.51,
+        "priority_fulfilled_pct": 83.87,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 47,
+        "blocks_used": 14
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 14.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 32.59,
+        "priority_fulfilled_pct": 91.88,
+        "solve_time_s": 2.3853,
+        "tasks_scheduled": 52,
+        "blocks_used": 14,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 52,
+      "seed": 1193887545,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 30.28,
+        "priority_fulfilled_pct": 85.84,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 49,
+        "blocks_used": 14
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 29.76,
+        "priority_fulfilled_pct": 94.49,
+        "solve_time_s": 1.8595,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 53,
+      "seed": 1947382419,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 4,
+      "baseline": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.78,
+        "priority_fulfilled_pct": 87.16,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 4.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.82,
+        "priority_fulfilled_pct": 97.68,
+        "solve_time_s": 2.2799,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 54,
+      "seed": 1566942273,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.12,
+        "priority_fulfilled_pct": 85.41,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 49,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.59,
+        "priority_fulfilled_pct": 96.29,
+        "solve_time_s": 2.3918,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 55,
+      "seed": 698594025,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 31.01,
+        "priority_fulfilled_pct": 88.69,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.63,
+        "priority_fulfilled_pct": 96.13,
+        "solve_time_s": 1.5933,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 56,
+      "seed": 1589915144,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 30.83,
+        "priority_fulfilled_pct": 91.79,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 30.45,
+        "priority_fulfilled_pct": 95.82,
+        "solve_time_s": 1.5467,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 57,
+      "seed": 1525876051,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 13,
+      "baseline": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.54,
+        "priority_fulfilled_pct": 85.61,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 49,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.59,
+        "priority_fulfilled_pct": 95.34,
+        "solve_time_s": 2.3452,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 58,
+      "seed": 899825838,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.95,
+        "priority_fulfilled_pct": 90.58,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 32.05,
+        "priority_fulfilled_pct": 97.21,
+        "solve_time_s": 1.4732,
+        "tasks_scheduled": 56,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 59,
+      "seed": 1146660997,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 12,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 56.0,
+        "track_availability_pct": 84.7,
+        "time_utilisation_pct": 34.52,
+        "priority_fulfilled_pct": 87.73,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 14
+      },
+      "optimiser": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 34.31,
+        "priority_fulfilled_pct": 96.46,
+        "solve_time_s": 1.4268,
+        "tasks_scheduled": 56,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 60,
+      "seed": 306671447,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 13,
+      "baseline": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 28.61,
+        "priority_fulfilled_pct": 89.49,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 33.16,
+        "priority_fulfilled_pct": 98.57,
+        "solve_time_s": 2.0807,
+        "tasks_scheduled": 58,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 61,
+      "seed": 735034881,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.88,
+        "priority_fulfilled_pct": 86.7,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 50,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.62,
+        "priority_fulfilled_pct": 97.12,
+        "solve_time_s": 2.3554,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 62,
+      "seed": 1051454923,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.29,
+        "priority_fulfilled_pct": 86.68,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 50,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.19,
+        "priority_fulfilled_pct": 95.22,
+        "solve_time_s": 2.6432,
+        "tasks_scheduled": 54,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 63,
+      "seed": 701808367,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.22,
+        "priority_fulfilled_pct": 94.78,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 57,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.78,
+        "priority_fulfilled_pct": 100.0,
+        "solve_time_s": 1.8566,
+        "tasks_scheduled": 60,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 64,
+      "seed": 1985392498,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.24,
+        "priority_fulfilled_pct": 95.84,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.39,
+        "priority_fulfilled_pct": 96.83,
+        "solve_time_s": 2.4936,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 65,
+      "seed": 1629748727,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.27,
+        "priority_fulfilled_pct": 95.61,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.68,
+        "priority_fulfilled_pct": 98.52,
+        "solve_time_s": 1.7984,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 66,
+      "seed": 1159417075,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 5,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 72.0,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 28.82,
+        "priority_fulfilled_pct": 89.39,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 52,
+        "blocks_used": 18
+      },
+      "optimiser": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 31.86,
+        "priority_fulfilled_pct": 97.13,
+        "solve_time_s": 2.9946,
+        "tasks_scheduled": 57,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 67,
+      "seed": 943239974,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 29.62,
+        "priority_fulfilled_pct": 85.72,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 31.29,
+        "priority_fulfilled_pct": 96.22,
+        "solve_time_s": 2.3189,
+        "tasks_scheduled": 56,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 68,
+      "seed": 1392783743,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 4.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 27.54,
+        "priority_fulfilled_pct": 81.37,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 48,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 32.6,
+        "priority_fulfilled_pct": 93.6,
+        "solve_time_s": 2.4089,
+        "tasks_scheduled": 55,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 69,
+      "seed": 240251661,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.34,
+        "priority_fulfilled_pct": 81.33,
+        "solve_time_s": 0.0027,
+        "tasks_scheduled": 48,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 34.45,
+        "priority_fulfilled_pct": 93.77,
+        "solve_time_s": 2.5295,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 70,
+      "seed": 983753977,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 13.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.33,
+        "priority_fulfilled_pct": 93.26,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 35.19,
+        "priority_fulfilled_pct": 98.64,
+        "solve_time_s": 2.2181,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 71,
+      "seed": 137869475,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.44,
+        "priority_fulfilled_pct": 88.79,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.41,
+        "priority_fulfilled_pct": 97.98,
+        "solve_time_s": 3.3824,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 72,
+      "seed": 1354860540,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 15,
+      "baseline": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 27.7,
+        "priority_fulfilled_pct": 91.2,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 15.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.87,
+        "priority_fulfilled_pct": 98.55,
+        "solve_time_s": 2.0035,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 73,
+      "seed": 1722989659,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.82,
+        "priority_fulfilled_pct": 89.08,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 52,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.77,
+        "priority_fulfilled_pct": 97.28,
+        "solve_time_s": 3.3247,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 74,
+      "seed": 1149938334,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.06,
+        "priority_fulfilled_pct": 94.07,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.89,
+        "priority_fulfilled_pct": 98.46,
+        "solve_time_s": 2.3899,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 75,
+      "seed": 284277889,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 6.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.11,
+        "priority_fulfilled_pct": 86.24,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.2,
+        "priority_fulfilled_pct": 96.03,
+        "solve_time_s": 2.3507,
+        "tasks_scheduled": 55,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 76,
+      "seed": 906164396,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.5,
+        "priority_fulfilled_pct": 85.96,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.63,
+        "priority_fulfilled_pct": 96.76,
+        "solve_time_s": 1.8004,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 77,
+      "seed": 1351531223,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.86,
+        "priority_fulfilled_pct": 97.25,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 57,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.19,
+        "priority_fulfilled_pct": 100.0,
+        "solve_time_s": 1.4628,
+        "tasks_scheduled": 60,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 78,
+      "seed": 913224047,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 14,
+      "baseline": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.67,
+        "priority_fulfilled_pct": 92.52,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.27,
+        "priority_fulfilled_pct": 97.87,
+        "solve_time_s": 2.8323,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 79,
+      "seed": 2144181937,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 14,
+      "baseline": {
+        "critical_tasks_done": 13.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 29.17,
+        "priority_fulfilled_pct": 97.33,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 59,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.8,
+        "priority_fulfilled_pct": 98.73,
+        "solve_time_s": 1.4585,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 80,
+      "seed": 1699226064,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 15,
+      "baseline": {
+        "critical_tasks_done": 14.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.05,
+        "priority_fulfilled_pct": 95.84,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 57,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 15.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.29,
+        "priority_fulfilled_pct": 99.4,
+        "solve_time_s": 1.7861,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 81,
+      "seed": 1970753705,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 12.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.2,
+        "priority_fulfilled_pct": 94.98,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.4,
+        "priority_fulfilled_pct": 97.88,
+        "solve_time_s": 1.8444,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 82,
+      "seed": 613628803,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.39,
+        "priority_fulfilled_pct": 91.71,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 55,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.39,
+        "priority_fulfilled_pct": 97.99,
+        "solve_time_s": 3.2996,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 83,
+      "seed": 1137651678,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 30.18,
+        "priority_fulfilled_pct": 93.12,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 56,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.33,
+        "priority_fulfilled_pct": 99.27,
+        "solve_time_s": 1.9952,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 84,
+      "seed": 599707677,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 5.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.95,
+        "priority_fulfilled_pct": 78.83,
+        "solve_time_s": 0.0027,
+        "tasks_scheduled": 46,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.63,
+        "priority_fulfilled_pct": 95.7,
+        "solve_time_s": 6.5853,
+        "tasks_scheduled": 54,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 85,
+      "seed": 1059257080,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.15,
+        "priority_fulfilled_pct": 88.65,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 52,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.15,
+        "priority_fulfilled_pct": 96.95,
+        "solve_time_s": 1.7684,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 86,
+      "seed": 1128466620,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 28.87,
+        "priority_fulfilled_pct": 94.34,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 55,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.29,
+        "priority_fulfilled_pct": 97.35,
+        "solve_time_s": 2.6889,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 87,
+      "seed": 1840109255,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 6.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 27.72,
+        "priority_fulfilled_pct": 90.03,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 30.6,
+        "priority_fulfilled_pct": 97.63,
+        "solve_time_s": 2.292,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 88,
+      "seed": 1715412119,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 32.01,
+        "priority_fulfilled_pct": 88.57,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 13.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 32.99,
+        "priority_fulfilled_pct": 93.73,
+        "solve_time_s": 1.7212,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 89,
+      "seed": 1554762903,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 10.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 28.68,
+        "priority_fulfilled_pct": 84.41,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 48,
+        "blocks_used": 15
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 28.06,
+        "priority_fulfilled_pct": 92.5,
+        "solve_time_s": 1.9095,
+        "tasks_scheduled": 52,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 90,
+      "seed": 941975480,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 12,
+      "baseline": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.64,
+        "priority_fulfilled_pct": 88.8,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 12.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.31,
+        "priority_fulfilled_pct": 99.26,
+        "solve_time_s": 2.7036,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 91,
+      "seed": 594130308,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 8,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 72.0,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 29.8,
+        "priority_fulfilled_pct": 95.07,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 56,
+        "blocks_used": 18
+      },
+      "optimiser": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.38,
+        "priority_fulfilled_pct": 97.98,
+        "solve_time_s": 2.4978,
+        "tasks_scheduled": 58,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 92,
+      "seed": 2119634399,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.4,
+        "priority_fulfilled_pct": 88.18,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 15.0,
+        "block_hours": 60.0,
+        "track_availability_pct": 83.61,
+        "time_utilisation_pct": 33.16,
+        "priority_fulfilled_pct": 95.93,
+        "solve_time_s": 2.3962,
+        "tasks_scheduled": 54,
+        "blocks_used": 15,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 93,
+      "seed": 390452952,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 11.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.54,
+        "priority_fulfilled_pct": 97.29,
+        "solve_time_s": 0.0023,
+        "tasks_scheduled": 57,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.44,
+        "priority_fulfilled_pct": 98.82,
+        "solve_time_s": 2.7099,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 94,
+      "seed": 202363285,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 7,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.74,
+        "priority_fulfilled_pct": 86.15,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 51,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 34.31,
+        "priority_fulfilled_pct": 97.17,
+        "solve_time_s": 2.5632,
+        "tasks_scheduled": 57,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 95,
+      "seed": 470939445,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 9,
+      "baseline": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 9.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 29.92,
+        "priority_fulfilled_pct": 90.89,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 9.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.06,
+        "priority_fulfilled_pct": 98.77,
+        "solve_time_s": 2.349,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 96,
+      "seed": 656448479,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 7.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.31,
+        "priority_fulfilled_pct": 88.85,
+        "solve_time_s": 0.0024,
+        "tasks_scheduled": 54,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.33,
+        "priority_fulfilled_pct": 98.61,
+        "solve_time_s": 2.2387,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 97,
+      "seed": 687117441,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 6,
+      "baseline": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 27.38,
+        "priority_fulfilled_pct": 86.5,
+        "solve_time_s": 0.0026,
+        "tasks_scheduled": 50,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 6.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.19,
+        "priority_fulfilled_pct": 99.19,
+        "solve_time_s": 2.3635,
+        "tasks_scheduled": 59,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 98,
+      "seed": 1813163240,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.68,
+        "priority_fulfilled_pct": 88.82,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 52,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 32.45,
+        "priority_fulfilled_pct": 97.23,
+        "solve_time_s": 2.2444,
+        "tasks_scheduled": 56,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 99,
+      "seed": 272849424,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 10,
+      "baseline": {
+        "critical_tasks_done": 8.0,
+        "clubbed_blocks": 7.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 28.55,
+        "priority_fulfilled_pct": 87.6,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 17
+      },
+      "optimiser": {
+        "critical_tasks_done": 10.0,
+        "clubbed_blocks": 17.0,
+        "block_hours": 68.0,
+        "track_availability_pct": 81.42,
+        "time_utilisation_pct": 32.54,
+        "priority_fulfilled_pct": 100.0,
+        "solve_time_s": 1.7375,
+        "tasks_scheduled": 60,
+        "blocks_used": 17,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    },
+    {
+      "index": 100,
+      "seed": 1652563013,
+      "tasks": 60,
+      "blocks": 36,
+      "critical_tasks_total": 11,
+      "baseline": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 8.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 31.64,
+        "priority_fulfilled_pct": 90.7,
+        "solve_time_s": 0.0025,
+        "tasks_scheduled": 53,
+        "blocks_used": 16
+      },
+      "optimiser": {
+        "critical_tasks_done": 11.0,
+        "clubbed_blocks": 16.0,
+        "block_hours": 64.0,
+        "track_availability_pct": 82.51,
+        "time_utilisation_pct": 33.92,
+        "priority_fulfilled_pct": 98.1,
+        "solve_time_s": 1.6208,
+        "tasks_scheduled": 58,
+        "blocks_used": 16,
+        "solver_status": "OPTIMAL",
+        "optimality_gap_pct": 0.0
+      }
+    }
+  ],
+  "total_runtime_s": 229.46
+}

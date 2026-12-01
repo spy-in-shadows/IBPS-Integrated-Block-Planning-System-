@@ -12,7 +12,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Tests-35%20passing-brightgreen?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-88%20passing-brightgreen?style=flat-square)](tests/)
 
 **[Live Demo](https://ibps-railway-planner.vercel.app) · [API Docs](https://ibps-api-1d5z.onrender.com/docs) · [Health Check](https://ibps-api-1d5z.onrender.com/api/health)**
 
@@ -26,7 +26,7 @@ Indian Railways maintains over 68,000 km of track, overhead electrification, and
 
 The result: critical safety tasks frequently go unscheduled, track possessions overlap wastefully, and planners spend 3–5 hours per week on coordination that should be automated.
 
-**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in **about 10 milliseconds** on the 21-task demo fixture; on the 200-task synthetic dataset both CP-SAT passes are proven optimal in about **15–20 seconds** with the default 8 search workers. On the Render free tier (2 workers) the solver runs to its time limits (about 40 s) and returns a feasible plan; the response reports the remaining optimality gap instead of hiding it (see [Solver Settings and Reporting](#solver-settings-and-reporting)).
+**IBPS replaces this process** with a mathematically optimal, constraint-guaranteed scheduling engine built on Google OR-Tools CP-SAT — the same combinatorial AI solver used by Google Flights and large-scale logistics systems. A planning cycle that takes a human 3–5 hours is solved to proven optimality in well under a second on the 21-task demo fixture and in a few seconds on each 60-task benchmark scenario (measured times in [Key Results](#key-results)); on the 200-task synthetic dataset both CP-SAT passes are proven optimal in about **15–20 seconds** with the default 8 search workers (see [Solver Settings and Reporting](#solver-settings-and-reporting)). On the Render free tier (2 workers) the solver runs to its time limits (about 40 s) and returns a feasible plan; the response reports the remaining optimality gap instead of hiding it (see [Solver Settings and Reporting](#solver-settings-and-reporting)).
 
 > **Human-in-the-Loop Notice:** IBPS provides AI-assisted decision support. Final approval and override authority remain with authorized railway controllers and sectional engineers.
 
@@ -45,24 +45,54 @@ The result: critical safety tasks frequently go unscheduled, track possessions o
 
 ## Key Results
 
-All numbers are computed on the 200-task, 72-block synthetic dataset in this repo (`data/generated/full_dataset.json`), comparing the IBPS CP-SAT optimizer against a manual first-fit greedy baseline. With the default 8 CP-SAT workers both passes finish proven optimal; with fewer workers (e.g. 2 on Render) the solver may stop at its time limit, and results can then vary slightly between machines:
+Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with the greedy first-fit baseline on seeded synthetic scenarios and on the demo fixture. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`); a test fails if they differ. To regenerate both files and this section (about 4 minutes on a 10-core laptop):
 
-| Metric | Manual Baseline | IBPS Optimized | Improvement |
-|---|---|---|---|
-| Critical Safety Tasks Cleared | 24 | **32** | **+33.3%** |
-| Total Track Possession Hours Used | 144 h (36 blocks) | **136 h (34 blocks)** | **8 h saved (−5.6%)** |
-| Cross-Department Coordinated Blocks | 16 | **34** | **+112.5%** |
-| Average Block Slot Utilization | 89.6% | **100.0%** | **+11.6%** |
-| Average Block Time Utilization | 33.3% | **35.0%** | **+5.0%** |
-| Track Availability | 80.3% | **81.4%** | **+1.4%** |
-| Priority Score Fulfilled | 67.5% | **81.3%** | **+20.5%** |
-| Schedule Generation Time | 3–5 hours (human) | **~15–20 s, proven optimal (8 workers)** | **~540–1,200×** |
+```bash
+cd backend
+../.venv/bin/python -m app.benchmark --scenarios 100 --seed 42 --update-readme
+```
 
-On the 21-task demo fixture the optimizer uses 16 possession hours (5 blocks) against the baseline's 18 hours (6 blocks), clears all 4 critical tasks, as the baseline does, and fulfils 87.3% of the priority score against 76.6%.
+The same seed gives identical numbers on every run, except the solve times. Drop `--update-readme` to write only `results/`; `--tasks`, `--corridors`, `--workers` and `--time-limit` change the scenario size and solver settings (see `--help`).
+
+<!-- BENCHMARK:START (generated by `python -m app.benchmark`; do not edit by hand) -->
+Generated by `python -m app.benchmark --scenarios 100 --seed 42` (run from `backend/`). Do not edit by hand.
+
+#### 100 seeded synthetic scenarios
+
+Each scenario has 60 random maintenance tasks on 6 corridors (36 block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py` with a per-scenario seed drawn from master seed 42. Baseline = greedy first-fit scheduler; IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass), 8 workers in deterministic interleaved mode, 120 s limit per pass. Optimiser status: 100 OPTIMAL.
+
+Per KPI: mean, median and 95% interval (2.5th to 97.5th percentile across scenarios). "Change" is the per-scenario difference IBPS − baseline (percentage points for % KPIs); the last column counts the scenarios in which IBPS was better, equal or worse than the baseline.
+
+| KPI | Baseline mean | Baseline median | Baseline 95% interval | IBPS mean | IBPS median | IBPS 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Critical tasks done (tasks; higher is better) | 8.4 | 8.0 | 4.0 to 14.0 | **9.1** | 9.0 | 4.0 to 14.5 | +0.7 tasks | 0.0 to +3.0 | 49 / 51 / 0 |
+| Cross-department clubbed blocks (blocks; higher is better) | 8.9 | 9.0 | 6.0 to 12.0 | **15.8** | 16.0 | 14.5 to 17.0 | +7.0 blocks | +4.0 to +10.0 | 100 / 0 / 0 |
+| Block-hours (track possession) (h; lower is better) | 65.5 | 64.0 | 56.0 to 72.0 | **63.7** | 64.0 | 60.0 to 68.0 | -1.8 h | -4.0 to +4.0 | 50 / 44 / 6 |
+| Track availability (%; higher is better) | 82.11 | 82.51 | 80.33 to 84.70 | **82.60** | 82.51 | 81.42 to 83.61 | +0.49 pts | -1.10 to +1.10 | 50 / 44 / 6 |
+| Block time utilisation (%; higher is better) | 30.1 | 30.2 | 27.4 to 33.3 | **32.5** | 32.6 | 29.6 to 34.8 | +2.4 pts | -0.4 to +4.7 | 94 / 0 / 6 |
+| Priority score fulfilled (%; higher is better) | 90.0 | 90.2 | 81.4 to 98.0 | **97.4** | 97.9 | 93.7 to 100.0 | +7.3 pts | +0.4 to +15.5 | 99 / 0 / 1 |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **2.288** | 2.242 | 1.460 to 3.570 | +2.286 s | +1.458 to +3.567 | n/a (timing) |
+
+Solve time is wall-clock time on the machine that ran the benchmark (baseline: greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
+
+#### Illustrative scenario: demo fixture
+
+The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baseline schedules 15 tasks in 6 blocks; IBPS schedules 16 tasks in 5 blocks (solver status OPTIMAL).
+
+| KPI | Baseline | IBPS | Change |
+|---|---:|---:|---:|
+| Critical tasks done | 4 tasks | **4 tasks** | no change |
+| Cross-department clubbed blocks | 3 blocks | **5 blocks** | +2 blocks (+66.7%) |
+| Block-hours (track possession) | 18.0 h | **16.0 h** | -2.0 h (-11.1%) |
+| Track availability | 68.70% | **72.17%** | +3.47 pts |
+| Block time utilisation | 38.2% | **46.3%** | +8.1 pts |
+| Priority score fulfilled | 76.6% | **87.3%** | +10.7 pts |
+| Solve time | 0.001 s | **0.180 s** | +0.180 s |
+<!-- BENCHMARK:END -->
 
 How the time-based metrics are computed (every KPI is a count, a sum of hours/minutes, or a ratio of those; none uses hand-picked weights):
 
-- **Track Availability** = (corridor-hours in the planning horizon − possession hours of the blocks used) / corridor-hours × 100. The horizon of each corridor runs from its earliest block start to its latest block end; overlapping used blocks are counted once. The API also returns it per corridor (`track_availability_pct_by_corridor`). The baseline uses all 144 usable possession hours; the optimizer's second pass releases two 4-hour blocks (136 h), which is where its availability gain comes from.
+- **Track Availability** = (corridor-hours in the planning horizon − possession hours of the blocks used) / corridor-hours × 100. The horizon of each corridor runs from its earliest block start to its latest block end; overlapping used blocks are counted once. The API also returns it per corridor (`track_availability_pct_by_corridor`). Its gain over the baseline comes from blocks the optimizer's second pass releases (fewer block-hours).
 - **Block Time Utilization** = sum of the estimated durations of the tasks in a used block / (block duration × `available_capacity`), capped at 100%, averaged over used blocks (`average_time_utilization_pct`; per block in `time_utilization_pct_by_block`).
 - **Block Slot Utilization** = tasks placed / `available_capacity`, capped at 100%, averaged over used blocks. It counts slots, not minutes, so it reads higher than time utilization.
 
@@ -109,6 +139,7 @@ IBPS-Integrated-Block-Planning-System/
 │   ├── app/
 │   │   ├── main.py                 # Application factory & ASGI entrypoint
 │   │   ├── config.py               # Optimization constants & objective weights
+│   │   ├── benchmark.py            # Benchmark script: source of every number in Key Results
 │   │   ├── core/                   # Settings, error handlers, middleware
 │   │   ├── api/routes/             # REST endpoints: dashboard, tasks, blocks,
 │   │   │                           #   plans, what-if, ingestion, diagnostics
@@ -136,6 +167,10 @@ IBPS-Integrated-Block-Planning-System/
 ├── data/
 │   ├── fixtures/demo_fixture.json  # 12-element deterministic demo dataset
 │   └── generated/full_dataset.json # 200-task synthetic evaluation dataset
+│
+├── results/
+│   ├── benchmark.json              # Benchmark output: settings, per-scenario KPIs, summary
+│   └── benchmark.md                # Benchmark tables embedded in Key Results
 │
 ├── tests/
 │   ├── unit/                       # Unit tests: constraints, scoring, metrics
@@ -214,6 +249,9 @@ App available at **http://localhost:5173**
 
 # Rewrite data/*.json from the generator (otherwise only created when missing)
 .venv/bin/python backend/app/cli.py --regenerate
+
+# Benchmark: regenerate results/benchmark.{json,md} and the Key Results tables (about 4 min)
+cd backend && ../.venv/bin/python -m app.benchmark --scenarios 100 --seed 42 --update-readme
 ```
 
 The report generator in `tools/` needs one extra package that the API does not:
@@ -223,7 +261,7 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-**35 tests** (unit, integration and API) covering:
+**88 tests** (unit, integration and API) covering:
 
 - CP-SAT hard constraints (corridor isolation, crew capacity, precedence, safety incompatibility)
 - Priority scoring engine (5-factor weighted formula)
@@ -231,6 +269,7 @@ python tools/build_sih_project_report.py   # writes deliverables/*.docx
 - Baseline greedy scheduler
 - Metrics evaluator & KPI computation
 - What-if emergency replanning and task displacement
+- Benchmark script (2-scenario smoke run, same-seed reproducibility, README tables match `results/benchmark.md`)
 
 ---
 
