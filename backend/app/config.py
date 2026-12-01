@@ -78,6 +78,14 @@ class SolverSettings(BaseModel):
     )
     log_search_progress: bool = False
     random_seed: int = 42
+    deterministic_search: bool = Field(
+        default=False,
+        description=(
+            "Run CP-SAT's parallel workers in deterministic interleaved mode (interleave_search), "
+            "so the same model and seed return the same solution on every run. Slower; used by "
+            "the benchmark (app.benchmark). Reproducible only while the time limit is not reached."
+        ),
+    )
 
 
 class PossessionPassSettings(BaseModel):

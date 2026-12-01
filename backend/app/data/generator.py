@@ -704,18 +704,43 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     return tasks, block_windows, train_movements, goods_forecast, emergency_task
 
 
+SYNTHETIC_CORRIDORS = [
+    "CSTM-KYN", "KYN-PUN", "NDLS-GZB", "HWH-BWN", "MAS-AJJ",
+    "SBC-JTJ", "ADI-BRC", "SEC-KZJ", "NGP-WR", "PNBE-MGS",
+    "BPL-ET", "LKO-CNB"
+]
+
+
 def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTask], List[BlockWindow], List[TrainMovement], List[GoodsForecast]]:
     """
     Generates a deterministic ~200 task realistic synthetic dataset across 12 corridors.
     """
-    random.seed(seed)
+    return generate_synthetic_scenario(seed=seed, n_tasks=200, n_corridors=len(SYNTHETIC_CORRIDORS))
+
+
+def generate_synthetic_scenario(
+    seed: int,
+    n_tasks: int = 200,
+    n_corridors: int = 12,
+) -> Tuple[List[MaintenanceTask], List[BlockWindow], List[TrainMovement], List[GoodsForecast]]:
+    """
+    Generates one seeded synthetic scenario: n_tasks random tasks over the first
+    n_corridors corridors of SYNTHETIC_CORRIDORS, each with 3 days of night/day
+    block windows, premium/mail trains and goods forecasts.
+
+    Uses a private random.Random(seed), so the result depends only on the arguments
+    (no global random state is read or changed). With the defaults it produces the
+    200-task full dataset (data/generated/full_dataset.json).
+    """
+    if not 1 <= n_corridors <= len(SYNTHETIC_CORRIDORS):
+        raise ValueError(f"n_corridors must be between 1 and {len(SYNTHETIC_CORRIDORS)}, got {n_corridors}")
+    if n_tasks < 1:
+        raise ValueError(f"n_tasks must be at least 1, got {n_tasks}")
+
+    rng = random.Random(seed)
     base_t = datetime(2026, 9, 1, 0, 0, 0)
 
-    corridors = [
-        "CSTM-KYN", "KYN-PUN", "NDLS-GZB", "HWH-BWN", "MAS-AJJ",
-        "SBC-JTJ", "ADI-BRC", "SEC-KZJ", "NGP-WR", "PNBE-MGS",
-        "BPL-ET", "LKO-CNB"
-    ]
+    corridors = SYNTHETIC_CORRIDORS[:n_corridors]
 
     departments = [Department.ENGINEERING, Department.S_AND_T, Department.TRD]
     
@@ -789,7 +814,7 @@ def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTas
                 time_window=f"DAY_{day}_NIGHT",
                 start_time=base_t + timedelta(days=day, hours=0),
                 end_time=base_t + timedelta(days=day, hours=6),
-                expected_goods_trains=random.randint(1, 3),
+                expected_goods_trains=rng.randint(1, 3),
                 probability=0.7,
                 traffic_density=TrafficDensity.LOW,
             ))
@@ -798,7 +823,7 @@ def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTas
                 time_window=f"DAY_{day}_PEAK",
                 start_time=base_t + timedelta(days=day, hours=9),
                 end_time=base_t + timedelta(days=day, hours=17),
-                expected_goods_trains=random.randint(4, 9),
+                expected_goods_trains=rng.randint(4, 9),
                 probability=0.9,
                 traffic_density=TrafficDensity.HIGH,
             ))
@@ -829,27 +854,27 @@ def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTas
         ],
     }
 
-    for i in range(1, 201):
-        dept = random.choice(departments)
-        corr = random.choice(corridors)
-        sev = random.choice(severities)
-        asset_type, defect_type, dur_base, crew_base = random.choice(task_types[dept])
+    for i in range(1, n_tasks + 1):
+        dept = rng.choice(departments)
+        corr = rng.choice(corridors)
+        sev = rng.choice(severities)
+        asset_type, defect_type, dur_base, crew_base = rng.choice(task_types[dept])
 
         if sev == Severity.CRITICAL:
-            crit = random.uniform(85.0, 98.0)
-            safety = random.uniform(85.0, 99.0)
-            overdue = random.randint(4, 15)
+            crit = rng.uniform(85.0, 98.0)
+            safety = rng.uniform(85.0, 99.0)
+            overdue = rng.randint(4, 15)
         elif sev == Severity.MAJOR:
-            crit = random.uniform(65.0, 84.0)
-            safety = random.uniform(60.0, 80.0)
-            overdue = random.randint(1, 6)
+            crit = rng.uniform(65.0, 84.0)
+            safety = rng.uniform(60.0, 80.0)
+            overdue = rng.randint(1, 6)
         elif sev == Severity.MINOR:
-            crit = random.uniform(40.0, 64.0)
-            safety = random.uniform(35.0, 55.0)
-            overdue = random.randint(0, 3)
+            crit = rng.uniform(40.0, 64.0)
+            safety = rng.uniform(35.0, 55.0)
+            overdue = rng.randint(0, 3)
         else:
-            crit = random.uniform(20.0, 39.0)
-            safety = random.uniform(15.0, 30.0)
+            crit = rng.uniform(20.0, 39.0)
+            safety = rng.uniform(15.0, 30.0)
             overdue = 0
 
         tasks.append(MaintenanceTask(
@@ -858,18 +883,18 @@ def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTas
             asset_id=f"AST-{corr[:3]}-{i:03d}",
             asset_type=asset_type,
             corridor_id=corr,
-            location=f"KM {random.randint(10, 250)}/{random.randint(0, 9)}",
+            location=f"KM {rng.randint(10, 250)}/{rng.randint(0, 9)}",
             defect_type=defect_type,
             severity=sev,
             criticality=round(crit, 1),
             safety_risk=round(safety, 1),
             overdue_days=overdue,
-            estimated_duration_min=dur_base + random.choice([-15, 0, 15]),
+            estimated_duration_min=dur_base + rng.choice([-15, 0, 15]),
             crew_required=crew_base,
             resource_requirements=["STANDARD_TOOLKIT"],
             earliest_start=base_t,
-            deadline=base_t + timedelta(days=random.randint(2, 5)),
-            traffic_criticality=round(random.uniform(40.0, 95.0), 1),
+            deadline=base_t + timedelta(days=rng.randint(2, 5)),
+            traffic_criticality=round(rng.uniform(40.0, 95.0), 1),
         ))
 
     return tasks, block_windows, train_movements, goods_forecast
