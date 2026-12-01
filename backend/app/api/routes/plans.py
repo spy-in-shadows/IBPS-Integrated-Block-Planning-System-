@@ -2,6 +2,7 @@
 API Router - Plan Generation, CP-SAT Optimization, and Baseline Comparisons.
 """
 
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -19,8 +20,8 @@ from app.schemas.plans import (
 )
 from app.domain.enums import PlanHorizon
 from app.domain.models import PlanAuditEntry
-from app.services.plan_service import PlanService
-from app.services.plan_review_service import PlanReviewError, PlanReviewService
+from app.services.plan_service import PlanService, PlanServiceError
+from app.services.plan_review_service import PlanReviewService
 from app.api.workspace import require_writable_workspace
 
 router = APIRouter(tags=["Block Planning & Optimization"])
@@ -31,13 +32,19 @@ router = APIRouter(tags=["Block Planning & Optimization"])
     response_model=PlanResponse,
     status_code=status.HTTP_200_OK,
     summary="Generate Fragmented Baseline Schedule",
-    description="Executes the uncoordinated departmental first-fit greedy scheduler simulating current manual railway practice.",
+    description=(
+        "Executes the uncoordinated departmental first-fit greedy scheduler simulating current manual railway "
+        "practice, over the blocks inside the planning horizon (WEEKLY = 7 days, MONTHLY = 30 days from plan_start)."
+    ),
     dependencies=[Depends(require_writable_workspace)],
 )
 def generate_baseline_plan(
     horizon: PlanHorizon = Query(PlanHorizon.WEEKLY, description="Planning time horizon"),
+    plan_start: Optional[datetime] = Query(
+        None, description="Start of the horizon; default midnight of the day the earliest block starts",
+    ),
 ):
-    return PlanService.generate_baseline_plan(horizon=horizon)
+    return PlanService.generate_baseline_plan(horizon=horizon, plan_start=plan_start)
 
 
 @router.post(
@@ -45,13 +52,24 @@ def generate_baseline_plan(
     response_model=PlanResponse,
     status_code=status.HTTP_200_OK,
     summary="Generate Optimized Integrated Plan (CP-SAT)",
-    description="Solves the cross-department block planning problem using Google OR-Tools CP-SAT constraint optimizer.",
+    description=(
+        "Solves the cross-department block planning problem using Google OR-Tools CP-SAT constraint optimizer, "
+        "using only the blocks inside the planning horizon (WEEKLY = 7 days, MONTHLY = 30 days from plan_start). "
+        "With `rolling=true` it rolls an APPROVED plan forward: blocks starting in its first `freeze_days` days "
+        "(default 2) are kept exactly as approved and the rest of the horizon is re-optimised; the result is a "
+        "new DRAFT version `<plan>-ROLL-NN` that becomes the active plan."
+    ),
+    responses={
+        404: {"description": "Rolling: source_plan_id not found"},
+        409: {"description": "Rolling: the source plan is not APPROVED, or no plan is approved yet"},
+        422: {"description": "Rolling: freeze_days longer than the horizon, or plan_start differs from the approved plan"},
+    },
     dependencies=[Depends(require_writable_workspace)],
 )
 def generate_optimized_plan(
     request: PlanGenerateRequest,
 ):
-    return PlanService.generate_optimized_plan(request)
+    return _review_call(PlanService.generate_optimized_plan, request)
 
 
 @router.get(
@@ -201,10 +219,10 @@ def export_plan_by_id_json(plan_id: str):
 # ---------------------------------------------------------------------------
 
 def _review_call(fn, *args, **kwargs):
-    """Run a review action and turn PlanReviewError into an HTTP error with reasons."""
+    """Run a plan action and turn PlanServiceError (incl. PlanReviewError) into an HTTP error with reasons."""
     try:
         return fn(*args, **kwargs)
-    except PlanReviewError as exc:
+    except PlanServiceError as exc:
         detail = {"message": exc.message, "reasons": exc.reasons} if exc.reasons else exc.message
         raise HTTPException(status_code=exc.status_code, detail=detail)
 

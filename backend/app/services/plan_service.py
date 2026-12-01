@@ -1,12 +1,20 @@
 """
 Plan Service - Generates baseline and CP-SAT optimized plans and comparative metrics.
+
+Every plan covers one planning horizon (see app.optimization.horizon): only blocks
+wholly inside [plan_start, plan_start + 7 days) (WEEKLY) or + 30 days (MONTHLY) are
+used, and only tasks that can start before the horizon ends are planned.
+
+A rolling re-plan (Rolling Block Programme) takes an APPROVED plan, freezes the
+blocks that start in its first N days (their tasks, task times and possession are
+copied unchanged; unused ones stay unused) and re-optimises the rest of the horizon.
 """
 
-from typing import List, Optional, Dict, Any
-from datetime import datetime
+from typing import Dict, Iterable, List, Optional, Set, Tuple
+from datetime import datetime, timedelta
 
-from app.domain.models import BlockPlan
-from app.domain.enums import PlanHorizon
+from app.domain.models import BlockPlan, BlockWindow, GoodsForecast, MaintenanceTask, PlanAuditEntry, TrainMovement
+from app.domain.enums import PlanHorizon, PlanStatus
 from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE, AppConfig, OptimizationObjectiveWeights
 from app.schemas.plans import (
     PlanGenerateRequest,
@@ -14,9 +22,72 @@ from app.schemas.plans import (
     PlanComparisonResponse,
 )
 from app.schemas.common import MetricDetail
+from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BaselineScheduler
+from app.optimization.horizon import HorizonScope, default_plan_start, horizon_days, scope_for_horizon
 from app.optimization.optimizer import BlockPlanOptimizer
-from app.services.state_service import get_state
+from app.services.state_service import StateService, get_state
+
+
+class PlanServiceError(Exception):
+    """A plan request that cannot be carried out. Routes turn it into an HTTP error."""
+
+    def __init__(self, status_code: int, message: str, reasons: Optional[List[str]] = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+        self.reasons = reasons or []
+
+
+def _naive(value: Optional[datetime]) -> Optional[datetime]:
+    """Dataset times are naive local times; drop any timezone the client sent."""
+    if value is not None and value.tzinfo is not None:
+        return value.replace(tzinfo=None)
+    return value
+
+
+def _profile_settings(objective_profile: str) -> Tuple[AppConfig, bool, str]:
+    """(config, enable_objective, block_timing) for an objective profile."""
+    cfg = AppConfig()
+    if objective_profile == "high_safety":
+        cfg.objective_weights = OptimizationObjectiveWeights(
+            critical_completion_bonus=1000,
+            unscheduled_critical_penalty=1500,
+        )
+    elif objective_profile == "high_traffic_penalty":
+        cfg.objective_weights = OptimizationObjectiveWeights(
+            train_disruption_penalty_multiplier=35,
+            goods_traffic_penalty_multiplier=25,
+        )
+    # "pure_csp" is a feasibility-only solve: no objective, so no possession-minimising
+    # second pass. Every weighted profile ("balanced", "high_safety",
+    # "high_traffic_penalty", "fixed_windows") runs the lexicographic second pass.
+    enable_obj = objective_profile != "pure_csp"
+    # Block timing: the weighted profiles let the solver choose each block's start and
+    # length inside the traffic gaps (flexible). "fixed_windows" keeps the old model
+    # (balanced weights, each used block possessed for its whole window); "pure_csp"
+    # has no objective to size blocks by, so it also uses whole windows.
+    if objective_profile in ("fixed_windows", "pure_csp"):
+        block_timing = BLOCK_TIMING_FIXED
+    else:
+        block_timing = BLOCK_TIMING_FLEXIBLE
+    return cfg, enable_obj, block_timing
+
+
+def _stamp_horizon(plan: BlockPlan, scope: HorizonScope) -> None:
+    plan.plan_start = scope.start
+    plan.horizon_end = scope.end
+
+
+def _plan_root(plan_id: str) -> str:
+    return plan_id.split("-ROLL-")[0].split("-REOPT-")[0]
+
+
+def plan_blocks(state: StateService, plan: BlockPlan) -> List[BlockWindow]:
+    """Blocks inside the plan's horizon (all blocks for plans made before horizons were stored)."""
+    if plan.plan_start is None or plan.horizon_end is None:
+        return list(state.blocks)
+    return [b for b in state.blocks if plan.plan_start <= b.start_time and b.end_time <= plan.horizon_end]
 
 
 class PlanService:
@@ -49,56 +120,226 @@ class PlanService:
             status_note=plan.status_note,
             pinned_assignments=dict(plan.pinned_assignments),
             audit_log=list(plan.audit_log),
+            plan_start=plan.plan_start,
+            horizon_end=plan.horizon_end,
+            rolled_from_plan_id=plan.rolled_from_plan_id,
+            frozen_until=plan.frozen_until,
+            frozen_block_ids=list(plan.frozen_block_ids),
         )
 
     @staticmethod
-    def generate_baseline_plan(horizon: PlanHorizon = PlanHorizon.WEEKLY) -> PlanResponse:
+    def generate_baseline_plan(
+        horizon: PlanHorizon = PlanHorizon.WEEKLY, plan_start: Optional[datetime] = None
+    ) -> PlanResponse:
         state = get_state()
-        scheduler = BaselineScheduler(state.tasks, state.blocks, state.trains, state.goods)
+        scope = scope_for_horizon(state.tasks, state.blocks, horizon, _naive(plan_start))
+        scheduler = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods)
         plan = scheduler.solve(horizon=horizon)
-        state.evaluator.evaluate_plan(plan)
-        state.register_plan(plan, make_baseline=True)
+        _stamp_horizon(plan, scope)
+        MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
+        state.register_plan(plan, tasks=scope.tasks, make_baseline=True)
         return PlanService._to_plan_response(plan, "baseline")
 
     @staticmethod
     def generate_optimized_plan(request: PlanGenerateRequest) -> PlanResponse:
+        if request.rolling:
+            return PlanService.rolling_replan(request)
         state = get_state()
-        
-        # Configure objective profile if requested
-        cfg = AppConfig()
-        if request.objective_profile == "high_safety":
-            cfg.objective_weights = OptimizationObjectiveWeights(
-                critical_completion_bonus=1000,
-                unscheduled_critical_penalty=1500,
-            )
-        elif request.objective_profile == "high_traffic_penalty":
-            cfg.objective_weights = OptimizationObjectiveWeights(
-                train_disruption_penalty_multiplier=35,
-                goods_traffic_penalty_multiplier=25,
-            )
-        
-        # "pure_csp" is a feasibility-only solve: no objective, so no possession-minimising
-        # second pass. Every weighted profile ("balanced", "high_safety",
-        # "high_traffic_penalty", "fixed_windows") runs the lexicographic second pass.
-        enable_obj = request.objective_profile != "pure_csp"
-        # Block timing: the weighted profiles let the solver choose each block's start and
-        # length inside the traffic gaps (flexible). "fixed_windows" keeps the old model
-        # (balanced weights, each used block possessed for its whole window); "pure_csp"
-        # has no objective to size blocks by, so it also uses whole windows.
-        if request.objective_profile in ("fixed_windows", "pure_csp"):
-            block_timing = BLOCK_TIMING_FIXED
-        else:
-            block_timing = BLOCK_TIMING_FLEXIBLE
-        optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods, config=cfg)
+        scope = scope_for_horizon(state.tasks, state.blocks, request.horizon, _naive(request.plan_start))
+        cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
+        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, state.trains, state.goods, config=cfg)
         plan = optimizer.solve(
             horizon=request.horizon,
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
             block_timing=block_timing,
         )
-        state.evaluator.evaluate_plan(plan)
-        state.register_plan(plan, make_active=True)
+        _stamp_horizon(plan, scope)
+        MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
+        state.register_plan(plan, tasks=scope.tasks, make_active=True)
         return PlanService._to_plan_response(plan, "optimized")
+
+    # ------------------------------------------------------------------
+    # Rolling horizon
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def solve_with_frozen(
+        tasks: List[MaintenanceTask],
+        blocks: List[BlockWindow],
+        trains: List[TrainMovement],
+        goods: List[GoodsForecast],
+        frozen_block_ids: Iterable[str],
+        frozen_source: Optional[BlockPlan],
+        *,
+        horizon: PlanHorizon,
+        block_timing: str,
+        config: Optional[AppConfig] = None,
+        enable_objective: bool = True,
+        minimize_possession: Optional[bool] = None,
+        hard_pins: Optional[Dict[str, str]] = None,
+        solution_hint: Optional[Dict[str, str]] = None,
+    ) -> BlockPlan:
+        """Solve `tasks` over `blocks` with the frozen blocks taken as they are in `frozen_source`.
+
+        Frozen blocks are left out of the CP-SAT model; the tasks `frozen_source` placed
+        in them are copied unchanged (same block, same task times) together with the
+        block's chosen possession. A frozen block the source did not use stays unused.
+        Everything else is optimised. A task whose predecessor is frozen may only start
+        after the end of the block holding that predecessor (the optimizer's own
+        precedence rule), so its earliest_start is moved there for the solve.
+        """
+        frozen: Set[str] = set(frozen_block_ids)
+        frozen_scheduled = [
+            st.model_copy(deep=True)
+            for st in (frozen_source.scheduled_tasks if frozen_source else [])
+            if st.block_id in frozen
+        ]
+        frozen_windows = {
+            b_id: w.model_copy(deep=True)
+            for b_id, w in (frozen_source.block_windows.items() if frozen_source else [])
+            if b_id in frozen
+        }
+        block_map = {b.block_id: b for b in blocks}
+        frozen_end: Dict[str, datetime] = {}
+        for st in frozen_scheduled:
+            blk = block_map.get(st.block_id)
+            frozen_end[st.task_id] = blk.end_time if blk is not None else st.scheduled_end
+
+        rest_tasks: List[MaintenanceTask] = []
+        for task in tasks:
+            if task.task_id in frozen_end:
+                continue
+            pred_ends = [frozen_end[p] for p in task.precedence if p in frozen_end]
+            if pred_ends and max(pred_ends) > task.earliest_start:
+                task = task.model_copy(update={"earliest_start": max(pred_ends)})
+            rest_tasks.append(task)
+        rest_blocks = [b for b in blocks if b.block_id not in frozen]
+        rest_ids = {t.task_id for t in rest_tasks}
+        rest_block_ids = {b.block_id for b in rest_blocks}
+
+        optimizer = BlockPlanOptimizer(rest_tasks, rest_blocks, trains, goods, config=config)
+        plan = optimizer.solve(
+            horizon=horizon,
+            enable_objective=enable_objective,
+            minimize_possession=minimize_possession,
+            hard_pins={t: b for t, b in (hard_pins or {}).items() if t in rest_ids} or None,
+            solution_hint={
+                t: b for t, b in (solution_hint or {}).items() if t in rest_ids and b in rest_block_ids
+            } or None,
+            block_timing=block_timing,
+        )
+        plan.scheduled_tasks = frozen_scheduled + plan.scheduled_tasks
+        plan.block_windows = {**frozen_windows, **plan.block_windows}
+        plan.frozen_block_ids = sorted(frozen)
+        if plan.objective_breakdown is not None:
+            plan.objective_breakdown["frozen_tasks"] = float(len(frozen_scheduled))
+            plan.objective_breakdown["frozen_blocks"] = float(len(frozen))
+        return plan
+
+    @staticmethod
+    def _rolling_source(state: StateService, source_plan_id: Optional[str]) -> BlockPlan:
+        if source_plan_id:
+            source = state.get_plan_by_id(source_plan_id)
+            if source is None:
+                raise PlanServiceError(404, f"Plan '{source_plan_id}' not found.")
+            if source.status != PlanStatus.APPROVED:
+                raise PlanServiceError(
+                    409,
+                    f"Plan '{source_plan_id}' is {source.status.value}; a rolling re-plan needs an APPROVED plan.",
+                )
+            return source
+        approved = [p for p in state.list_registered_plans() if p.status == PlanStatus.APPROVED]
+        if not approved:
+            raise PlanServiceError(
+                409, "No APPROVED plan to roll forward. Approve a plan first, or generate a full plan instead.",
+            )
+        return max(approved, key=lambda p: (p.approved_at or p.generated_at))
+
+    @staticmethod
+    def rolling_replan(request: PlanGenerateRequest) -> PlanResponse:
+        """Freeze the first `freeze_days` days of an approved plan and re-optimise the rest."""
+        state = get_state()
+        with state._lock:
+            source = PlanService._rolling_source(state, request.source_plan_id)
+            plan_start = source.plan_start or default_plan_start(state.blocks)
+            requested_start = _naive(request.plan_start)
+            if requested_start is not None and requested_start != plan_start:
+                raise PlanServiceError(
+                    422,
+                    "A rolling re-plan keeps the approved plan's start; leave plan_start empty.",
+                    [f"PLAN_START_MISMATCH: approved plan '{source.plan_id}' starts {plan_start.isoformat()}"],
+                )
+            days = horizon_days(request.horizon)
+            if request.freeze_days > days:
+                raise PlanServiceError(
+                    422,
+                    f"freeze_days ({request.freeze_days}) is longer than the {request.horizon.value} horizon ({days} days).",
+                    [f"FREEZE_TOO_LONG: freeze_days must be at most {days}"],
+                )
+            # Current tasks, plus any the approved plan had that are not in the current
+            # list (for example an emergency task added by a contingency re-plan).
+            current_ids = {t.task_id for t in state.tasks}
+            universe = list(state.tasks) + [
+                t for t in state.get_tasks_for_plan(source.plan_id) if t.task_id not in current_ids
+            ]
+            scope = scope_for_horizon(universe, state.blocks, request.horizon, plan_start)
+            frozen_until = plan_start + timedelta(days=request.freeze_days)
+            frozen_ids = [b.block_id for b in scope.blocks if b.start_time < frozen_until]
+            hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
+            trains, goods = list(state.trains), list(state.goods)
+            source_snapshot = source.model_copy(deep=True)
+
+        cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
+        # Solve outside the workspace lock: it can take seconds on large datasets.
+        plan = PlanService.solve_with_frozen(
+            scope.tasks, scope.blocks, trains, goods, frozen_ids, source_snapshot,
+            horizon=request.horizon,
+            block_timing=block_timing,
+            config=cfg,
+            enable_objective=enable_obj,
+            minimize_possession=enable_obj,
+            solution_hint=hint,
+        )
+        _stamp_horizon(plan, scope)
+        plan.rolled_from_plan_id = source_snapshot.plan_id
+        plan.frozen_until = frozen_until
+        MetricsEvaluator(scope.tasks, scope.blocks, trains, goods).evaluate_plan(plan)
+
+        with state._lock:
+            plan.plan_id = f"{_plan_root(source_snapshot.plan_id)}-ROLL-{state.next_plan_sequence():02d}"
+            plan.status = PlanStatus.DRAFT
+            placed = {st.task_id: st.block_id for st in plan.scheduled_tasks}
+            frozen_set = set(frozen_ids)
+            summary_before = {
+                "plan_id": source_snapshot.plan_id,
+                "scheduled_tasks_count": len(source_snapshot.scheduled_tasks),
+                "total_block_hours": round(source_snapshot.metrics.total_block_hours, 2),
+            }
+            summary_after = {
+                "plan_id": plan.plan_id,
+                "horizon": request.horizon.value,
+                "plan_start": plan_start.isoformat(),
+                "frozen_until": frozen_until.isoformat(),
+                "frozen_blocks": len(frozen_ids),
+                "frozen_tasks": sum(1 for b in placed.values() if b in frozen_set),
+                "scheduled_tasks_count": len(plan.scheduled_tasks),
+                "total_block_hours": round(plan.metrics.total_block_hours, 2),
+                "tasks_changed": sorted(t for t, b in placed.items() if hint.get(t) != b),
+            }
+            now = datetime.now()
+            plan.audit_log.append(PlanAuditEntry(
+                timestamp=now, actor="planner", action="CREATED_BY_ROLLING_REPLAN",
+                before=summary_before, after=summary_after,
+            ))
+            live_source = state.get_plan_by_id(source_snapshot.plan_id)
+            if live_source is not None:
+                live_source.audit_log.append(PlanAuditEntry(
+                    timestamp=now, actor="planner", action="ROLLING_REPLAN",
+                    before=summary_before, after=summary_after,
+                ))
+            state.register_plan(plan, tasks=scope.tasks, make_active=True)
+            return PlanService._to_plan_response(plan, "optimized")
 
     @staticmethod
     def get_latest_plan(plan_type: str = "optimized") -> Optional[PlanResponse]:

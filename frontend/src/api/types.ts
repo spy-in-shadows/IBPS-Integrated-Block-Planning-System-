@@ -282,6 +282,13 @@ export interface PlanResponse {
   /** task_id -> pinned block_id (hard constraints on re-optimise). */
   pinned_assignments: Record<string, string>;
   audit_log: PlanAuditEntry[];
+  /** Planning horizon [plan_start, horizon_end): WEEKLY = 7 days, MONTHLY = 30 days. */
+  plan_start?: string | null;
+  horizon_end?: string | null;
+  /** Rolling re-plans: the approved plan rolled forward, and the frozen period/blocks. */
+  rolled_from_plan_id?: string | null;
+  frozen_until?: string | null;
+  frozen_block_ids?: string[];
 }
 
 export type PlanStatus = 'DRAFT' | 'REVIEWED' | 'APPROVED' | 'REJECTED';
