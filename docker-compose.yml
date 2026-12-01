@@ -1,0 +1,36 @@
+# Local development: the API (built from ./Dockerfile) on PostgreSQL 16.
+#   docker compose up --build        -> API on http://localhost:8000 (docs at /docs)
+#   docker compose down              -> stop (data stays in the ibps-pgdata volume)
+#   docker compose down -v           -> stop and delete the database
+# The API applies Alembic migrations itself on startup. Run the frontend separately
+# (cd frontend && npm run dev); it talks to http://localhost:8000.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ibps
+      POSTGRES_PASSWORD: ibps
+      POSTGRES_DB: ibps
+    ports:
+      - "5432:5432"
+    volumes:
+      - ibps-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ibps -d ibps"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://ibps:ibps@db:5432/ibps
+      PORT: "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  ibps-pgdata:

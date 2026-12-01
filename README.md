@@ -194,7 +194,10 @@ IBPS-Integrated-Block-Planning-System/
 │   │   ├── metrics/
 │   │   │   └── evaluator.py        # KPI computation & plan comparison
 │   │   ├── adapters/               # Synthetic data adapters (TMS/SMMS/TDMS)
+│   │   ├── db/                     # Persistence: DATABASE_URL, SQLAlchemy tables, WorkspaceStore
 │   │   └── data/                   # Fixture loader & synthetic data generator
+│   ├── migrations/                 # Alembic migrations (applied on API startup)
+│   ├── alembic.ini                 # Alembic config (run `alembic upgrade head` from backend/)
 │   └── .env.example
 │
 ├── frontend/                       # React 19 + Vite 8 + Tailwind v4 SPA
@@ -221,6 +224,7 @@ IBPS-Integrated-Block-Planning-System/
 ├── docs/                           # Engineering specifications & contracts
 ├── deliverables/                   # SIH submission artifacts
 ├── Dockerfile                      # Portable Docker image for the API
+├── docker-compose.yml              # Local development: API + PostgreSQL 16
 ├── render.yaml                     # Render Blueprint for the API
 ├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/build on every push and PR
 ├── .github/workflows/keep-alive.yml # Pings the Render API every 10 min
@@ -265,6 +269,8 @@ cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 API docs available at **http://localhost:8000/docs**
 
+With no `DATABASE_URL` the API stores workspaces in the SQLite file `ibps.db` at the repository root (created and migrated on first start; delete it to start clean). For PostgreSQL instead, run `docker compose up --build` (API + Postgres) or see [Persistence](#persistence-database).
+
 ### 3. Frontend
 
 ```bash
@@ -285,6 +291,9 @@ App available at **http://localhost:5173**
 
 # Verbose output
 .venv/bin/pytest -v
+
+# Tests always use a temporary SQLite database (tests/conftest.py overrides DATABASE_URL
+# and deletes it afterwards), so they never touch ibps.db or a real PostgreSQL.
 
 # CLI audit benchmark (terminal output of a full optimization run + solver diagnostics)
 .venv/bin/python backend/app/cli.py --audit
@@ -447,7 +456,50 @@ IBPS proposes a plan; the planner reviews, adjusts and approves it (Planning pag
 - **Re-optimise:** `POST /api/plans/{id}/reoptimize` solves the plan's task set again with each pin as a hard constraint ($x_{i,j} = 1$, not the soft +250 bonus the what-if replanner uses) and the current assignment as a solver hint. The result is a new `DRAFT` version `<plan>-REOPT-NN` that keeps the pins and becomes the active plan. If the pins cannot all be kept, the API returns `422` with the reasons and stores nothing. Not allowed on `APPROVED` plans.
 - **Audit log:** each plan keeps a list of actions (`PIN`, `UNPIN`, `MOVE`, `STATUS_CHANGE`, `REOPTIMIZE`, `CREATED_BY_REOPTIMIZE`, `ROLLING_REPLAN`, `CREATED_BY_ROLLING_REPLAN`) with `actor`, `timestamp`, `before`, `after` and `note`. There is no login yet: the actor is the name the client sends (`actor`, default `planner`; the web app remembers it in `localStorage` as `ibps.plannerName`).
 - **Exports:** the schedule CSV lists each task's `Section`, the block window (`Block Window Start` / `Block Window End`) and the task's own `Task Start` / `Task End` inside it. It also adds `# Plan Status`, `# Approved By`, `# Approved At`, `# Status Note`, `# Pinned Tasks` header rows and a `Pinned By Planner` column; the plan JSON includes `status`, `approved_by`, `approved_at`, `status_note`, `pinned_assignments` and `audit_log`.
-- Workflow state lives in the workspace's memory like the plans themselves: it is lost on reset, dataset switch, upload, workspace eviction or server restart.
+- Workflow state is saved to the database with the plans themselves (see [Persistence](#persistence-database)): it survives workspace eviction and API restarts, and is dropped together with the plans on reset, dataset switch or upload.
+
+---
+
+## Persistence (Database)
+
+Workspaces, their datasets (tasks, blocks, trains, goods), every plan version with its assignments, status, approver and pins, and each plan's audit log are stored in a database, so an approved plan and its audit log survive an API restart. The solver still runs in memory; the database is written after each change and read only when a workspace is not in memory (first request after a restart or after eviction), so a stored workspace is rebuilt without re-solving.
+
+| Table | Contents |
+|---|---|
+| `workspaces` | One row per workspace id: active dataset type, plan counter, active and baseline plan ids, emergency task, latest cleaning report |
+| `datasets` | The workspace's current tasks, blocks, trains and goods (JSON) |
+| `plans` | Every plan version: `status`, `horizon`, `approved_by`, `approved_at`, the full plan as JSON (assignments, metrics, pins, block windows) and the task snapshot it was solved on |
+| `plan_audit_log` | One row per planner action (`timestamp`, `actor`, `action`, `task_id`, `before`, `after`, `note`), in order |
+
+JSON columns are `JSONB` on PostgreSQL and `JSON` on SQLite. The shared read-only default workspace (no `X-Workspace-Id`) is never stored.
+
+**Configuration** (environment variables, also read from `.env`):
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | unset → SQLite file `ibps.db` at the repository root | SQLAlchemy URL. `postgres://…` and `postgresql://…` (as handed out by Render Postgres or Neon) are rewritten to the psycopg 3 driver; add `?sslmode=require` for Neon if it is not already in the URL |
+| `IBPS_DB_AUTO_MIGRATE` | `1` | Apply pending Alembic migrations when the API starts. Set `0` to run them yourself |
+| `IBPS_WORKSPACE_RETENTION_DAYS` | `30` | At startup, delete workspaces (and their plans and audit logs) not changed for this many days. `0` keeps them forever |
+
+The API opens the database (and migrates it) on startup, so a wrong `DATABASE_URL` stops startup with an error instead of failing later requests. If a single write fails while running, the error is logged and the request still succeeds from memory.
+
+**Migrations** (Alembic, in [`backend/migrations`](backend/migrations)): the API applies them itself on startup. To run them by hand, from `backend/`:
+
+```bash
+cd backend
+../.venv/bin/alembic upgrade head        # create / upgrade the schema at DATABASE_URL
+../.venv/bin/alembic current             # show the applied revision
+../.venv/bin/alembic revision -m "..."   # new migration after changing app/db/models.py
+```
+
+**PostgreSQL locally:** [`docker-compose.yml`](docker-compose.yml) runs the API and PostgreSQL 16:
+
+```bash
+docker compose up --build    # API on http://localhost:8000, Postgres on localhost:5432 (ibps/ibps)
+docker compose down          # stop; data stays in the ibps-pgdata volume (down -v deletes it)
+```
+
+To run the API outside Docker against that database: `DATABASE_URL=postgresql://ibps:ibps@localhost:5432/ibps`.
 
 ---
 
@@ -457,11 +509,11 @@ Full OpenAPI specification: [`/docs`](https://ibps-api-1d5z.onrender.com/docs)
 
 ### Workspaces (per-visitor state)
 
-Each visitor works in their own in-memory workspace, so one visitor's upload, reset or dataset switch never changes what another visitor sees.
+Each visitor works in their own workspace, so one visitor's upload, reset or dataset switch never changes what another visitor sees. Workspaces are kept in memory while in use and saved to the database (see [Persistence](#persistence-database)).
 
 - The web app creates a random id on first load, keeps it in `localStorage` (`ibps.workspaceId`) and sends it as the `X-Workspace-Id` header on every API call. Download links that cannot set headers pass it as the `workspace_id` query parameter instead.
 - Ids are 8–64 characters of letters, digits, `-` or `_`; anything else gets `400`. A new id starts from the demo fixture.
-- The server keeps at most **50** workspaces (least recently used is dropped first) and drops a workspace after **2 hours** idle. A dropped workspace comes back as a fresh demo fixture on its next request.
+- The server keeps at most **50** workspaces in memory (least recently used is dropped first) and drops a workspace from memory after **2 hours** idle. A dropped workspace is reloaded from the database on its next request, with its dataset, plans, approvals and audit logs; so is every workspace after an API restart. Workspaces not changed for `IBPS_WORKSPACE_RETENTION_DAYS` (default 30) are deleted from the database at startup.
 - Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency`, the two contingency CSV exports and the review actions `/api/plans/{id}/pin`, `/unpin`, `/move`, `/status` and `/reoptimize`.
 
 | Method | Endpoint | Description |
@@ -548,13 +600,14 @@ The API runs as a Python 3.11 web service on Render, defined by the Blueprint in
 - **Build:** `pip install -r requirements.txt`
 - **Start (from the repo root):** `uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port $PORT`
 - **Health check:** `/api/health`
-- **Env:** `PYTHON_VERSION=3.11.9`; `IBPS_SOLVER_WORKERS=2` and `IBPS_POSSESSION_TIME_LIMIT_SECONDS=10` (free-tier CPU; one plan request is capped at about 40 s of solver time); `CORS_ORIGINS` (comma-separated frontend origins) is entered in the Render dashboard
+- **Env:** `PYTHON_VERSION=3.11.9`; `IBPS_SOLVER_WORKERS=2` and `IBPS_POSSESSION_TIME_LIMIT_SECONDS=10` (free-tier CPU; one plan request is capped at about 40 s of solver time); `CORS_ORIGINS` (comma-separated frontend origins) and `DATABASE_URL` are entered in the Render dashboard
+- **Database:** set `DATABASE_URL` to a PostgreSQL connection string, e.g. a Render Postgres instance (its *Internal Database URL*) or a Neon free-tier database (its connection string, which includes `sslmode=require`). Migrations run on startup. Without `DATABASE_URL` the API falls back to a SQLite file on the instance's disk, which Render wipes on every deploy or restart.
 
-To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `CORS_ORIGINS` → **Apply**. Render redeploys on every push to `main`.
+To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `CORS_ORIGINS` and `DATABASE_URL` → **Apply**. Render redeploys on every push to `main`.
 
 Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually) to avoid cold starts.
 
-The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 ibps-api`).
+The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 -e DATABASE_URL=... ibps-api`); [`docker-compose.yml`](docker-compose.yml) runs it with PostgreSQL for local development.
 
 ### Frontend — Vercel
 
@@ -576,6 +629,7 @@ Leave `VITE_API_BASE_URL` **unset** in Vercel's environment variables: the app t
 | **Optimization Engine** | Google OR-Tools CP-SAT 9.15 |
 | **Backend Framework** | FastAPI 0.141 · Python 3.11 |
 | **Data Validation** | Pydantic v2 |
+| **Persistence** | SQLAlchemy 2 · Alembic · PostgreSQL (psycopg 3) / SQLite locally |
 | **ASGI Server** | Uvicorn |
 | **Frontend Framework** | React 19 · TypeScript |
 | **Build Tool** | Vite 8 |

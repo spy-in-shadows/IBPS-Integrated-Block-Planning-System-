@@ -8,3 +8,7 @@ ortools==9.15.6755
 pandas==3.0.5
 numpy==2.4.6
 python-multipart==0.0.32
+# Persistence (P14): SQLAlchemy 2 + Alembic migrations; psycopg 3 for PostgreSQL.
+SQLAlchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9
