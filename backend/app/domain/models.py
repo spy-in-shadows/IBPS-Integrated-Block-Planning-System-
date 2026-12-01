@@ -17,6 +17,7 @@ from app.domain.enums import (
     TrafficDensity,
     SolverStatus,
     PlanHorizon,
+    PlanStatus,
 )
 
 
@@ -166,6 +167,17 @@ class MetricComparison(BaseModel):
     formula: Optional[str] = None
 
 
+class PlanAuditEntry(BaseModel):
+    """One planner action on a plan: who did what, when, and the state before/after."""
+    timestamp: datetime
+    actor: str
+    action: str = Field(..., description="PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE or CREATED_BY_REOPTIMIZE")
+    task_id: Optional[str] = None
+    before: Dict[str, Any] = Field(default_factory=dict)
+    after: Dict[str, Any] = Field(default_factory=dict)
+    note: Optional[str] = None
+
+
 class BlockPlan(BaseModel):
     """Result of an optimization or baseline planning run."""
     plan_id: str
@@ -189,6 +201,17 @@ class BlockPlan(BaseModel):
         default=None,
         description="Gap between the best weighted objective and CP-SAT's proven bound, in percent (0 = proven optimal)",
     )
+
+    # Planner review & approval workflow
+    status: PlanStatus = Field(default=PlanStatus.DRAFT, description="DRAFT -> REVIEWED -> APPROVED (or REJECTED)")
+    approved_by: Optional[str] = Field(default=None, description="Planner who approved the plan")
+    approved_at: Optional[datetime] = Field(default=None, description="When the plan was approved")
+    status_note: Optional[str] = Field(default=None, description="Note given with the latest status change")
+    pinned_assignments: Dict[str, str] = Field(
+        default_factory=dict,
+        description="task_id -> block_id the planner pinned; hard constraints when the plan is re-optimised",
+    )
+    audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
 
 
 class ReplanTaskChange(BaseModel):

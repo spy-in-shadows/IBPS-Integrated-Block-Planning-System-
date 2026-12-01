@@ -108,11 +108,18 @@ class BlockPlanOptimizer:
         enable_objective: bool = True,
         pinned_assignments: Optional[Dict[str, str]] = None,
         minimize_possession: Optional[bool] = None,
+        hard_pins: Optional[Dict[str, str]] = None,
+        solution_hint: Optional[Dict[str, str]] = None,
     ) -> BlockPlan:
         """
         Builds and solves the CP-SAT model.
         - enable_objective: If False, solves purely as a Constraint Satisfaction Problem (CSP).
         - pinned_assignments: Optional task_id -> block_id map for what-if soft pinning.
+        - hard_pins: Optional task_id -> block_id map the planner pinned. Each one is a hard
+          constraint x[task, block] == 1 in every pass. A pin on a pair that fails the
+          candidate checks makes the model infeasible (callers validate pins first).
+        - solution_hint: Optional task_id -> block_id map of a known assignment (for example
+          the plan being re-optimised); given to CP-SAT as a starting hint.
         - minimize_possession: Run the lexicographic second pass that minimises block-hours
           while keeping the pass-1 objective within the configured retention ratio.
           None uses `config.possession_pass.enabled`. Ignored when enable_objective is False.
@@ -228,6 +235,20 @@ class BlockPlanOptimizer:
                     for b_id in self.block_map:
                         if (t_id, b_id) in x and (incomp_id, b_id) in x:
                             model.Add(x[(t_id, b_id)] + x[(incomp_id, b_id)] <= 1)
+
+        # Constraint 6: Planner hard pins (review workflow). The pinned task must sit in
+        # the pinned block. A pin on a pair with no decision variable cannot be met.
+        if hard_pins:
+            for t_id, b_id in hard_pins.items():
+                pin_var = x.get((t_id, b_id))
+                if pin_var is None:
+                    model.AddBoolOr([])  # always false: the pinned pair is not a feasible candidate
+                else:
+                    model.Add(pin_var == 1)
+
+        if solution_hint:
+            for (t_id, b_id), var in x.items():
+                model.AddHint(var, 1 if solution_hint.get(t_id) == b_id else 0)
 
         # -------------------------------------------------------------
         # 3. CLUBBING AUXILIARY VARIABLES
@@ -488,6 +509,10 @@ class BlockPlanOptimizer:
                     block = self.block_map[b_id]
                     task = self.task_map[t_id]
                     blocks_used_set.add(b_id)
+                    pin_note = (
+                        " Pinned by planner (hard constraint)."
+                        if hard_pins and hard_pins.get(t_id) == b_id else ""
+                    )
 
                     scheduled_tasks.append(
                         ScheduledTask(
@@ -500,6 +525,7 @@ class BlockPlanOptimizer:
                                 f"Assigned to {b_id} on corridor {block.corridor_id} ({block.traffic_density.value} traffic). "
                                 f"Task Priority: {task.priority_score:.1f} ({task.priority_band.value if task.priority_band else 'ROUTINE'}). "
                                 f"Duration: {task.estimated_duration_min} min, Crew: {task.crew_required}."
+                                f"{pin_note}"
                             ),
                         )
                     )

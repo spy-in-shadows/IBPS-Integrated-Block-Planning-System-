@@ -67,3 +67,11 @@ class SolverStatus(str, Enum):
 class PlanHorizon(str, Enum):
     WEEKLY = "WEEKLY"
     MONTHLY = "MONTHLY"
+
+
+class PlanStatus(str, Enum):
+    """Planner review workflow: DRAFT -> REVIEWED -> APPROVED, or REJECTED."""
+    DRAFT = "DRAFT"
+    REVIEWED = "REVIEWED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"

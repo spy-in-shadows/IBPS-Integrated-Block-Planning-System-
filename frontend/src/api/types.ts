@@ -236,6 +236,36 @@ export interface PlanResponse {
   model_build_seconds?: number | null;
   /** Gap between best objective and proven bound, in percent (0 = proven optimal). */
   optimality_gap_pct?: number | null;
+  /** Planner review workflow: DRAFT -> REVIEWED -> APPROVED (or REJECTED). */
+  status: PlanStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  status_note: string | null;
+  /** task_id -> pinned block_id (hard constraints on re-optimise). */
+  pinned_assignments: Record<string, string>;
+  audit_log: PlanAuditEntry[];
+}
+
+export type PlanStatus = 'DRAFT' | 'REVIEWED' | 'APPROVED' | 'REJECTED';
+
+export interface PlanAuditEntry {
+  timestamp: string;
+  actor: string;
+  action: string;
+  task_id: string | null;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  note: string | null;
+}
+
+export interface FeasibleBlockOption {
+  block_id: string;
+  corridor_id: string;
+  start_time: string;
+  end_time: string;
+  feasible: boolean;
+  is_current: boolean;
+  reasons: string[];
 }
 
 export interface PlanComparisonResponse {

@@ -401,3 +401,22 @@ def test_hard_constraint_train_conflict_prohibition():
 
     assert len(plan.scheduled_tasks) == 0
     assert "B-DAY-PEAK" not in plan.blocks_used
+
+
+def test_hard_pins_override_objective_and_infeasible_pin_fails(demo_fixture):
+    """Planner pins (P07) are hard constraints, not the soft what-if bonus."""
+    from app.domain.enums import SolverStatus as _SS
+
+    args = (demo_fixture["tasks"], demo_fixture["blocks"], demo_fixture["trains"], demo_fixture["goods"])
+    free_plan = BlockPlanOptimizer(*args).solve()
+    free = {st.task_id: st.block_id for st in free_plan.scheduled_tasks}
+    assert free["TASK-ENG-002"] != "BLK-KP-ENG-EARLY"
+
+    pinned_plan = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-002": "BLK-KP-ENG-EARLY"})
+    pinned = {st.task_id: st.block_id for st in pinned_plan.scheduled_tasks}
+    assert pinned["TASK-ENG-002"] == "BLK-KP-ENG-EARLY"
+
+    # TASK-ENG-001 is on KYN-PUN; a CSTM-KYN block is not a candidate, so the pin cannot hold.
+    bad = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-001": "BLK-CK-NIGHT-02"})
+    assert bad.solver_status == _SS.INFEASIBLE
+    assert bad.scheduled_tasks == []

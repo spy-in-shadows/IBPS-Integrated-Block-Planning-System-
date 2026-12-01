@@ -261,7 +261,7 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-**88 tests** (unit, integration and API) covering:
+**134 tests** (unit, integration and API) covering:
 
 - CP-SAT hard constraints (corridor isolation, crew capacity, precedence, safety incompatibility)
 - Priority scoring engine (5-factor weighted formula)
@@ -269,6 +269,7 @@ python tools/build_sih_project_report.py   # writes deliverables/*.docx
 - Baseline greedy scheduler
 - Metrics evaluator & KPI computation
 - What-if emergency replanning and task displacement
+- Planner review workflow (status transitions, pin/unpin/move with rejection reasons, hard pins on re-optimise, audit log, exports)
 - Benchmark script (2-scenario smoke run, same-seed reproducibility, README tables match `results/benchmark.md`)
 
 ---
@@ -292,6 +293,7 @@ $$\text{sched}_i \in \{0, 1\}, \quad u_j \in \{0, 1\} \quad \text{(task schedule
 | 3 | $\sum_i x_{i,j} \le \text{Slots}_j$ | Available task slot capacity per block |
 | 4 | $\text{sched}_B \le \text{sched}_A$ and temporal ordering | Precedence dependencies between tasks |
 | 5 | $x_{i,j} + x_{k,j} \le 1$ | Safety incompatibility (mutual exclusion within same block) |
+| 6 | $x_{i,j} = 1$ for each planner pin $(i, j)$ | Hard pins, only on `POST /api/plans/{id}/reoptimize` (see [Planner Review & Approval](#planner-review--approval)) |
 
 Pre-solve, infeasible pairs are pruned by the **CandidateModel** on corridor mismatch, deadline violations, and train conflict windows — dramatically reducing the problem search space.
 
@@ -345,6 +347,17 @@ Measured on the 200-task dataset (10-core laptop):
 
 The plan itself is unchanged (136 tasks scheduled, 34 blocks, objective 124,517). The build-time drop comes from indexing the feasible pairs by task and by block once, instead of rescanning them in every constraint loop, and from caching the per-block premium-train check in the candidate model.
 
+### Planner Review & Approval
+
+IBPS proposes a plan; the planner reviews, adjusts and approves it (Planning page, "Planner Review & Approval" panel).
+
+- **Status:** every plan starts as `DRAFT`. Allowed changes: `DRAFT → REVIEWED | REJECTED`, `REVIEWED → APPROVED | REJECTED | DRAFT`, `REJECTED → DRAFT`. `APPROVED` is final and read-only. Anything else returns `409`. Approving records `approved_by` and `approved_at`; each change can carry a `note` (`status_note`).
+- **Pin / unpin / move** work only on `DRAFT` plans (`409` otherwise). A move is applied only if the target block passes the candidate-model checks (corridor, department, duration, earliest start/deadline, crew per task, TRD power block, premium-train conflict) **and** the plan's own checks: free task slots, crew capacity, no incompatible task in the block, predecessors finished before the block starts and scheduled successors starting after it ends. Otherwise the API returns `422` with every failed check in `error.reasons`, e.g. `CORRIDOR_MISMATCH: ...`, `BLOCK_SLOTS_FULL: ...`, `CREW_CAPACITY_EXCEEDED: ...`. A pinned task must be unpinned before it can be moved. Pinning to another block moves the task there with the same checks. After a move or pin the plan's metrics are recomputed and a warning notes that the solver status and objective describe the original solve.
+- **Re-optimise:** `POST /api/plans/{id}/reoptimize` solves the plan's task set again with each pin as a hard constraint ($x_{i,j} = 1$, not the soft +250 bonus the what-if replanner uses) and the current assignment as a solver hint. The result is a new `DRAFT` version `<plan>-REOPT-NN` that keeps the pins and becomes the active plan. If the pins cannot all be kept, the API returns `422` with the reasons and stores nothing. Not allowed on `APPROVED` plans.
+- **Audit log:** each plan keeps a list of actions (`PIN`, `UNPIN`, `MOVE`, `STATUS_CHANGE`, `REOPTIMIZE`, `CREATED_BY_REOPTIMIZE`) with `actor`, `timestamp`, `before`, `after` and `note`. There is no login yet: the actor is the name the client sends (`actor`, default `planner`; the web app remembers it in `localStorage` as `ibps.plannerName`).
+- **Exports:** the schedule CSV adds `# Plan Status`, `# Approved By`, `# Approved At`, `# Status Note`, `# Pinned Tasks` header rows and a `Pinned By Planner` column; the plan JSON includes `status`, `approved_by`, `approved_at`, `status_note`, `pinned_assignments` and `audit_log`.
+- Workflow state lives in the workspace's memory like the plans themselves: it is lost on reset, dataset switch, upload, workspace eviction or server restart.
+
 ---
 
 ## API Reference
@@ -358,7 +371,7 @@ Each visitor works in their own in-memory workspace, so one visitor's upload, re
 - The web app creates a random id on first load, keeps it in `localStorage` (`ibps.workspaceId`) and sends it as the `X-Workspace-Id` header on every API call. Download links that cannot set headers pass it as the `workspace_id` query parameter instead.
 - Ids are 8–64 characters of letters, digits, `-` or `_`; anything else gets `400`. A new id starts from the demo fixture.
 - The server keeps at most **50** workspaces (least recently used is dropped first) and drops a workspace after **2 hours** idle. A dropped workspace comes back as a fresh demo fixture on its next request.
-- Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency` and the two contingency CSV exports.
+- Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency`, the two contingency CSV exports and the review actions `/api/plans/{id}/pin`, `/unpin`, `/move`, `/status` and `/reoptimize`.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -372,11 +385,19 @@ Each visitor works in their own in-memory workspace, so one visitor's upload, re
 | `POST` | `/api/plans/what-if` | Emergency task replanning with diff |
 | `POST` | `/api/plans/contingency` | Contingency scenario simulation |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |
+| `GET` | `/api/plans/{id}/review` | One plan version with review status, approver, pins and audit log |
+| `GET` | `/api/plans/{id}/audit` | Plan audit log (who, what, when, before/after) |
+| `GET` | `/api/plans/{id}/tasks/{task_id}/feasible-blocks` | Every block with `feasible` and the reasons a move there would be rejected |
+| `POST` | `/api/plans/{id}/pin` | Pin a task (`task_id`, optional `block_id`, `actor`, `note`) |
+| `POST` | `/api/plans/{id}/unpin` | Remove a pin (`task_id`) |
+| `POST` | `/api/plans/{id}/move` | Move a task (`task_id`, `new_block_id`); `422` with reasons if infeasible |
+| `POST` | `/api/plans/{id}/status` | Change status (`status`: `REVIEWED`, `APPROVED`, `REJECTED`, `DRAFT`) |
+| `POST` | `/api/plans/{id}/reoptimize` | Re-solve with pins as hard constraints; returns a new `DRAFT` version |
 | `POST` | `/api/ingest/csv` | Upload tasks/blocks/trains via CSV (JSON body) |
 | `POST` | `/api/ingest/upload-files` | Upload tasks/blocks/trains as multipart `.csv` files |
 | `GET` | `/api/ingest/templates/{type}` | Download CSV input templates |
-| `GET` | `/api/plans/export/csv` | Export schedule as CSV |
-| `GET` | `/api/plans/export/json` | Export schedule as JSON |
+| `GET` | `/api/plans/export/csv` | Export schedule as CSV (includes plan status and approver) |
+| `GET` | `/api/plans/export/json` | Export schedule as JSON (includes plan status, approver, pins and audit log) |
 
 **CSV ingestion limits and responsiveness:**
 
