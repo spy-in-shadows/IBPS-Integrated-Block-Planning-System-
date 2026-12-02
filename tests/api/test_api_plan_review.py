@@ -17,16 +17,10 @@ logged-in planner's name, so each named actor below is a real PLANNER account.
 import csv
 import io
 import json
-import sys
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER

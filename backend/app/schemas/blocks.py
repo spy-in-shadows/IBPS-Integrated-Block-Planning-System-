@@ -2,9 +2,10 @@
 Pydantic Schemas - Corridor Block Windows & Utilization.
 """
 
-from datetime import datetime
 from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
+
+from app.core.clock import ISTDatetime
 
 from app.domain.enums import Department, TrafficDensity, TrainType, Direction
 
@@ -20,8 +21,8 @@ class BlockTaskAssignmentSummary(BaseModel):
     crew_required: int
     estimated_duration_min: int
     section_id: Optional[str] = None
-    scheduled_start: datetime = Field(..., description="Task start inside the block")
-    scheduled_end: datetime = Field(..., description="Task end inside the block")
+    scheduled_start: ISTDatetime = Field(..., description="Task start inside the block")
+    scheduled_end: ISTDatetime = Field(..., description="Task end inside the block")
     explanation: str
 
 
@@ -30,8 +31,8 @@ class BlockTrainImpactSummary(BaseModel):
     train_id: str
     train_type: TrainType
     direction: Direction
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     operational_priority: int
     disruption_penalty: float
     is_hard_conflict: bool
@@ -47,8 +48,8 @@ class BlockFreightImpactSummary(BaseModel):
 
 class TimeWindowResponse(BaseModel):
     """A [start_time, end_time) period."""
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
 
 
 class TrainPathResponse(BaseModel):
@@ -57,8 +58,8 @@ class TrainPathResponse(BaseModel):
     corridor_id: str
     train_type: TrainType
     direction: Direction
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     operational_priority: int = Field(..., description="1 = premium (blocks may not overlap it)")
     disruption_penalty: float
 
@@ -67,8 +68,8 @@ class BlockItemResponse(BaseModel):
     """Summary representation of a block possession window."""
     block_id: str
     corridor_id: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     duration_minutes: int
     duration_hours: float
     available_capacity: int
@@ -85,12 +86,12 @@ class BlockItemResponse(BaseModel):
     is_multi_department_clubbed: bool = Field(..., description="Two or more departments work in the same track section")
     scheduled_tasks_count: int
     train_disruption_cost: float
-    possession_start_time: Optional[datetime] = Field(
+    possession_start_time: Optional[ISTDatetime] = Field(
         default=None,
         description="Start of the possession the active optimized plan takes in this block "
         "(the chosen interval for flexible timing, the whole window for fixed); None when the block is unused",
     )
-    possession_end_time: Optional[datetime] = Field(default=None, description="End of that possession")
+    possession_end_time: Optional[ISTDatetime] = Field(default=None, description="End of that possession")
     possession_hours: float = Field(default=0.0, description="Length of that possession in hours (0 when unused)")
     timing_chosen_by_solver: bool = Field(
         default=False, description="True when the optimiser chose the possession's start and length (flexible timing)"

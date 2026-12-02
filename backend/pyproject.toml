@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ibps-backend"
+version = "1.0.0"
+description = "IBPS - Integrated Block Planning System: FastAPI + OR-Tools CP-SAT backend"
+readme = { text = "FastAPI + OR-Tools CP-SAT backend of IBPS. See README.md at the repository root.", content-type = "text/plain" }
+requires-python = ">=3.11"
+# Lower bounds only. requirements.txt at the repository root pins the exact versions
+# that CI, Render and the Dockerfile install (tests/unit/test_packaging.py keeps the
+# two lists in step).
+dependencies = [
+    "fastapi>=0.141",
+    "uvicorn[standard]>=0.52",
+    "pydantic>=2.13",
+    "pydantic-settings>=2.16",
+    "tzdata>=2026.1",
+    "ortools>=9.15",
+    "pandas>=3.0",
+    "numpy>=2.4",
+    "python-multipart>=0.0.32",
+    "SQLAlchemy>=2.1",
+    "alembic>=1.20",
+    "psycopg[binary]>=3.3",
+    "PyJWT>=2.15",
+    "bcrypt>=5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.1", "httpx>=0.28"]
+
+[project.scripts]
+ibps-demo = "app.cli:main"
+
+# Editable installs only: the app finds migrations/ and the repository's data/ folder
+# relative to its source files.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app", "app.*"]

@@ -1,12 +1,95 @@
 """
-IBPS Configuration Module
-Contains priority weights, solver parameters, scoring thresholds, and system constants.
+IBPS settings - the one configuration module for the backend.
+
+- ``ServerSettings`` / ``server_settings``: host, port and CORS origins for the FastAPI
+  server, read from environment variables by pydantic-settings.
+- ``AppConfig`` / ``settings``: priority weights, solver parameters, scoring thresholds
+  and block-timing settings. The CP-SAT time limits and worker count are read from
+  environment variables each time an ``AppConfig`` is created.
+
+Importing this module loads ``.env`` (repository root) and then ``backend/.env`` into the
+process environment, without overriding variables that are already set. So the database
+(``app.db.config``) and login (``app.auth.settings``) settings see the same values.
 """
 
 import os
-from typing import Literal
+from pathlib import Path
+from typing import Annotated, List, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BACKEND_DIR.parent
+ENV_FILES = (REPO_ROOT / ".env", BACKEND_DIR / ".env")
+
+
+def load_env_files() -> None:
+    """Copy ``.env`` values into ``os.environ`` (the root file wins; real env vars win over both)."""
+    from dotenv import load_dotenv
+
+    for path in ENV_FILES:
+        if path.is_file():
+            load_dotenv(path, override=False)
+
+
+load_env_files()
+
+
+# ─── Server ───────────────────────────────────────────────────────────────────
+
+APP_NAME = "IBPS — Integrated Block Planning System"
+APP_VERSION = "1.0.0"
+API_PREFIX = "/api"
+
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:3000,http://127.0.0.1:3000,"
+    "http://localhost:5173,http://127.0.0.1:5173,"
+    "http://localhost:8000,http://127.0.0.1:8000"
+)
+
+
+class ServerSettings(BaseSettings):
+    """FastAPI server and CORS settings. Env: ``HOST``, ``PORT``, ``CORS_ORIGINS``."""
+
+    model_config = SettingsConfigDict(case_sensitive=False, extra="ignore")
+
+    host: str = "0.0.0.0"
+    port: int = Field(default=8000, ge=1, le=65535)
+    # Comma-separated in the environment (NoDecode: not parsed as JSON).
+    cors_origins: Annotated[List[str], NoDecode] = Field(
+        default_factory=lambda: ServerSettings._split_origins(DEFAULT_CORS_ORIGINS)
+    )
+
+    @staticmethod
+    def _split_origins(raw: str) -> List[str]:
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, value):
+        if isinstance(value, str):
+            return cls._split_origins(value)
+        return value
+
+    # Kept on the settings object so callers have one place to look.
+    @property
+    def app_name(self) -> str:
+        return APP_NAME
+
+    @property
+    def app_version(self) -> str:
+        return APP_VERSION
+
+    @property
+    def api_prefix(self) -> str:
+        return API_PREFIX
+
+
+server_settings = ServerSettings()
+
+
+# ─── Optimisation ─────────────────────────────────────────────────────────────
 
 
 # Environment variables that override the CP-SAT solver settings. They are read each

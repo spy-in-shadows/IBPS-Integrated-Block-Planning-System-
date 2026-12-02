@@ -4,13 +4,14 @@ Verifies accurate evaluation of feasibility and rejection reasons.
 """
 
 from datetime import datetime, timedelta
+from app.core.clock import IST
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import Department, Severity, TrainType, Direction, TrafficDensity
 from app.optimization.candidate_model import CandidateModel
 
 
 def test_candidate_corridor_mismatch():
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T1",
         department=Department.ENGINEERING,
@@ -41,7 +42,7 @@ def test_candidate_corridor_mismatch():
 
 
 def test_candidate_train_conflict_rejection():
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T1",
         department=Department.ENGINEERING,

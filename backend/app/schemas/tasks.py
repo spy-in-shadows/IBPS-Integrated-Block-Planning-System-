@@ -2,9 +2,10 @@
 Pydantic Schemas - Maintenance Tasks & Explainable Feasibility.
 """
 
-from datetime import datetime
 from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
+
+from app.core.clock import ISTDatetime
 
 from app.domain.enums import Department, Severity, PriorityBand, TaskStatus
 
@@ -28,16 +29,16 @@ class TaskItemResponse(BaseModel):
     resource_requirements: List[str]
     precedence: List[str]
     incompatible_tasks: List[str]
-    earliest_start: datetime
-    deadline: datetime
+    earliest_start: ISTDatetime
+    deadline: ISTDatetime
     status: TaskStatus
     traffic_criticality: float
     priority_score: Optional[float] = None
     priority_band: Optional[PriorityBand] = None
     score_breakdown: Optional[Dict[str, float]] = None
     scheduled_block_id: Optional[str] = None
-    scheduled_start: Optional[datetime] = None
-    scheduled_end: Optional[datetime] = None
+    scheduled_start: Optional[ISTDatetime] = None
+    scheduled_end: Optional[ISTDatetime] = None
     assignment_explanation: Optional[str] = None
 
 
@@ -45,8 +46,8 @@ class CandidateFeasibilityItem(BaseModel):
     """Structured feasibility report for a candidate block window."""
     block_id: str
     corridor_id: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     duration_minutes: int
     feasible: bool
     reasons: List[str]

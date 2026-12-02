@@ -18,9 +18,34 @@ from typing import Any, Optional
 from sqlalchemy import JSON, DateTime, ForeignKeyConstraint, Index, Integer, String, Text, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
+
+from app.core.clock import IST, to_ist
 
 # JSONB on PostgreSQL, plain JSON (text) on SQLite.
 JsonType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class ISTDateTime(TypeDecorator):
+    """A timestamp column holding IST wall-clock time; Python sees IST-aware datetimes.
+
+    The column itself stays ``TIMESTAMP WITHOUT TIME ZONE`` (no migration needed, and
+    SQLite has no time zone type). Aware values are converted to IST before they are
+    written; values read back get the Asia/Kolkata zone attached.
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return to_ist(value).replace(tzinfo=None)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=IST) if value.tzinfo is None else value.astimezone(IST)
 
 
 class Base(DeclarativeBase):
@@ -37,8 +62,8 @@ class WorkspaceRow(Base):
     baseline_plan_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     emergency_task: Mapped[Optional[Any]] = mapped_column(JsonType, nullable=True)
     cleaning_report: Mapped[Optional[Any]] = mapped_column(JsonType, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(ISTDateTime)
+    updated_at: Mapped[datetime] = mapped_column(ISTDateTime, index=True)
 
 
 class DatasetRow(Base):
@@ -52,7 +77,7 @@ class DatasetRow(Base):
     blocks: Mapped[Any] = mapped_column(JsonType)
     trains: Mapped[Any] = mapped_column(JsonType)
     goods: Mapped[Any] = mapped_column(JsonType)
-    loaded_at: Mapped[datetime] = mapped_column(DateTime)
+    loaded_at: Mapped[datetime] = mapped_column(ISTDateTime)
 
 
 class PlanRow(Base):
@@ -66,14 +91,14 @@ class PlanRow(Base):
     position: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), index=True)
     horizon: Mapped[str] = mapped_column(String(16))
-    generated_at: Mapped[datetime] = mapped_column(DateTime)
+    generated_at: Mapped[datetime] = mapped_column(ISTDateTime)
     approved_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(ISTDateTime, nullable=True)
     # Full BlockPlan JSON without the audit log (that lives in plan_audit_log).
     plan: Mapped[Any] = mapped_column(JsonType)
     # Task snapshot the plan was solved on (needed to review/re-optimise it later).
     tasks: Mapped[Any] = mapped_column(JsonType)
-    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(ISTDateTime)
 
 
 class PlanAuditRow(Base):
@@ -89,7 +114,7 @@ class PlanAuditRow(Base):
     workspace_id: Mapped[str] = mapped_column(String(64))
     plan_id: Mapped[str] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(Integer)
-    timestamp: Mapped[datetime] = mapped_column(DateTime)
+    timestamp: Mapped[datetime] = mapped_column(ISTDateTime)
     actor: Mapped[str] = mapped_column(String(200))
     action: Mapped[str] = mapped_column(String(64))
     task_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
@@ -105,5 +130,5 @@ class UserRow(Base):
     display_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     role: Mapped[str] = mapped_column(String(16))
     password_hash: Mapped[str] = mapped_column(String(200))
-    created_at: Mapped[datetime] = mapped_column(DateTime)
-    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(ISTDateTime)
+    updated_at: Mapped[datetime] = mapped_column(ISTDateTime)

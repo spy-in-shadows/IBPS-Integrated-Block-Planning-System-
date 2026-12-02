@@ -2,9 +2,10 @@
 Pydantic Schemas - Plan Generation, Optimization Runs, and Comparisons.
 """
 
-from datetime import datetime
 from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
+
+from app.core.clock import ISTDatetime
 
 from app.domain.enums import PlanHorizon, PlanStatus, SolverStatus
 from app.domain.models import ChosenBlockWindow, ScheduledTask, PlanMetrics, PlanAuditEntry
@@ -25,7 +26,7 @@ class PlanGenerateRequest(BaseModel):
             "possession (block) hours while keeping the first-pass objective within the configured retention ratio."
         ),
     )
-    plan_start: Optional[datetime] = Field(
+    plan_start: Optional[ISTDatetime] = Field(
         default=None,
         description=(
             "Start of the planning horizon. Default: midnight of the day the earliest block starts. The plan only "
@@ -57,7 +58,7 @@ class PlanResponse(BaseModel):
     plan_id: str
     plan_type: str = Field(..., description="'baseline' or 'optimized'")
     horizon: PlanHorizon
-    generated_at: datetime
+    generated_at: ISTDatetime
     solver_status: SolverStatus
     objective_value: Optional[float] = None
     blocks_used: List[str]
@@ -96,14 +97,14 @@ class PlanResponse(BaseModel):
     )
     status: PlanStatus = Field(default=PlanStatus.DRAFT, description="Review status: DRAFT, REVIEWED, APPROVED or REJECTED")
     approved_by: Optional[str] = None
-    approved_at: Optional[datetime] = None
+    approved_at: Optional[ISTDatetime] = None
     status_note: Optional[str] = Field(default=None, description="Note given with the latest status change")
     pinned_assignments: Dict[str, str] = Field(default_factory=dict, description="task_id -> pinned block_id")
     audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
-    plan_start: Optional[datetime] = Field(default=None, description="Start of the planning horizon")
-    horizon_end: Optional[datetime] = Field(default=None, description="End of the planning horizon (exclusive)")
+    plan_start: Optional[ISTDatetime] = Field(default=None, description="Start of the planning horizon")
+    horizon_end: Optional[ISTDatetime] = Field(default=None, description="End of the planning horizon (exclusive)")
     rolled_from_plan_id: Optional[str] = Field(default=None, description="Approved plan a rolling re-plan was made from")
-    frozen_until: Optional[datetime] = Field(
+    frozen_until: Optional[ISTDatetime] = Field(
         default=None, description="Rolling re-plans: blocks starting before this time are frozen",
     )
     frozen_block_ids: List[str] = Field(default_factory=list, description="Rolling re-plans: frozen blocks")
@@ -112,7 +113,7 @@ class PlanResponse(BaseModel):
 class PlanRegistryItem(BaseModel):
     """Compact plan-version entry used by the operator registry view."""
     plan_id: str
-    generated_at: datetime
+    generated_at: ISTDatetime
     solver_status: SolverStatus
     scheduled_tasks_count: int
     unscheduled_tasks_count: int
@@ -171,8 +172,8 @@ class FeasibleBlockOption(BaseModel):
     """One block and whether the task could be moved there in this plan."""
     block_id: str
     corridor_id: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     feasible: bool
     is_current: bool = False
     reasons: List[str] = Field(default_factory=list, description="Why the move would be rejected (empty when feasible)")

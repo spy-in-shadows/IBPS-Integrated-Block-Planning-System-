@@ -13,6 +13,7 @@ copied unchanged; unused ones stay unused) and re-optimises the rest of the hori
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from datetime import datetime, timedelta
 
+from app.core.clock import now_ist, to_ist_optional
 from app.domain.models import BlockPlan, BlockWindow, GoodsForecast, MaintenanceTask, PlanAuditEntry, TrainMovement
 from app.domain.enums import PlanHorizon, PlanStatus
 from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE, AppConfig, OptimizationObjectiveWeights
@@ -46,11 +47,6 @@ class PlanServiceError(Exception):
         self.reasons = reasons or []
 
 
-def _naive(value: Optional[datetime]) -> Optional[datetime]:
-    """Dataset times are naive local times; drop any timezone the client sent."""
-    if value is not None and value.tzinfo is not None:
-        return value.replace(tzinfo=None)
-    return value
 
 
 def _profile_settings(objective_profile: str) -> Tuple[AppConfig, bool, str]:
@@ -139,7 +135,7 @@ class PlanService:
         horizon: PlanHorizon = PlanHorizon.WEEKLY, plan_start: Optional[datetime] = None
     ) -> PlanResponse:
         state = get_state()
-        scope = scope_for_horizon(state.tasks, state.blocks, horizon, _naive(plan_start))
+        scope = scope_for_horizon(state.tasks, state.blocks, horizon, to_ist_optional(plan_start))
         scheduler = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods)
         plan = scheduler.solve(horizon=horizon)
         _stamp_horizon(plan, scope)
@@ -152,7 +148,7 @@ class PlanService:
         if request.rolling:
             return PlanService.rolling_replan(request, actor=actor)
         state = get_state()
-        scope = scope_for_horizon(state.tasks, state.blocks, request.horizon, _naive(request.plan_start))
+        scope = scope_for_horizon(state.tasks, state.blocks, request.horizon, to_ist_optional(request.plan_start))
         cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
         optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, state.trains, state.goods, config=cfg)
         plan = optimizer.solve(
@@ -273,7 +269,7 @@ class PlanService:
         with state._lock:
             source = PlanService._rolling_source(state, request.source_plan_id)
             plan_start = source.plan_start or default_plan_start(state.blocks)
-            requested_start = _naive(request.plan_start)
+            requested_start = to_ist_optional(request.plan_start)
             if requested_start is not None and requested_start != plan_start:
                 raise PlanServiceError(
                     422,
@@ -337,7 +333,7 @@ class PlanService:
                 "total_block_hours": round(plan.metrics.total_block_hours, 2),
                 "tasks_changed": sorted(t for t, b in placed.items() if hint.get(t) != b),
             }
-            now = datetime.now()
+            now = now_ist()
             plan.audit_log.append(PlanAuditEntry(
                 timestamp=now, actor=actor, action="CREATED_BY_ROLLING_REPLAN",
                 before=summary_before, after=summary_after,

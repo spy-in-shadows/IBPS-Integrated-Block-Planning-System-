@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import inspect
 
+from app.core.clock import IST
 from app.db import config as db_config
 from app.db.store import MIGRATIONS_DIR, WorkspaceMeta, WorkspaceStore, run_migrations
 from app.domain.models import PlanAuditEntry, PlanStatus
@@ -133,9 +134,9 @@ def test_round_trip_keeps_dataset_plans_status_and_audit(store, solved_state):
     plan = solved_state.optimized_plan.model_copy(deep=True)
     plan.status = PlanStatus.APPROVED
     plan.approved_by = "alice"
-    plan.approved_at = datetime(2026, 12, 1, 9, 30, 15, 123456)
+    plan.approved_at = datetime(2026, 12, 1, 9, 30, 15, 123456, tzinfo=IST)
     plan.audit_log = [
-        PlanAuditEntry(timestamp=datetime(2026, 12, 1, 9, 0), actor="bob", action="STATUS_CHANGE",
+        PlanAuditEntry(timestamp=datetime(2026, 12, 1, 9, 0, tzinfo=IST), actor="bob", action="STATUS_CHANGE",
                        before={"status": "DRAFT"}, after={"status": "REVIEWED"}),
         PlanAuditEntry(timestamp=plan.approved_at, actor="alice", action="STATUS_CHANGE",
                        before={"status": "REVIEWED"}, after={"status": "APPROVED"}, note="ok"),
@@ -163,7 +164,7 @@ def test_round_trip_keeps_dataset_plans_status_and_audit(store, solved_state):
 def test_audit_log_is_appended_not_duplicated(store, solved_state):
     _save_workspace(store, solved_state)
     plan = solved_state.optimized_plan.model_copy(deep=True)
-    entry = PlanAuditEntry(timestamp=datetime(2026, 12, 1), actor="a", action="PIN", task_id="T1")
+    entry = PlanAuditEntry(timestamp=datetime(2026, 12, 1, tzinfo=IST), actor="a", action="PIN", task_id="T1")
     plan.audit_log = [entry]
     store.save_plan(WS, plan)
     store.save_plan(WS, plan)  # same plan again: no new rows
@@ -178,7 +179,7 @@ def test_audit_log_is_appended_not_duplicated(store, solved_state):
 def test_replace_dataset_drops_previous_plans_and_audit(store, solved_state):
     _save_workspace(store, solved_state)
     plan = solved_state.optimized_plan.model_copy(deep=True)
-    plan.audit_log = [PlanAuditEntry(timestamp=datetime(2026, 12, 1), actor="a", action="PIN")]
+    plan.audit_log = [PlanAuditEntry(timestamp=datetime(2026, 12, 1, tzinfo=IST), actor="a", action="PIN")]
     store.save_plan(WS, plan)
     meta = WorkspaceMeta(active_dataset_type="user_uploaded", plan_sequence=0)
     store.replace_dataset(WS, meta, solved_state.tasks[:2], solved_state.blocks, [], [])

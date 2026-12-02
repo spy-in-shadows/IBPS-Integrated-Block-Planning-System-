@@ -4,15 +4,9 @@ Pytest configuration and shared fixtures for IBPS testing.
 
 import os
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 import pytest
-
-# Add backend directory to sys.path
-backend_dir = Path(__file__).resolve().parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 # Every test run uses its own temporary SQLite database (never ibps.db or a real
 # DATABASE_URL). Set before any app module opens the database; removed at the end.

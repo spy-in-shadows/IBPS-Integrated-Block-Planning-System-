@@ -25,6 +25,7 @@ from sqlalchemy import create_engine, delete, event, func, select
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.clock import now_ist
 from app.db.config import auto_migrate_enabled, database_url
 from app.db.models import DatasetRow, PlanAuditRow, PlanRow, WorkspaceRow
 from app.domain.models import (
@@ -46,7 +47,7 @@ def _dump(models) -> List[Dict[str, Any]]:
 
 
 def _now() -> datetime:
-    return datetime.now()
+    return now_ist()
 
 
 @dataclass

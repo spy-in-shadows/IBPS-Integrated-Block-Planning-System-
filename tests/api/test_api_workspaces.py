@@ -4,17 +4,11 @@ other visitors see. Each browser sends a random X-Workspace-Id; requests without
 read a shared default workspace that refuses changes with 403.
 """
 
-import sys
 import threading
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.main import app
 from app.services.state_service import (

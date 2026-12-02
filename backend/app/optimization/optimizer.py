@@ -14,6 +14,7 @@ import uuid
 
 from ortools.sat.python import cp_model
 
+from app.core.clock import now_ist
 from app.domain.models import (
     MaintenanceTask,
     BlockWindow,
@@ -988,7 +989,7 @@ class BlockPlanOptimizer:
         return BlockPlan(
             plan_id=f"PLAN-OPT-{uuid.uuid4().hex[:6].upper()}",
             horizon=horizon,
-            generated_at=datetime.now(),
+            generated_at=now_ist(),
             scheduled_tasks=scheduled_tasks,
             unscheduled_tasks=unscheduled_tasks,
             blocks_used=blocks_used,

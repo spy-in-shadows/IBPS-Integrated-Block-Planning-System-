@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.core.clock import IST
 from app.domain.enums import Department, PlanHorizon, Severity, SolverStatus, TrafficDensity
 from app.domain.models import (
     BlockPlan,
@@ -79,7 +80,7 @@ def test_metrics_evaluator_live_computation(demo_fixture):
 #   BLK-A2:  300 / (240 x 1) = 125 -> capped 100.0
 #   average: (62.5 + 100) / 2          = 81.25
 
-T0 = datetime(2026, 1, 5, 0, 0)
+T0 = datetime(2026, 1, 5, 0, 0, tzinfo=IST)
 
 
 def _block(block_id, corridor, start_h, end_h, cap):

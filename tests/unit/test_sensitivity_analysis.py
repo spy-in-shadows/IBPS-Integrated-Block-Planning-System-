@@ -5,6 +5,7 @@ Confirms optimizer stability and verifies that clubbing incentives never dominat
 
 from datetime import datetime, timedelta
 import copy
+from app.core.clock import IST
 from app.domain.models import MaintenanceTask, BlockWindow
 from app.domain.enums import Department, Severity, SolverStatus
 from app.config import AppConfig, OptimizationObjectiveWeights
@@ -12,7 +13,7 @@ from app.optimization.optimizer import BlockPlanOptimizer
 
 
 def test_objective_sensitivity_across_weight_profiles():
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
     # 1 High-priority critical task (Engineering, prio 95, crew 4)
     # 2 Low-priority routine tasks (S&T and TRD, prio 25 each, crew 2 each)

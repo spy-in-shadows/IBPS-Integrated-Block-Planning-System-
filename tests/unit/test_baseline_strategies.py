@@ -9,6 +9,7 @@ from typing import Dict, List
 
 import pytest
 
+from app.core.clock import IST
 from app.data.generator import generate_synthetic_scenario
 from app.domain.enums import Department, Severity
 from app.domain.models import BlockPlan, BlockWindow, MaintenanceTask
@@ -22,7 +23,7 @@ from app.optimization.baseline import (
     solve_all_baselines,
 )
 
-BASE_T = datetime(2026, 9, 1, 0, 0)
+BASE_T = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 ALL_DEPTS = [Department.ENGINEERING, Department.S_AND_T, Department.TRD]
 
 

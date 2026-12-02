@@ -24,6 +24,7 @@ and the changed plan is saved to the database (``StateService.save_plan``).
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple, Union
 
+from app.core.clock import now_ist
 from app.domain.enums import PlanStatus, SolverStatus, TaskStatus
 from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
 from app.domain.models import (
@@ -63,7 +64,7 @@ class PlanReviewError(PlanServiceError):
 
 
 def _now() -> datetime:
-    return datetime.now()
+    return now_ist()
 
 
 def _plan_type(plan: BlockPlan) -> str:

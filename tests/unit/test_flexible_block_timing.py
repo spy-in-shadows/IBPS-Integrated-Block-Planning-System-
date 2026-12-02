@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.core.clock import IST
 from app.config import AppConfig, BlockTimingSettings
 from app.data.generator import generate_full_synthetic_dataset
 from app.domain.enums import Department, Direction, Severity, SolverStatus, TrafficDensity, TrainType
@@ -27,7 +28,7 @@ from app.optimization.traffic_gaps import (
 )
 from app.services.plan_review_service import _apply_assignment, check_assignment
 
-BASE_T = datetime(2026, 9, 1, 0, 0)
+BASE_T = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
 
 def _task(task_id, duration=60, crew=2, dept=Department.ENGINEERING, severity=Severity.MAJOR, score=80.0):
@@ -94,10 +95,10 @@ def _at(h):
 # ---------------------------------------------------------------- gaps and slot grid
 
 def test_grid_rounding():
-    t = datetime(2026, 9, 1, 1, 10)
-    assert ceil_to_grid(t, 15) == datetime(2026, 9, 1, 1, 15)
-    assert floor_to_grid(t, 15) == datetime(2026, 9, 1, 1, 0)
-    assert ceil_to_grid(datetime(2026, 9, 1, 1, 15), 15) == datetime(2026, 9, 1, 1, 15)
+    t = datetime(2026, 9, 1, 1, 10, tzinfo=IST)
+    assert ceil_to_grid(t, 15) == datetime(2026, 9, 1, 1, 15, tzinfo=IST)
+    assert floor_to_grid(t, 15) == datetime(2026, 9, 1, 1, 0, tzinfo=IST)
+    assert ceil_to_grid(datetime(2026, 9, 1, 1, 15, tzinfo=IST), 15) == datetime(2026, 9, 1, 1, 15, tzinfo=IST)
 
 
 def test_premium_free_periods_come_from_priority_1_trains_only():

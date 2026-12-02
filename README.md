@@ -141,6 +141,8 @@ The old "Simulated Asset Availability" (80 + 12·critical ratio + 5·priority ra
 
 ## Architecture
 
+[ARCHITECTURE.md](ARCHITECTURE.md) has diagrams of the deployment, the backend layers and the frontend that match the current code. The overview below is the functional picture.
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        React 19 Frontend                        │
@@ -177,9 +179,9 @@ IBPS-Integrated-Block-Planning-System/
 ├── backend/                        # FastAPI + CP-SAT Optimization Engine
 │   ├── app/
 │   │   ├── main.py                 # Application factory & ASGI entrypoint
-│   │   ├── config.py               # Optimization constants & objective weights
+│   │   ├── config.py               # The one settings module: server settings (pydantic-settings) + optimisation weights
 │   │   ├── benchmark.py            # Benchmark script: source of every number in Key Results
-│   │   ├── core/                   # Settings, error handlers, middleware
+│   │   ├── core/                   # Error handlers; clock.py = Asia/Kolkata (IST) datetime helpers
 │   │   ├── auth/                   # Login & roles: JWT tokens, bcrypt users, PLANNER/VIEWER checks
 │   │   ├── api/routes/             # REST endpoints: dashboard, tasks, blocks,
 │   │   │                           #   plans, what-if, ingestion, diagnostics
@@ -199,6 +201,7 @@ IBPS-Integrated-Block-Planning-System/
 │   │   └── data/                   # Fixture loader & synthetic data generator
 │   ├── migrations/                 # Alembic migrations (applied on API startup)
 │   ├── alembic.ini                 # Alembic config (run `alembic upgrade head` from backend/)
+│   ├── pyproject.toml              # Makes the backend installable: `pip install -e backend`
 │   └── .env.example
 │
 ├── frontend/                       # React 19 + Vite 8 + Tailwind v4 SPA
@@ -228,8 +231,9 @@ IBPS-Integrated-Block-Planning-System/
 │   └── conftest.py
 │
 ├── docs/                           # Engineering specifications & contracts
-├── deliverables/                   # SIH submission artifacts
-├── Dockerfile                      # Portable Docker image for the API
+├── deliverables/                   # SIH submission artifacts (reports, problem-statement PDF)
+├── ARCHITECTURE.md                 # Architecture diagrams that match the code
+├── Dockerfile                      # Portable Docker image for the API (non-root, HEALTHCHECK)
 ├── docker-compose.yml              # Local development: API + PostgreSQL 16
 ├── render.yaml                     # Render Blueprint for the API
 ├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/vitest/build on every push and PR
@@ -268,10 +272,14 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
 # Install dependencies (runtime + test tools; use requirements.txt for runtime only)
 pip install -r requirements-dev.txt
+# Install the backend package itself (editable), so `import app` works from anywhere
+pip install --no-deps -e backend
 
 # Start the API server
-cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+
+`backend/pyproject.toml` declares the package (`app`) and its dependencies with lower bounds; `requirements.txt` pins the exact versions that CI, Render and Docker install. Without the editable install, run uvicorn from `backend/` or pass `--app-dir backend`.
 
 API docs available at **http://localhost:8000/docs**
 
@@ -304,11 +312,12 @@ cd frontend && npm test
 # Tests always use a temporary SQLite database (tests/conftest.py overrides DATABASE_URL
 # and deletes it afterwards), so they never touch ibps.db or a real PostgreSQL.
 
-# CLI audit benchmark (terminal output of a full optimization run + solver diagnostics)
-.venv/bin/python backend/app/cli.py --audit
+# CLI audit benchmark (terminal output of a full optimization run + solver diagnostics).
+# Needs `pip install -e backend`; `ibps-demo --audit` does the same.
+.venv/bin/python -m app.cli --audit
 
 # Rewrite data/*.json from the generator (otherwise only created when missing)
-.venv/bin/python backend/app/cli.py --regenerate
+.venv/bin/python -m app.cli --regenerate
 
 # Benchmark: regenerate results/benchmark.{json,md} and the Key Results tables (about 4 min)
 cd backend && ../.venv/bin/python -m app.benchmark --scenarios 100 --seed 42 --update-readme
@@ -513,6 +522,8 @@ Workspaces, their datasets (tasks, blocks, trains, goods), every plan version wi
 
 JSON columns are `JSONB` on PostgreSQL and `JSON` on SQLite. The shared read-only default workspace (no `X-Workspace-Id`) is never stored.
 
+**Times:** every datetime is timezone-aware Asia/Kolkata (IST). The API returns times with a `+05:30` offset (for example `2026-09-01T00:00:00+05:30`), and the web app shows them in IST whatever the browser's time zone. Uploaded CSV times without an offset are read as IST; times with an offset are converted. Timestamp columns store IST wall-clock time (`TIMESTAMP WITHOUT TIME ZONE`, so no migration was needed) and are read back as IST.
+
 **Configuration** (environment variables, also read from `.env`):
 
 | Env var | Default | Meaning |
@@ -652,7 +663,7 @@ To set it up: Render dashboard → **New → Blueprint** → select this repo �
 
 Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually) to avoid cold starts.
 
-The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 -e DATABASE_URL=... ibps-api`); [`docker-compose.yml`](docker-compose.yml) runs it with PostgreSQL for local development.
+The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 -e DATABASE_URL=... ibps-api`); [`docker-compose.yml`](docker-compose.yml) runs it with PostgreSQL for local development. The image installs only prebuilt wheels (no compiler), runs as the unprivileged user `ibps` (uid 10001), and has a `HEALTHCHECK` that calls `GET /api/health` every 30 s (`docker inspect -f '{{.State.Health.Status}}' <container>` shows `healthy` once the API is up).
 
 ### Frontend — Vercel
 
