@@ -2,7 +2,7 @@ import type { MetricDetail } from '../api/types';
 
 export function MetricComparisonStrip({ comparisons }: { comparisons: MetricDetail[] }) {
   const keyMetrics = comparisons.filter((m) =>
-    ['priority_score_completion_pct', 'track_availability_pct', 'average_time_utilization_pct', 'multi_department_clubbed_blocks_count'].includes(m.metric_name),
+    ['priority_score_completion_pct', 'track_availability_pct', 'deferred_risk_pct', 'average_time_utilization_pct', 'multi_department_clubbed_blocks_count'].includes(m.metric_name),
   );
 
   return (

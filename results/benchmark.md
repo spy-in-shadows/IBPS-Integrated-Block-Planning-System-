@@ -16,9 +16,10 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Cross-department clubbed blocks (blocks; higher is better) | 2.7 | 3.0 | 0.0 to 5.0 | **5.8** | 6.0 | 3.0 to 9.0 | +3.1 blocks | +0.5 to +5.5 | 97 / 3 / 0 |
 | Block-hours (track possession) (h; lower is better) | 63.1 | 64.0 | 56.0 to 68.0 | **55.4** | 56.0 | 52.0 to 60.0 | -7.7 h | -12.0 to -4.0 | 100 / 0 / 0 |
 | Track availability (%; higher is better) | 82.75 | 82.51 | 81.42 to 84.70 | **84.86** | 84.70 | 83.61 to 85.79 | +2.11 pts | +1.09 to +3.28 | 100 / 0 / 0 |
+| Deferred maintenance risk (%; lower is better) | 1.8 | 1.7 | 0.1 to 3.9 | **2.4** | 2.2 | 0.8 to 4.7 | +0.6 pts | -1.4 to +2.2 | 20 / 0 / 80 |
 | Block time utilisation (%; higher is better) | 32.5 | 32.4 | 29.4 to 35.8 | **35.7** | 35.7 | 32.9 to 39.0 | +3.2 pts | +0.9 to +6.2 | 99 / 0 / 1 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 96.3 | 91.9 to 99.7 | **94.7** | 95.0 | 90.5 to 97.9 | -1.6 pts | -4.9 to +2.0 | 19 / 0 / 81 |
-| Solve time (s; lower is better) | 0.002 | 0.002 | 0.002 to 0.003 | **3.985** | 3.540 | 2.811 to 6.658 | +3.983 s | +2.809 to +6.656 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **3.910** | 3.482 | 2.800 to 6.511 | +3.907 s | +2.797 to +6.509 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
@@ -32,9 +33,10 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Cross-department clubbed blocks (blocks; higher is better) | 1.4 | 2.0 | 2.3 | **5.8** | 32 / 36 / 32 |
 | Block-hours (track possession) (h; lower is better) | 64.0 | 64.0 | 63.8 | **55.4** | 82 / 10 / 8 |
 | Track availability (%; higher is better) | 82.52 | 82.51 | 82.56 | **84.86** | 82 / 10 / 8 |
+| Deferred maintenance risk (%; lower is better) | 4.8 | 2.0 | 2.3 | **2.4** | 16 / 59 / 25 |
 | Block time utilisation (%; higher is better) | 32.2 | 31.7 | 31.8 | **35.7** | 58 / 19 / 23 |
 | Priority score fulfilled (%; higher is better) | 94.3 | 95.8 | 95.4 | **94.7** | 21 / 56 / 23 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.985** | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.910** | n/a (timing) |
 
 #### Illustrative scenario: demo fixture
 
@@ -46,6 +48,7 @@ The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows,
 | Cross-department clubbed blocks | 2 blocks | 5 blocks | 4 blocks | 5 blocks | **5 blocks** | no change |
 | Block-hours (track possession) | 16.0 h | 18.0 h | 18.0 h | 16.0 h | **16.0 h** | no change |
 | Track availability | 72.17% | 68.70% | 68.70% | 72.17% | **72.17%** | no change |
+| Deferred maintenance risk | 9.4% | 3.1% | 3.1% | 3.1% | **2.4%** | -0.8 pts |
 | Block time utilisation | 48.2% | 52.5% | 51.9% | 52.5% | **51.1%** | -1.4 pts |
 | Priority score fulfilled | 85.2% | 92.9% | 92.9% | 92.9% | **90.8%** | -2.1 pts |
-| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **0.796 s** | +0.795 s |
+| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **0.794 s** | +0.794 s |

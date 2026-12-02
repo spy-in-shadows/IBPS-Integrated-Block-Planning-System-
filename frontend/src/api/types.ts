@@ -243,6 +243,12 @@ export interface PlanMetrics {
   /** Per used block: min(100, sum of task durations / (block duration x available capacity) x 100). */
   time_utilization_pct_by_block?: Record<string, number>;
   average_time_utilization_pct: number;
+  /** Sum over unscheduled tasks of priority score x days at risk (lower is better). */
+  deferred_risk: number;
+  /** deferred_risk / the same sum over all tasks x 100 (lower is better). */
+  deferred_risk_pct: number;
+  /** Unscheduled tasks with CRITICAL priority band or CRITICAL severity (lower is better). */
+  deferred_critical_tasks: number;
 }
 
 export interface ScheduledTask {

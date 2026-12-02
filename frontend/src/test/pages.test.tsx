@@ -74,6 +74,10 @@ describe('DashboardPage', () => {
     // Hero KPI: track availability with its delta against the baseline.
     expect(screen.getByText('87.5')).toBeInTheDocument();
     expect(screen.getByText('+7.5 pts vs baseline (80.0%)')).toBeInTheDocument();
+    // Deferred maintenance risk sits beside it (lower is better).
+    expect(screen.getAllByText('Deferred Maintenance Risk').length).toBeGreaterThan(0);
+    expect(screen.getByText('25.0')).toBeInTheDocument();
+    expect(screen.getByText('-15.0 pts vs baseline (40.0%), lower is better')).toBeInTheDocument();
     // Metric strip and operating summary come from the comparison and dashboard payloads.
     expect(screen.getByText('Priority Fulfilled')).toBeInTheDocument();
     expect(screen.getByText('91.2')).toBeInTheDocument();

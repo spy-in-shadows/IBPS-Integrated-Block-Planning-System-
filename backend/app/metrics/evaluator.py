@@ -15,6 +15,12 @@ Time-based KPIs:
 When the optimiser chose the timing of a block (flexible plans, `plan.block_windows`),
 "block duration" and the possession, train and goods figures use the chosen interval,
 not the whole block window. The planning horizon still spans the whole windows.
+
+Deferred maintenance risk (lower is better) stops track availability improving just by
+skipping work: every task left unscheduled adds priority_score x days_at_risk, where
+days_at_risk = max(1, days from max(task earliest start, horizon start) to horizon end)
++ overdue days, and horizon = earliest block start to latest block end over all
+candidate blocks. deferred_risk_pct divides by the same sum over all tasks.
 """
 
 from datetime import datetime
@@ -48,6 +54,15 @@ GOODS_EXPOSURE_FORMULA = (
     "x (overlap hours / forecast window hours)"
 )
 
+DEFERRED_RISK_FORMULA = (
+    "sum over unscheduled tasks of priority score x days at risk / same sum over all tasks x 100; "
+    "days at risk = max(1, days from max(earliest start, horizon start) to horizon end) + overdue days; "
+    "horizon = earliest block start to latest block end over all candidate blocks"
+)
+
+# Priority score used when a task has none (same fallback as priority score fulfilled).
+DEFAULT_PRIORITY_SCORE = 50.0
+
 
 def _merged_hours(intervals: Iterable[Tuple[datetime, datetime]]) -> float:
     """Length in hours of the union of [start, end) intervals (overlaps counted once)."""
@@ -63,6 +78,53 @@ def _merged_hours(intervals: Iterable[Tuple[datetime, datetime]]) -> float:
     if cur_end is not None:
         total += (cur_end - cur_start).total_seconds()
     return total / 3600.0
+
+
+def planning_horizon(blocks: Iterable[BlockWindow]) -> Optional[Tuple[datetime, datetime]]:
+    """(earliest block start, latest block end) over the given blocks, or None if there are none."""
+    blocks = list(blocks)
+    if not blocks:
+        return None
+    return min(b.start_time for b in blocks), max(b.end_time for b in blocks)
+
+
+def task_days_at_risk(task: MaintenanceTask, horizon: Optional[Tuple[datetime, datetime]]) -> float:
+    """max(1, days from max(task earliest start, horizon start) to horizon end) + overdue days."""
+    days = 0.0
+    if horizon is not None:
+        h_start, h_end = horizon
+        days = (h_end - max(task.earliest_start, h_start)).total_seconds() / 86400.0
+    return max(1.0, days) + task.overdue_days
+
+
+def compute_deferred_risk(
+    tasks: Iterable[MaintenanceTask],
+    scheduled_task_ids: Iterable[str],
+    blocks: Iterable[BlockWindow],
+) -> Tuple[float, float, int]:
+    """
+    Deferred maintenance risk left by a plan.
+
+    Returns (deferred_risk, deferred_risk_pct, deferred_critical_tasks):
+    - deferred_risk = sum over unscheduled tasks of priority_score x days_at_risk
+    - deferred_risk_pct = deferred_risk / (same sum over all tasks) x 100
+    - deferred_critical_tasks = unscheduled tasks with CRITICAL priority band or CRITICAL severity
+    The horizon is the earliest block start to the latest block end over `blocks`.
+    """
+    horizon = planning_horizon(blocks)
+    scheduled = set(scheduled_task_ids)
+    total = deferred = 0.0
+    critical = 0
+    for t in tasks:
+        score = t.priority_score if t.priority_score is not None else DEFAULT_PRIORITY_SCORE
+        risk = score * task_days_at_risk(t, horizon)
+        total += risk
+        if t.task_id not in scheduled:
+            deferred += risk
+            if t.priority_band == PriorityBand.CRITICAL or t.severity == Severity.CRITICAL:
+                critical += 1
+    pct = deferred / total * 100.0 if total > 0 else 0.0
+    return round(deferred, 2), round(pct, 2), critical
 
 
 def compute_track_availability(
@@ -90,8 +152,7 @@ def compute_track_availability(
     total_possession = 0.0
     for corridor_id in sorted(by_corridor):
         corridor_blocks = by_corridor[corridor_id]
-        start = min(b.start_time for b in corridor_blocks)
-        end = max(b.end_time for b in corridor_blocks)
+        start, end = planning_horizon(corridor_blocks)
         horizon_h = (end - start).total_seconds() / 3600.0
         possession_h = _merged_hours(
             windows.get(b.block_id, (b.start_time, b.end_time)) for b in corridor_blocks if b.block_id in used
@@ -273,6 +334,9 @@ class MetricsEvaluator:
         time_util_by_block, avg_time_util = compute_time_utilization(
             scheduled_tasks, self.tasks, self.blocks, windows
         )
+        deferred_risk, deferred_risk_pct, deferred_critical = compute_deferred_risk(
+            self.tasks.values(), scheduled_task_ids, self.blocks.values()
+        )
 
         metrics = PlanMetrics(
             total_tasks=total_tasks_count,
@@ -296,6 +360,9 @@ class MetricsEvaluator:
             possession_hours_used=possession_hours,
             time_utilization_pct_by_block=time_util_by_block,
             average_time_utilization_pct=avg_time_util,
+            deferred_risk=deferred_risk,
+            deferred_risk_pct=deferred_risk_pct,
+            deferred_critical_tasks=deferred_critical,
         )
 
         plan.metrics = metrics
@@ -368,6 +435,24 @@ class MetricsEvaluator:
                 "%",
                 True,
                 TRACK_AVAILABILITY_FORMULA,
+            ),
+            make_comp(
+                "deferred_risk_pct",
+                "Deferred Maintenance Risk",
+                bm.deferred_risk_pct,
+                om.deferred_risk_pct,
+                "%",
+                False,
+                DEFERRED_RISK_FORMULA,
+            ),
+            make_comp(
+                "deferred_critical_tasks",
+                "Critical Tasks Deferred",
+                float(bm.deferred_critical_tasks),
+                float(om.deferred_critical_tasks),
+                "tasks",
+                False,
+                "count of unscheduled tasks with CRITICAL priority band or CRITICAL severity",
             ),
             make_comp(
                 "total_block_hours",

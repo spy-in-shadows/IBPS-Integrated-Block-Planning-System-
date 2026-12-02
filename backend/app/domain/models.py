@@ -171,6 +171,18 @@ class PlanMetrics(BaseModel):
         description="Per used block: min(100, sum of task durations / (block duration x available_capacity) x 100)",
     )
     average_time_utilization_pct: float = Field(default=0.0, description="Mean of time_utilization_pct_by_block")
+    deferred_risk: float = Field(
+        default=0.0,
+        description="Sum over unscheduled tasks of priority_score x days_at_risk; days_at_risk = max(1, days from "
+        "max(earliest_start, horizon start) to horizon end) + overdue_days; horizon = earliest block start to "
+        "latest block end over all candidate blocks. Lower is better",
+    )
+    deferred_risk_pct: float = Field(
+        default=0.0, description="deferred_risk / (same sum over all tasks) x 100. Lower is better"
+    )
+    deferred_critical_tasks: int = Field(
+        default=0, description="Unscheduled tasks whose priority_band or severity is CRITICAL. Lower is better"
+    )
 
 
 class MetricComparison(BaseModel):

@@ -29,14 +29,16 @@ From the table "IBPS vs the strongest baseline" in `results/benchmark.md`: 100 s
 | Cross-department clubbed blocks (blocks; higher is better) | 2.7 | 5.8 | +3.1 blocks | 97 / 3 / 0 |
 | Block-hours (track possession) (h; lower is better) | 63.1 | 55.4 | -7.7 h | 100 / 0 / 0 |
 | Track availability (%; higher is better) | 82.75 | 84.86 | +2.11 pts | 100 / 0 / 0 |
+| Deferred maintenance risk (%; lower is better) | 1.8 | 2.4 | +0.6 pts | 20 / 0 / 80 |
 | Block time utilisation (%; higher is better) | 32.5 | 35.7 | +3.2 pts | 99 / 0 / 1 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 94.7 | -1.6 pts | 19 / 0 / 81 |
-| Solve time (s; lower is better) | 0.002 | 3.985 | +3.983 s | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 3.910 | +3.907 s | n/a (timing) |
 
 Demo fixture (the data the app loads, "Illustrative scenario: demo fixture" in `results/benchmark.md`): 21 tasks,
 7 block windows, 4 critical tasks. IBPS schedules 17 tasks in 5 blocks; 16.0 h of possession; 72.17% track
-availability; 5 cross-department clubbed blocks; block time utilisation 51.1% against 52.5% for the strongest
-baseline; priority score fulfilled 90.8% against 92.9%; solve time 0.796 s on the benchmark machine.
+availability; deferred maintenance risk 2.4% against 3.1% for the strongest baseline; 5 cross-department clubbed
+blocks; block time utilisation 51.1% against 52.5% for the strongest baseline; priority score fulfilled 90.8% against
+92.9%; solve time 0.794 s on the benchmark machine.
 
 ## Walkthrough
 
@@ -64,8 +66,10 @@ always approves the final plan.
 Say the trade-off out loud. Judges trust it more:
 
 > "The price is priority score: **94.7%** against **96.3%** for the best baseline (**-1.6 pts**), worse in **81** of
-> the 100 scenarios, because IBPS gives up some low-priority work to free whole blocks. And it takes seconds, not
-> milliseconds: **3.985 s** on average against **0.002 s** for a greedy pass. That is still interactive."
+> the 100 scenarios, because IBPS gives up some low-priority work to free whole blocks. The work it leaves undone
+> shows up as deferred maintenance risk: **2.4%** against **1.8%** (**+0.6 pts**), worse in **80** of the 100. And it
+> takes seconds, not milliseconds: **3.910 s** on average against **0.003 s** for a greedy pass. That is still
+> interactive."
 
 ### [1:40–2:20] Load the demo data
 
@@ -95,7 +99,7 @@ Be honest about the fixture:
 > It gives up a little utilisation, 51.1% against 52.5%, and priority score, 90.8% against 92.9%. The gains show
 > across the 100 larger scenarios, not on one small example."
 
-The solve time on screen is measured live; the benchmark machine needed **0.796 s** for this fixture.
+The solve time on screen is measured live; the benchmark machine needed **0.794 s** for this fixture.
 
 ### [3:20–4:20] Review, approve and export
 
@@ -118,7 +122,10 @@ Questions to expect:
 - *Is this real railway data?* No: synthetic data and a hand-built fixture. Adapters for real feeds are future work.
 - *Why does priority score go down?* IBPS frees whole blocks and so drops some low-priority tasks; on average
   **-1.6 pts** against the best baseline. The weights can favour priority instead.
-- *How fast is it?* **3.985 s** mean per scenario on the benchmark machine; **0.796 s** for the demo fixture.
+- *Doesn't track availability go up just by skipping work?* That is why deferred maintenance risk sits beside it:
+  the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **2.4%** against **1.8%** for the best
+  baseline (worse in **80** of 100); on the demo fixture it leaves **2.4%** against **3.1%**.
+- *How fast is it?* **3.910 s** mean per scenario on the benchmark machine; **0.794 s** for the demo fixture.
 
 ## If something goes wrong
 

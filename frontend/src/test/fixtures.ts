@@ -1,15 +1,19 @@
 import type { MetricDetail, PlanComparisonResponse, PlanMetrics, PlanResponse } from '../api/types';
 
-export function metric(name: string, display: string, baseline: number, optimized: number, unit = '%'): MetricDetail {
+export function metric(
+  name: string, display: string, baseline: number, optimized: number, unit = '%', higherIsBetter = true,
+): MetricDetail {
+  // Like the service, percentage_change is signed by direction (positive = improvement).
+  const change = baseline ? ((optimized - baseline) / Math.abs(baseline)) * 100 : 0;
   return {
     metric_name: name,
     display_name: display,
     baseline_value: baseline,
     optimized_value: optimized,
     delta: optimized - baseline,
-    percentage_change: baseline ? ((optimized - baseline) / baseline) * 100 : 0,
+    percentage_change: higherIsBetter ? change : -change,
     unit,
-    higher_is_better: true,
+    higher_is_better: higherIsBetter,
     label: display,
   };
 }
@@ -24,6 +28,9 @@ export const METRICS: PlanMetrics = {
   train_conflicts_count: 0,
   track_availability_pct: 87.5,
   average_time_utilization_pct: 64.3,
+  deferred_risk: 1250,
+  deferred_risk_pct: 25,
+  deferred_critical_tasks: 1,
 };
 
 export const COMPARISON: PlanComparisonResponse = {
@@ -33,6 +40,7 @@ export const COMPARISON: PlanComparisonResponse = {
   optimized_metrics: METRICS,
   comparisons: [
     metric('track_availability_pct', 'Track Availability', 80.0, 87.5),
+    metric('deferred_risk_pct', 'Deferred Maintenance Risk', 40.0, 25.0, '%', false),
     metric('priority_score_completion_pct', 'Priority Score Completion', 75.0, 91.2),
     metric('multi_department_clubbed_blocks_count', 'Coordinated Blocks', 1, 4, 'blocks'),
   ],
