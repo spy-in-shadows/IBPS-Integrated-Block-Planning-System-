@@ -121,11 +121,12 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     assert rows["Cross-department clubbed blocks"][5] == "5 blocks"
     assert rows["Block time utilisation"][4:6] == ["52.5%", "51.1%"]
     assert rows["Priority score fulfilled"][4:6] == ["92.9%", "90.8%"]
-    assert rows["Solve time"][5] == "0.796 s"
+    assert rows["Deferred maintenance risk"][4:6] == ["3.1%", "2.4%"]
+    assert rows["Solve time"][5] == "0.794 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
     for phrase in ("21 tasks", "7 block windows", "4 critical tasks", "17 tasks", "5 blocks", "16.0 h",
-                   "72.17%", "51.1% against 52.5%", "90.8% against 92.9%", "0.796 s"):
+                   "72.17%", "2.4% against 3.1%", "51.1% against 52.5%", "90.8% against 92.9%", "0.794 s"):
         assert phrase in script, phrase
 
 

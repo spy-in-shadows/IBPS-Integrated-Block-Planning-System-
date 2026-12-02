@@ -67,9 +67,9 @@ export function ProcessStep({ title, detail }: { title: string; detail: string }
   );
 }
 
-export function SummaryRow({ label, value, detail }: { label: string; value: React.ReactNode; detail: string }) {
+export function SummaryRow({ label, value, detail, title }: { label: string; value: React.ReactNode; detail: string; title?: string }) {
   return (
-    <div className="summary-row">
+    <div className="summary-row" title={title}>
       <div>
         <label>{label}</label>
         <p>{detail}</p>

@@ -6,8 +6,8 @@ export type MetricStripItem = {
   label: string;
   value: ReactNode;
   unit?: string;
+  /** Relative change signed by direction: positive = improvement, negative = worse. */
   delta?: number;
-  higherBetter?: boolean;
   tone?: 'default' | 'success' | 'warning' | 'danger' | 'muted' | 'accent';
 };
 
@@ -92,7 +92,7 @@ export function MetricStrip({ items, compact = false }: { items: MetricStripItem
               {item.unit && <small>{item.unit}</small>}
             </strong>
             {item.delta !== undefined && (
-              <span className={`metric-delta ${item.delta < 0 && item.higherBetter !== false ? 'text-accent' : ''}`}>
+              <span className={`metric-delta ${item.delta < 0 ? 'text-accent' : ''}`}>
                 {item.delta === 0 ? '0.0%' : item.delta > 0 ? `+${item.delta.toFixed(1)}%` : `${item.delta.toFixed(1)}%`}
               </span>
             )}

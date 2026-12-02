@@ -25,6 +25,7 @@ KPI_KEYS = [
     "clubbed_blocks",
     "block_hours",
     "track_availability_pct",
+    "deferred_risk_pct",
     "time_utilisation_pct",
     "priority_fulfilled_pct",
     "solve_time_s",
@@ -105,6 +106,7 @@ def test_smoke_run_scenarios_are_solved_and_sane(smoke_run):
         for kpis in [scenario["optimiser"], *scenario["baselines"].values()]:
             assert 0 <= kpis["critical_tasks_done"] <= scenario["critical_tasks_total"]
             assert 0.0 <= kpis["track_availability_pct"] <= 100.0
+            assert 0.0 <= kpis["deferred_risk_pct"] <= 100.0
             assert 0.0 <= kpis["priority_fulfilled_pct"] <= 100.0
             assert kpis["solve_time_s"] >= 0.0
         # The optimiser never clears fewer critical tasks than the strongest greedy baseline.

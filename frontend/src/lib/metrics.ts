@@ -16,6 +16,11 @@ export function baselineValuesTitle(metric: MetricDetail): string | undefined {
 export const TRACK_AVAILABILITY_FORMULA =
   '(corridor-hours in horizon - possession hours of blocks used) / corridor-hours x 100; horizon per corridor = earliest block start to latest block end';
 
+export const DEFERRED_RISK_FORMULA =
+  'sum over unscheduled tasks of priority score x days at risk / same sum over all tasks x 100; days at risk = max(1, days from max(earliest start, horizon start) to horizon end) + overdue days; horizon = earliest block start to latest block end over all candidate blocks';
+
+/** Strip item for a comparison metric. `delta` is the service's percentage_change, which is
+ * already signed by direction (positive = moved the intended way, also for lower-is-better). */
 export function getMetricItem(metrics: MetricDetail[], name: string, label: string) {
   const metric = metrics.find((item) => item.metric_name === name);
   if (!metric) return { label, value: 'NA' };
@@ -24,7 +29,6 @@ export function getMetricItem(metrics: MetricDetail[], name: string, label: stri
     value: metric.optimized_value.toFixed(metric.unit === '%' ? 1 : 0),
     unit: metric.unit,
     delta: metric.percentage_change,
-    higherBetter: metric.higher_is_better,
   };
 }
 

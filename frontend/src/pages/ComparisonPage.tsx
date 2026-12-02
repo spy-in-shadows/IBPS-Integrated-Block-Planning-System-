@@ -25,12 +25,12 @@ export default function ComparisonPage() {
     {
       title: 'Maintenance outcomes',
       description: 'How much high-priority and critical work the plan clears.',
-      keys: ['critical_tasks_completed', 'priority_score_completion_pct'],
+      keys: ['critical_tasks_completed', 'priority_score_completion_pct', 'deferred_critical_tasks'],
     },
     {
       title: 'Possession efficiency',
       description: 'How the plan uses available track time and block capacity.',
-      keys: ['track_availability_pct', 'total_block_hours', 'average_time_utilization_pct', 'average_block_utilization_pct'],
+      keys: ['track_availability_pct', 'deferred_risk_pct', 'total_block_hours', 'average_time_utilization_pct', 'average_block_utilization_pct'],
     },
     {
       title: 'Coordination and disruption',

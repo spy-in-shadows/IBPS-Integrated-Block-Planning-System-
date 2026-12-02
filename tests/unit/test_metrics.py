@@ -17,7 +17,9 @@ from app.domain.models import (
     ScheduledTask,
 )
 from app.metrics.evaluator import (
+    DEFERRED_RISK_FORMULA,
     MetricsEvaluator,
+    compute_deferred_risk,
     compute_time_utilization,
     compute_track_availability,
 )
@@ -210,3 +212,76 @@ def test_evaluate_plan_reports_new_metrics_on_two_block_example(two_block_exampl
     assert m.average_block_utilization_pct == 100.0
     assert m.total_block_hours == 6.0
     assert m.expected_goods_trains_affected == 1.0
+
+
+# ─── Deferred maintenance risk ──────────────────────────────────────────────
+
+def _plan(scheduled):
+    placeholder = PlanMetrics(
+        total_tasks=0, scheduled_tasks_count=0, unscheduled_tasks_count=0,
+        total_critical_tasks=0, critical_tasks_completed=0, total_priority_score=0.0,
+        completed_priority_score=0.0, priority_score_completion_pct=0.0, blocks_used_count=0,
+        total_block_hours=0.0, train_conflicts_count=0, total_train_disruption_penalty=0.0,
+        average_block_utilization_pct=0.0, multi_department_clubbed_blocks_count=0,
+    )
+    return BlockPlan(
+        plan_id="TEST", horizon=PlanHorizon.WEEKLY, generated_at=T0, scheduled_tasks=list(scheduled),
+        unscheduled_tasks=[], blocks_used=[], metrics=placeholder, solver_status=SolverStatus.FEASIBLE,
+    )
+
+
+def test_empty_plan_defers_all_risk_and_keeps_full_availability(two_block_example):
+    blocks, tasks, _ = two_block_example
+    m = MetricsEvaluator(tasks, blocks, [], []).evaluate_plan(_plan([]))
+    assert m.track_availability_pct == 100.0
+    assert m.deferred_risk_pct == 100.0
+    assert m.deferred_risk > 0
+
+
+def test_scheduling_one_more_task_never_increases_deferred_risk(two_block_example):
+    blocks, tasks, scheduled = two_block_example
+    evaluator = MetricsEvaluator(tasks, blocks, [], [])
+    previous = None
+    for n in range(len(scheduled) + 1):
+        m = evaluator.evaluate_plan(_plan(scheduled[:n]))
+        if previous is not None:
+            assert m.deferred_risk <= previous.deferred_risk
+            assert m.deferred_risk_pct <= previous.deferred_risk_pct
+            assert m.deferred_critical_tasks <= previous.deferred_critical_tasks
+        previous = m
+    assert previous.deferred_risk == 0.0 and previous.deferred_risk_pct == 0.0
+
+
+# One block 00:00 day 0 to 00:00 day 2, so the horizon is 2 days.
+#   T1: score 10, earliest day 0, overdue 0 -> days at risk max(1, 2) + 0 = 2 -> 20
+#   T2: score 30, earliest day 1, overdue 3 -> max(1, 1) + 3 = 4            -> 120
+#   T3: score 20, earliest day 3 (after horizon), CRITICAL -> max(1, -1) = 1 -> 20
+# Total 160. Scheduling only T1 leaves 140 deferred = 87.5%, one critical task deferred.
+def test_deferred_risk_hand_computed_three_task_example():
+    blocks = [_block("BLK", "A", 0, 48, 3)]
+    t1 = _task("T1", 60)
+    t2 = _task("T2", 60).model_copy(update={
+        "priority_score": 30.0, "earliest_start": T0 + timedelta(days=1), "overdue_days": 3,
+    })
+    t3 = _task("T3", 60).model_copy(update={
+        "priority_score": 20.0, "earliest_start": T0 + timedelta(days=3),
+        "deadline": T0 + timedelta(days=4), "severity": Severity.CRITICAL,
+    })
+    tasks = [t1, t2, t3]
+    assert compute_deferred_risk(tasks, ["T1"], blocks) == (140.0, 87.5, 1)
+
+    scheduled = [ScheduledTask(task_id="T1", block_id="BLK", scheduled_start=T0, scheduled_end=T0 + timedelta(hours=1))]
+    evaluator = MetricsEvaluator(tasks, blocks, [], [])
+    partial = _plan(scheduled)
+    m = evaluator.evaluate_plan(partial)
+    assert (m.deferred_risk, m.deferred_risk_pct, m.deferred_critical_tasks) == (140.0, 87.5, 1)
+
+    empty = _plan([])
+    evaluator.evaluate_plan(empty)
+    by_name = {c.metric_name: c for c in evaluator.compare_plans(empty, partial)}
+    risk = by_name["deferred_risk_pct"]
+    assert risk.higher_is_better is False
+    assert risk.formula == DEFERRED_RISK_FORMULA
+    assert risk.baseline_value == 100.0 and risk.optimized_value == 87.5
+    assert risk.improvement_pct == 12.5
+    assert by_name["deferred_critical_tasks"].higher_is_better is False

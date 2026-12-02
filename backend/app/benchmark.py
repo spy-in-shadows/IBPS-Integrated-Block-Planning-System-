@@ -99,6 +99,8 @@ KPIS: Tuple[Kpi, ...] = (
         lambda m: m.total_block_hours),
     Kpi("track_availability_pct", "Track availability", "%", True, 2,
         lambda m: m.track_availability_pct),
+    Kpi("deferred_risk_pct", "Deferred maintenance risk", "%", False, 1,
+        lambda m: m.deferred_risk_pct),
     Kpi("time_utilisation_pct", "Block time utilisation", "%", True, 1,
         lambda m: m.average_time_utilization_pct),
     Kpi("priority_fulfilled_pct", "Priority score fulfilled", "%", True, 1,

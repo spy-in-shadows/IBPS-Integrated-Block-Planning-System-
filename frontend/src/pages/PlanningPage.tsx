@@ -10,7 +10,7 @@ import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
 import { Page, PageHeader, Select, SummaryRow } from '../components/layout';
 import { Card, CardHeader, EmptyState, LabeledBarList, Loader, MetricStrip, SystemIndicators } from '../components/ui';
 import { formatDateTime } from '../lib/format';
-import { metricValue } from '../lib/metrics';
+import { DEFERRED_RISK_FORMULA, metricValue, TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
 
 // recharts is large; load it only when the comparison chart is actually shown.
 const MetricComparisonChart = lazy(() => import('../components/MetricComparisonChart'));
@@ -259,7 +259,13 @@ function PlanCard({ title, plan, rollingBlockProgramme = false }: { title: strin
         <SummaryRow label="Priority Score Fulfilled" value={`${plan.metrics.priority_score_completion_pct.toFixed(1)}%`} detail="Sum of scheduled task priority scores" />
         <SummaryRow label="Critical Defects Cleared" value={plan.metrics.critical_tasks_completed} detail="Urgent safety tasks scheduled" />
         <SummaryRow label="Coordinated Blocks" value={metricValue(plan.metrics, 'multi_department_clubbed_blocks_count', 'cross_department_clubbed_blocks')} detail="Cross-department joint blocks" />
-        <SummaryRow label="Track Availability" value={`${plan.metrics.track_availability_pct.toFixed(1)}%`} detail="Corridor-hours not under possession" />
+        <SummaryRow label="Track Availability" value={`${plan.metrics.track_availability_pct.toFixed(1)}%`} detail="Corridor-hours not under possession" title={TRACK_AVAILABILITY_FORMULA} />
+        <SummaryRow
+          label="Deferred Maintenance Risk"
+          value={`${(plan.metrics.deferred_risk_pct ?? 0).toFixed(1)}%`}
+          detail={`Risk left by unscheduled work, lower is better (${plan.metrics.deferred_critical_tasks ?? 0} critical deferred)`}
+          title={DEFERRED_RISK_FORMULA}
+        />
         <SummaryRow label="Block Time Utilization" value={`${plan.metrics.average_time_utilization_pct.toFixed(1)}%`} detail="Task minutes / (block minutes x capacity)" />
       </div>
 

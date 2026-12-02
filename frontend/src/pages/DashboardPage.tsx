@@ -8,7 +8,7 @@ import { Card, CardHeader, DeptBadge, ErrorState, HeroMetric, InsightList, Loade
 import { useAsync } from '../hooks/useAsync';
 import { formatDateTime, formatHorizon, formatTime, possessionDeltaDetail } from '../lib/format';
 import { humanizeDefect } from '../lib/labels';
-import { buildInsights, getMetricItem, mergeMetrics, metricValue, TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
+import { buildInsights, DEFERRED_RISK_FORMULA, getMetricItem, mergeMetrics, metricValue, TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
 
 export default function DashboardPage() {
   const state = useAsync(() =>
@@ -30,6 +30,7 @@ export default function DashboardPage() {
 
   const metrics = mergeMetrics(dashboard.metrics_summary, comparison.comparisons);
   const trackAvail = metrics.find((m) => m.metric_name === 'track_availability_pct');
+  const deferredRisk = metrics.find((m) => m.metric_name === 'deferred_risk_pct');
   const trainDisruptions = metricValue(comparison.optimized_metrics, 'train_conflicts_count', 'train_conflict_count');
 
   const secondaryMetricItems = [
@@ -66,6 +67,17 @@ export default function DashboardPage() {
                 : 'Generate a plan to measure availability'}
             />
             <p className="metric-formula">{trackAvail?.formula ?? TRACK_AVAILABILITY_FORMULA}</p>
+          </div>
+          <div title={deferredRisk?.formula ?? DEFERRED_RISK_FORMULA} style={{ marginTop: 16 }}>
+            <HeroMetric
+              label="Deferred Maintenance Risk"
+              value={deferredRisk ? deferredRisk.optimized_value.toFixed(1) : 'NA'}
+              unit={deferredRisk ? '%' : undefined}
+              caption={deferredRisk
+                ? `${deferredRisk.delta >= 0 ? '+' : ''}${deferredRisk.delta.toFixed(1)} pts vs baseline (${deferredRisk.baseline_value.toFixed(1)}%), lower is better`
+                : 'Generate a plan to measure deferred risk'}
+            />
+            <p className="metric-formula">{deferredRisk?.formula ?? DEFERRED_RISK_FORMULA}</p>
           </div>
         </div>
         <div style={{ alignSelf: 'end' }}>
