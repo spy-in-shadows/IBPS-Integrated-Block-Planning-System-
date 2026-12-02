@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Download, Play, RefreshCcw } from 'lucide-react';
-import { getPlanExportJsonUrl, getSpecificPlanScheduleCsvUrl } from '../api/ingestion';
+import { getPlanExportJsonUrl, getRollingBlockProgrammeUrl, getSpecificPlanScheduleCsvUrl } from '../api/ingestion';
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from '../api/plans';
 import type { PlanHorizon } from '../api/plans';
 import type { PlanComparisonResponse, PlanResponse } from '../api/types';
@@ -128,6 +128,8 @@ export default function PlanningPage() {
                 { label: 'High Safety Priority', value: 'high_safety' },
                 { label: 'High Traffic Penalty', value: 'high_traffic_penalty' },
                 { label: 'Pure Feasibility (CSP)', value: 'pure_csp' },
+                // Whole block windows, balanced weights: the setting results/benchmark.md uses (docs/DEMO_SCRIPT.md).
+                { label: 'Fixed Windows (benchmark settings)', value: 'fixed_windows' },
               ]}
               onChange={setProfile}
             />
@@ -170,7 +172,7 @@ export default function PlanningPage() {
 
       <div className="two-col wide-left">
         <PlanCard title="Baseline Plan" plan={baseline} />
-        <PlanCard title="IBPS Optimized Plan" plan={optimized} />
+        <PlanCard title="IBPS Optimized Plan" plan={optimized} rollingBlockProgramme />
       </div>
 
       <PlanReviewPanel plan={optimized} onPlanChange={handleReviewChange} />
@@ -187,7 +189,7 @@ export default function PlanningPage() {
   );
 }
 
-function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null }) {
+function PlanCard({ title, plan, rollingBlockProgramme = false }: { title: string; plan: PlanResponse | null; rollingBlockProgramme?: boolean }) {
   if (!plan) {
     return (
       <Card>
@@ -222,6 +224,21 @@ function PlanCard({ title, plan }: { title: string; plan: PlanResponse | null })
         <a className="secondary-action" href={getPlanExportJsonUrl(plan.plan_id)} download>
           <Download size={13} /> Export Plan (JSON)
         </a>
+        {rollingBlockProgramme && (
+          <>
+            <a
+              className="secondary-action"
+              href={getRollingBlockProgrammeUrl(plan.plan_id, 'csv')}
+              download
+              title="One row per block and section: date, block time, departments, tasks, approver"
+            >
+              <Download size={13} /> Rolling Block Programme (CSV)
+            </a>
+            <a className="secondary-action" href={getRollingBlockProgrammeUrl(plan.plan_id, 'pdf')} download>
+              <Download size={13} /> Rolling Block Programme (PDF)
+            </a>
+          </>
+        )}
       </div>
 
       <div className="summary-list" style={{ marginTop: 12 }}>

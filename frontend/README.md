@@ -47,7 +47,8 @@ src/
 │   └── LoginPage.tsx         /login
 ├── components/           # Shared pieces: ui.tsx (cards, badges, metric strips), layout.tsx
 │                         # (Page, PageHeader, Drawer, Select, ...), Sidebar, AppTopbar,
-│                         # PlanReview, ReadOnlyNotice, MetricComparisonChart (recharts)
+│                         # PlanReview, ReadOnlyNotice, MetricComparisonChart (recharts),
+│                         # ServerWarmup (cold-start screen: holds the app until /api/health answers)
 ├── hooks/useAsync.ts     # Load data on mount / when a key changes
 ├── api/                  # Typed fetch wrappers, one file per backend area; types.ts mirrors the API
 ├── auth/                 # Auth context: who is logged in, canEdit

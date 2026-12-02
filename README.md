@@ -41,6 +41,8 @@ The result: critical safety tasks frequently go unscheduled, track possessions o
 | **Swagger API Docs** | https://ibps-api-1d5z.onrender.com/docs | FastAPI / OpenAPI |
 | **Health Check** | https://ibps-api-1d5z.onrender.com/api/health | — |
 
+The free Render instance sleeps when idle, so the first visit can take up to a minute or so. Instead of a blank page, the app shows a **"Waking up the planning server"** screen that explains the cold start and retries `GET /api/health` every 3 s (each attempt times out after 15 s) until the API answers, then opens by itself (`frontend/src/components/ServerWarmup.tsx`). Presenting it? Follow the 5-minute walkthrough in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); its numbers, and the slide 4 text in [docs/DECK_SLIDE_4.md](docs/DECK_SLIDE_4.md), come only from `results/benchmark.md`, and a test checks that. The layout works at phone width: below 768 px the sidebar becomes a header with a scrolling navigation strip.
+
 ---
 
 ## Key Results
@@ -228,6 +230,7 @@ IBPS-Integrated-Block-Planning-System/
 │   ├── unit/                       # Unit tests: constraints, scoring, metrics
 │   ├── integration/                # End-to-end optimization tests
 │   ├── api/                        # HTTP endpoint tests
+│   ├── e2e/                        # Playwright browser tests (own package.json; starts API + Vite)
 │   └── conftest.py
 │
 ├── docs/                           # Engineering specifications & contracts
@@ -309,6 +312,14 @@ App available at **http://localhost:5173**. See [frontend/README.md](frontend/RE
 # Frontend smoke tests (Vitest + React Testing Library, API mocked; no backend needed)
 cd frontend && npm test
 
+# End-to-end browser tests (Playwright, tests/e2e). Starts the API on :8000 (fresh SQLite
+# file, a test planner account) and the Vite dev server on :5173 itself, then: open the app,
+# log in, load the demo, optimise, approve, export the schedule and the Rolling Block
+# Programme; plus the cold-start screen and phone-width layout checks. Needs the frontend's
+# npm install first. PYTHON picks the interpreter with the backend dependencies.
+cd tests/e2e && npm ci && npx playwright install chromium
+PYTHON=../../.venv/bin/python npx playwright test
+
 # Tests always use a temporary SQLite database (tests/conftest.py overrides DATABASE_URL
 # and deletes it afterwards), so they never touch ibps.db or a real PostgreSQL.
 
@@ -330,7 +341,7 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22); the CI badge at the top shows the latest result.
+The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22) and the Playwright end-to-end tests against a local API and Vite server (`e2e` job; the HTML report is uploaded when it fails); the CI badge at the top shows the latest result.
 
 The suite covers:
 
@@ -342,6 +353,8 @@ The suite covers:
 - Metrics evaluator & KPI computation
 - What-if emergency replanning and task displacement
 - Planner review workflow (status transitions, pin/unpin/move with rejection reasons, hard pins on re-optimise, audit log, exports)
+- Rolling Block Programme export (one row per block and section, block time and departments match the plan, approver once approved, valid multi-page PDF from the built-in writer)
+- Demo script and slide 4 numbers (every number in `docs/DEMO_SCRIPT.md` and `docs/DECK_SLIDE_4.md` appears in `results/benchmark.md`, and their KPI tables match the benchmark table row by row)
 - Benchmark script (2-scenario smoke run, same-seed reproducibility, README tables match `results/benchmark.md`)
 - Planning horizon and rolling re-plans (a weekly plan never uses a block outside its 7 days and leaves out tasks that cannot start in them, a monthly plan reaches 30 days, frozen blocks keep the same tasks, task times and possession after a rolling re-plan and after re-optimising it, planner edits cannot touch frozen blocks or leave the horizon, `409`/`422` errors)
 - Flexible block timing (traffic gaps from premium trains, 15-minute grid and 1 h minimum, interval-dependent train/goods penalties, shorter possessions and fewer block-hours than fixed windows on the demo fixture, full dataset feasible within the time limits, planner moves widening a chosen possession, `/api/blocks` and `/api/trains` fields)
@@ -597,6 +610,8 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 | `GET` | `/api/ingest/templates/{type}` | Download CSV input templates |
 | `GET` | `/api/plans/export/csv` | Export schedule as CSV (includes plan status and approver) |
 | `GET` | `/api/plans/export/json` | Export schedule as JSON (includes plan status, approver, pins and audit log) |
+| `GET` | `/api/plans/{id}/export/rbp/csv` | Rolling Block Programme as CSV: one row per used block and track section with section, date, block time (possession taken, IST), duration, corridor, block ID, departments, tasks and approver (`Not approved (<status>)` until the plan is `APPROVED`) |
+| `GET` | `/api/plans/{id}/export/rbp/pdf` | The same Rolling Block Programme as a landscape A4 PDF (built-in writer, no extra dependency) |
 
 **CSV ingestion limits and responsiveness:**
 

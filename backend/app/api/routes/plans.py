@@ -173,6 +173,57 @@ def export_plan_by_id_csv(plan_id: str):
     )
 
 
+def _rolling_block_programme(plan_id: str, fmt: str):
+    from fastapi import Response
+    from app.services.export_service import ExportService
+    from app.services.state_service import get_state
+
+    state = get_state()
+    plan = state.get_plan_by_id(plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail=f"Plan '{plan_id}' not found.")
+    tasks = state.get_tasks_for_plan(plan_id)
+    filename = f"ibps_rolling_block_programme_{plan_id.lower()}.{fmt}"
+    if fmt == "pdf":
+        content = ExportService.export_rolling_block_programme_pdf(plan, tasks, state.blocks)
+        media_type = "application/pdf"
+    else:
+        content = ExportService.export_rolling_block_programme_csv(plan, tasks, state.blocks)
+        media_type = "text/csv"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+_RBP_DESCRIPTION = (
+    "Rolling Block Programme for one plan: one row per used block and track section with section, date, "
+    "block time (possession taken, IST), duration, corridor, block ID, departments, tasks and approver "
+    "('Not approved (<status>)' until the plan is APPROVED)."
+)
+
+
+@router.get(
+    "/plans/{plan_id}/export/rbp/csv",
+    summary="Export Rolling Block Programme (CSV)",
+    description=_RBP_DESCRIPTION,
+    responses={404: {"description": "Plan not found"}},
+)
+def export_rolling_block_programme_csv(plan_id: str):
+    return _rolling_block_programme(plan_id, "csv")
+
+
+@router.get(
+    "/plans/{plan_id}/export/rbp/pdf",
+    summary="Export Rolling Block Programme (PDF)",
+    description=_RBP_DESCRIPTION + " Landscape A4.",
+    responses={404: {"description": "Plan not found"}},
+)
+def export_rolling_block_programme_pdf(plan_id: str):
+    return _rolling_block_programme(plan_id, "pdf")
+
+
 @router.get(
     "/plans/export/json",
     summary="Export Latest Plan as JSON",

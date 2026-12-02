@@ -1,6 +1,7 @@
 // API client — all fetch calls go through here
 
-const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+const BASE = API_BASE;
 
 // Each browser gets its own server-side workspace so one visitor's upload or reset
 // never changes what other visitors see. The id is random and kept in localStorage.

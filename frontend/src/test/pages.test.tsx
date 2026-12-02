@@ -109,6 +109,22 @@ describe('PlanningPage', () => {
     expect(await screen.findByText(/review, edit or approve plans/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
+
+  it('offers the Rolling Block Programme as CSV and PDF for the optimised plan only', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan(),
+    );
+
+    renderPage(<PlanningPage />);
+
+    const csv = await screen.findByRole('link', { name: /Rolling Block Programme \(CSV\)/ });
+    const pdf = screen.getByRole('link', { name: /Rolling Block Programme \(PDF\)/ });
+    expect(csv.getAttribute('href')).toMatch(/^\/api\/plans\/PLAN-OPT-1\/export\/rbp\/csv\?workspace_id=/);
+    expect(pdf.getAttribute('href')).toMatch(/^\/api\/plans\/PLAN-OPT-1\/export\/rbp\/pdf\?workspace_id=/);
+    // The baseline card has the ordinary exports but no programme.
+    expect(screen.getAllByRole('link', { name: /Rolling Block Programme/ })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: /Download Schedule \(CSV\)/ })).toHaveLength(2);
+  });
 });
 
 describe('IngestionPage', () => {

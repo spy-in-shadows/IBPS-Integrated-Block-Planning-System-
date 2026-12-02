@@ -1,4 +1,5 @@
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { LogIn, LogOut } from 'lucide-react';
 import { useAuth } from '../auth/context';
 
@@ -34,6 +35,17 @@ const NAV_GROUPS = [
 ];
 
 export function Sidebar() {
+  const navRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+
+  // On phones the nav is a horizontal strip: keep the current page's link in view.
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('.nav-link.active');
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [pathname]);
+
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -42,7 +54,7 @@ export function Sidebar() {
         <div className="brand-sub">MINISTRY OF RAILWAYS — DECISION SUPPORT</div>
       </div>
 
-      <nav className="sidebar-nav" aria-label="Primary navigation">
+      <nav ref={navRef} className="sidebar-nav" aria-label="Primary navigation">
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="nav-group">
             <div className="nav-label">{group.title}</div>
@@ -58,7 +70,7 @@ export function Sidebar() {
 
       <AccountBox />
 
-      <div className="sidebar-status">
+      <div className="sidebar-status sidebar-system">
         <div className="nav-label">SYSTEM STATUS</div>
         <StatusLine label="API CONNECTED" />
         <StatusLine label="SYNTHETIC DEMO DATA" alert />
@@ -71,7 +83,7 @@ export function Sidebar() {
 function AccountBox() {
   const { user, logout } = useAuth();
   return (
-    <div className="sidebar-status" aria-label="Account">
+    <div className="sidebar-status sidebar-account" aria-label="Account">
       <div className="nav-label">ACCOUNT</div>
       {user ? (
         <>

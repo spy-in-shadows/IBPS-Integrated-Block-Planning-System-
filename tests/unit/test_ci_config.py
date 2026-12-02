@@ -69,3 +69,18 @@ def test_ci_workflow_runs_backend_and_frontend_checks():
     assert "working-directory: frontend" in text
     for step in ("npm ci", "npx tsc -b", "npx oxlint", "npx vite build"):
         assert f"run: {step}" in text, step
+
+
+def test_ci_workflow_runs_the_playwright_e2e_suite():
+    """P18: the browser test (load demo -> optimise -> approve -> export) runs on every push."""
+    text = CI.read_text()
+    assert re.search(r"^  e2e:", text, re.M)
+    assert "working-directory: tests/e2e" in text
+    assert "npx playwright install --with-deps chromium" in text
+    assert "run: npx playwright test" in text
+    e2e = ROOT / "tests" / "e2e"
+    for name in ("package.json", "package-lock.json", "playwright.config.ts", "specs/demo-flow.spec.ts", "specs/mobile.spec.ts"):
+        assert (e2e / name).is_file(), name
+    config = (e2e / "playwright.config.ts").read_text()
+    # The config starts both servers itself, so CI needs no separate start step.
+    assert "app.main:app" in config and "npx vite" in config

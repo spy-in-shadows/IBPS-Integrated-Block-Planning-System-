@@ -56,6 +56,10 @@ htmlcov/
 # Node & Frontend Build Artifacts
 node_modules/
 frontend/node_modules/
+# Playwright output (tests/e2e)
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+tests/e2e/blob-report/
 frontend/dist/
 dist/
 .vite/
