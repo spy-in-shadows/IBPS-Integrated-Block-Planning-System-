@@ -10,10 +10,148 @@ import json
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 
+from app.domain.enums import PlanStatus
 from app.domain.models import BlockPlan, MaintenanceTask, BlockWindow, ScheduledTask
+from app.services.pdf_writer import render_table_pdf
+
+
+# Rolling Block Programme (RBP): one row per block and track section, the way a
+# division circulates its block programme to the departments.
+RBP_COLUMNS = [
+    "S.No",
+    "Section",
+    "Date",
+    "Block Time",
+    "Duration (min)",
+    "Corridor",
+    "Block ID",
+    "Departments",
+    "Tasks",
+    "Approver",
+]
 
 
 class ExportService:
+    @staticmethod
+    def rolling_block_programme_rows(
+        plan: BlockPlan,
+        tasks: List[MaintenanceTask],
+        blocks: List[BlockWindow],
+    ) -> List[Dict[str, str]]:
+        """
+        Rows of the Rolling Block Programme for one plan.
+
+        One row per (used block, track section). Section is the task's ``section_id``;
+        tasks without one fall back to the block's section list, else the corridor.
+        Block time is the possession actually taken (the optimiser's chosen interval on
+        flexible plans, otherwise the whole block window), in IST. Approver is the
+        planner who approved the plan, or "Not approved (<status>)" before approval.
+        Rows are sorted by block start, then section.
+        """
+        task_map = {t.task_id: t for t in tasks}
+        block_map = {b.block_id: b for b in blocks}
+        if plan.status == PlanStatus.APPROVED and plan.approved_by:
+            approver = plan.approved_by
+        else:
+            approver = f"Not approved ({plan.status.value})"
+
+        groups: Dict[tuple, List[ScheduledTask]] = {}
+        for st in plan.scheduled_tasks:
+            block = block_map.get(st.block_id)
+            task = task_map.get(st.task_id)
+            if task is not None and task.section_id:
+                section = task.section_id
+            elif block is not None and block.section_ids:
+                section = ", ".join(block.section_ids)
+            else:
+                section = (block.corridor_id if block else (task.corridor_id if task else "")) or ""
+            groups.setdefault((st.block_id, section), []).append(st)
+
+        def possession(block_id: str):
+            chosen = plan.block_windows.get(block_id)
+            if chosen is not None:
+                return chosen.start_time, chosen.end_time
+            block = block_map.get(block_id)
+            if block is not None:
+                return block.start_time, block.end_time
+            return None, None
+
+        def sort_key(key: tuple):
+            start, _ = possession(key[0])
+            return (start.isoformat() if start else "", key[1], key[0])
+
+        rows: List[Dict[str, str]] = []
+        for index, key in enumerate(sorted(groups, key=sort_key), start=1):
+            block_id, section = key
+            start, end = possession(block_id)
+            block = block_map.get(block_id)
+            items = sorted(groups[key], key=lambda s: (s.scheduled_start, s.task_id))
+            departments = sorted({task_map[s.task_id].department.value for s in items if s.task_id in task_map})
+            task_labels = []
+            for s in items:
+                task = task_map.get(s.task_id)
+                task_labels.append(f"{s.task_id} ({task.defect_type})" if task else s.task_id)
+            rows.append({
+                "S.No": str(index),
+                "Section": section,
+                "Date": start.strftime("%Y-%m-%d") if start else "",
+                "Block Time": f"{start.strftime('%H:%M')}-{end.strftime('%H:%M')}" if start and end else "",
+                "Duration (min)": str(int((end - start).total_seconds() // 60)) if start and end else "",
+                "Corridor": block.corridor_id if block else "",
+                "Block ID": block_id,
+                "Departments": ", ".join(departments),
+                "Tasks": "; ".join(task_labels),
+                "Approver": approver,
+            })
+        return rows
+
+    @staticmethod
+    def _rbp_header(plan: BlockPlan) -> List[tuple]:
+        return [
+            ("Plan ID", plan.plan_id),
+            ("Plan Status", plan.status.value),
+            ("Approved By", plan.approved_by or ""),
+            ("Approved At", plan.approved_at.strftime("%Y-%m-%d %H:%M IST") if plan.approved_at else ""),
+            ("Horizon", plan.horizon.value),
+            ("Generated At", plan.generated_at.strftime("%Y-%m-%d %H:%M IST")),
+        ]
+
+    @staticmethod
+    def export_rolling_block_programme_csv(
+        plan: BlockPlan,
+        tasks: List[MaintenanceTask],
+        blocks: List[BlockWindow],
+    ) -> str:
+        """Rolling Block Programme as CSV: '#' metadata lines, then one row per block and section."""
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["# IBPS ROLLING BLOCK PROGRAMME"])
+        for label, value in ExportService._rbp_header(plan):
+            writer.writerow([f"# {label}", value])
+        writer.writerow([])
+        writer.writerow(RBP_COLUMNS)
+        for row in ExportService.rolling_block_programme_rows(plan, tasks, blocks):
+            writer.writerow([row[col] for col in RBP_COLUMNS])
+        return output.getvalue()
+
+    @staticmethod
+    def export_rolling_block_programme_pdf(
+        plan: BlockPlan,
+        tasks: List[MaintenanceTask],
+        blocks: List[BlockWindow],
+    ) -> bytes:
+        """Rolling Block Programme as a landscape A4 PDF with the same columns as the CSV."""
+        rows = ExportService.rolling_block_programme_rows(plan, tasks, blocks)
+        subtitle = "   |   ".join(f"{label}: {value or '-'}" for label, value in ExportService._rbp_header(plan))
+        return render_table_pdf(
+            title="IBPS Rolling Block Programme",
+            subtitle=subtitle,
+            columns=RBP_COLUMNS,
+            # Relative column widths; "Tasks" gets the most room.
+            widths=[4, 13, 7, 7, 5, 7, 12, 10, 27, 9],
+            rows=[[row[col] for col in RBP_COLUMNS] for row in rows],
+            footer="Decision support only: final approval and block sanction remain with authorised railway personnel.",
+        )
     @staticmethod
     def export_plan_json(plan: BlockPlan, tasks: List[MaintenanceTask], blocks: List[BlockWindow]) -> str:
         """Serialize a plan version with its dispatch context for audit/archive use."""

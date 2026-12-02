@@ -58,6 +58,11 @@ export function getSpecificPlanScheduleCsvUrl(planId: string): string {
   return withWorkspaceQuery(`${BASE}/plans/${encodeURIComponent(planId)}/export/csv`);
 }
 
+/** Rolling Block Programme (one row per block and section, with approver) as CSV or PDF. */
+export function getRollingBlockProgrammeUrl(planId: string, format: 'csv' | 'pdf'): string {
+  return withWorkspaceQuery(`${BASE}/plans/${encodeURIComponent(planId)}/export/rbp/${format}`);
+}
+
 export function getPlanExportJsonUrl(planId?: string): string {
   return withWorkspaceQuery(
     planId
