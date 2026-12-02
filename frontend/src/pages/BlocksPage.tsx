@@ -6,7 +6,7 @@ import { Drawer, Info, Page, PageHeader, StatusTag } from '../components/layout'
 import { Card, CardHeader, DeptBadge, ErrorState, Loader, PriorityBadge, SystemIndicators, UtilBar } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
 import { groupBy } from '../lib/collections';
-import { formatDateTime, formatTime } from '../lib/format';
+import { RAILWAY_TIME_ZONE, formatDateTime, formatTime } from '../lib/format';
 import { departmentCode, humanizeDefect } from '../lib/labels';
 
 export default function BlocksPage() {
@@ -103,15 +103,15 @@ function OperationalGantt({
   const trainsByCorridor = groupBy(visibleTrains, (t) => t.corridor_id);
 
   const ticks: { label: string; pct: number }[] = [];
-  const startHourDate = new Date(minTime);
-  startHourDate.setMinutes(0, 0, 0);
-
-  let current = startHourDate.getTime();
+  // Ticks on whole IST hours (IST is UTC+05:30 all year), whatever the browser's zone.
+  const hourMs = 3600 * 1000;
+  const istOffsetMs = 5.5 * hourMs;
+  let current = Math.floor((minTime + istOffsetMs) / hourMs) * hourMs - istOffsetMs;
   while (current <= maxTime) {
     if (current >= minTime) {
       const pct = ((current - minTime) / totalDuration) * 100;
       ticks.push({
-        label: new Date(current).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+        label: new Date(current).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: RAILWAY_TIME_ZONE }),
         pct,
       });
     }

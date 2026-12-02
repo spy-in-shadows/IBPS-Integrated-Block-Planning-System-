@@ -10,6 +10,7 @@ import io
 import re
 from typing import List, Dict, Any, Tuple, Optional, Set
 
+from app.core.clock import ist_datetime, to_ist
 from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import (
@@ -120,7 +121,7 @@ class DataIngestionService:
         if not raw_value:
             return None
         if isinstance(raw_value, datetime):
-            return raw_value
+            return to_ist(raw_value)
 
         val_str = str(raw_value).strip()
         formats = [
@@ -138,11 +139,11 @@ class DataIngestionService:
         ]
         for fmt in formats:
             try:
-                return datetime.strptime(val_str, fmt)
+                return to_ist(datetime.strptime(val_str, fmt))
             except ValueError:
                 continue
         try:
-            return datetime.fromisoformat(val_str)
+            return to_ist(datetime.fromisoformat(val_str))
         except Exception:
             return None
 
@@ -183,7 +184,7 @@ class DataIngestionService:
     def clean_and_parse_tasks(self, csv_content: str, default_base_time: Optional[datetime] = None) -> Tuple[List[MaintenanceTask], DataCleaningReport]:
         report = DataCleaningReport(entity_type="tasks")
         tasks: List[MaintenanceTask] = []
-        base_t = default_base_time or datetime(2026, 9, 1, 0, 0, 0)
+        base_t = to_ist(default_base_time) if default_base_time else ist_datetime(2026, 9, 1)
 
         reader = csv.DictReader(io.StringIO(csv_content))
         if not reader.fieldnames:
@@ -386,7 +387,7 @@ class DataIngestionService:
     def clean_and_parse_blocks(self, csv_content: str, default_base_time: Optional[datetime] = None) -> Tuple[List[BlockWindow], DataCleaningReport]:
         report = DataCleaningReport(entity_type="blocks")
         blocks: List[BlockWindow] = []
-        base_t = default_base_time or datetime(2026, 9, 1, 0, 0, 0)
+        base_t = to_ist(default_base_time) if default_base_time else ist_datetime(2026, 9, 1)
 
         reader = csv.DictReader(io.StringIO(csv_content))
         if not reader.fieldnames:
@@ -480,7 +481,7 @@ class DataIngestionService:
     def clean_and_parse_trains(self, csv_content: str, default_base_time: Optional[datetime] = None) -> Tuple[List[TrainMovement], DataCleaningReport]:
         report = DataCleaningReport(entity_type="trains")
         trains: List[TrainMovement] = []
-        base_t = default_base_time or datetime(2026, 9, 1, 0, 0, 0)
+        base_t = to_ist(default_base_time) if default_base_time else ist_datetime(2026, 9, 1)
 
         reader = csv.DictReader(io.StringIO(csv_content))
         if not reader.fieldnames:

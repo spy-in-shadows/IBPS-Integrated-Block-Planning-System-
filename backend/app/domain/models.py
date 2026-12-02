@@ -3,9 +3,10 @@ IBPS Domain Models
 Core Pydantic data structures for tasks, train movements, block windows, candidates, plans, metrics, and what-if replan diffs.
 """
 
-from datetime import datetime
 from typing import Optional, Dict, List, Any, Set
 from pydantic import BaseModel, Field
+
+from app.core.clock import ISTDatetime
 
 from app.domain.enums import (
     Department,
@@ -44,8 +45,8 @@ class MaintenanceTask(BaseModel):
     resource_requirements: List[str] = Field(default_factory=list)
     precedence: List[str] = Field(default_factory=list, description="Task IDs that must complete before this task")
     incompatible_tasks: List[str] = Field(default_factory=list, description="Task IDs that cannot share the same block window due to physical/safety/equipment conflicts")
-    earliest_start: datetime
-    deadline: datetime
+    earliest_start: ISTDatetime
+    deadline: ISTDatetime
     status: TaskStatus = TaskStatus.PENDING
     traffic_criticality: float = Field(default=50.0, ge=0.0, le=100.0)
     
@@ -62,8 +63,8 @@ class TrainMovement(BaseModel):
     corridor_id: str
     train_type: TrainType
     direction: Direction
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     operational_priority: int = Field(..., ge=1, le=5, description="1 is highest priority e.g. Vande Bharat")
     disruption_penalty: float = Field(..., ge=0.0)
 
@@ -72,8 +73,8 @@ class GoodsForecast(BaseModel):
     """Forecasted freight traffic on a corridor."""
     corridor_id: str
     time_window: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     expected_goods_trains: int = Field(default=1, ge=0)
     probability: float = Field(default=1.0, ge=0.0, le=1.0)
     traffic_density: TrafficDensity = TrafficDensity.MEDIUM
@@ -83,8 +84,8 @@ class BlockWindow(BaseModel):
     """Available or proposed track possession/maintenance window."""
     block_id: str
     corridor_id: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
     available_capacity: int = Field(default=3, ge=1, description="Max concurrent task slots")
     resource_capacity: int = Field(
         default=10, ge=1, description="Max crew working at the same time inside the block (cumulative capacity)"
@@ -125,8 +126,8 @@ class ScheduledTask(BaseModel):
     """
     task_id: str
     block_id: str
-    scheduled_start: datetime = Field(..., description="When work on the task starts, inside the block window")
-    scheduled_end: datetime = Field(..., description="scheduled_start + estimated duration; never after the block end")
+    scheduled_start: ISTDatetime = Field(..., description="When work on the task starts, inside the block window")
+    scheduled_end: ISTDatetime = Field(..., description="scheduled_start + estimated duration; never after the block end")
     status: TaskStatus = TaskStatus.SCHEDULED
     explanation: str = ""
 
@@ -191,7 +192,7 @@ class MetricComparison(BaseModel):
 
 class PlanAuditEntry(BaseModel):
     """One planner action on a plan: who did what, when, and the state before/after."""
-    timestamp: datetime
+    timestamp: ISTDatetime
     actor: str
     action: str = Field(..., description="PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE, CREATED_BY_REOPTIMIZE, ROLLING_REPLAN or CREATED_BY_ROLLING_REPLAN")
     task_id: Optional[str] = None
@@ -203,8 +204,8 @@ class PlanAuditEntry(BaseModel):
 class ChosenBlockWindow(BaseModel):
     """Possession the optimiser chose inside a block window (flexible block timing)."""
     block_id: str
-    start_time: datetime
-    end_time: datetime
+    start_time: ISTDatetime
+    end_time: ISTDatetime
 
     @property
     def duration_hours(self) -> float:
@@ -215,7 +216,7 @@ class BlockPlan(BaseModel):
     """Result of an optimization or baseline planning run."""
     plan_id: str
     horizon: PlanHorizon
-    generated_at: datetime
+    generated_at: ISTDatetime
     scheduled_tasks: List[ScheduledTask]
     unscheduled_tasks: List[str]
     blocks_used: List[str]
@@ -248,7 +249,7 @@ class BlockPlan(BaseModel):
     # Planner review & approval workflow
     status: PlanStatus = Field(default=PlanStatus.DRAFT, description="DRAFT -> REVIEWED -> APPROVED (or REJECTED)")
     approved_by: Optional[str] = Field(default=None, description="Planner who approved the plan")
-    approved_at: Optional[datetime] = Field(default=None, description="When the plan was approved")
+    approved_at: Optional[ISTDatetime] = Field(default=None, description="When the plan was approved")
     status_note: Optional[str] = Field(default=None, description="Note given with the latest status change")
     pinned_assignments: Dict[str, str] = Field(
         default_factory=dict,
@@ -257,16 +258,16 @@ class BlockPlan(BaseModel):
     audit_log: List[PlanAuditEntry] = Field(default_factory=list, description="Planner actions, oldest first")
 
     # Planning horizon and rolling re-plans
-    plan_start: Optional[datetime] = Field(
+    plan_start: Optional[ISTDatetime] = Field(
         default=None, description="Start of the planning horizon; only blocks inside [plan_start, horizon_end) are used",
     )
-    horizon_end: Optional[datetime] = Field(
+    horizon_end: Optional[ISTDatetime] = Field(
         default=None, description="End of the planning horizon (plan_start + 7 days WEEKLY, + 30 days MONTHLY)",
     )
     rolled_from_plan_id: Optional[str] = Field(
         default=None, description="Approved plan this rolling re-plan was made from",
     )
-    frozen_until: Optional[datetime] = Field(
+    frozen_until: Optional[ISTDatetime] = Field(
         default=None,
         description="Rolling re-plans: blocks starting before this time were copied unchanged from the approved plan",
     )

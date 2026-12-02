@@ -3,13 +3,20 @@ import { CheckCircle2, Lock, Move, Pin, PinOff, RefreshCcw, RotateCcw, ShieldChe
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/context';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
+import { RAILWAY_TIME_ZONE } from '../lib/format';
 import { fetchFeasibleBlocks, moveTask, pinTask, reoptimizePlan, setPlanStatus, unpinTask } from '../api/plans';
 import type { FeasibleBlockOption, PlanAuditEntry, PlanResponse, PlanStatus } from '../api/types';
 import { Card, CardHeader, EmptyState, StatusBadge } from './ui';
 
 function formatStamp(value: string | null) {
   if (!value) return '';
-  return new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: RAILWAY_TIME_ZONE,
+  });
 }
 
 function formatState(state: Record<string, unknown>) {

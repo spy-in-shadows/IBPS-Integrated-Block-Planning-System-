@@ -15,6 +15,7 @@ from typing import List
 
 import pytest
 
+from app.core.clock import IST
 from app.data.generator import generate_synthetic_scenario
 from app.domain.enums import Department, Severity, SolverStatus
 from app.domain.location import is_clubbed, parse_km, section_for_km, section_from_location
@@ -28,7 +29,7 @@ from app.services.data_ingestion_service import DataIngestionService
 from app.services.export_service import ExportService
 from app.services.plan_review_service import _apply_assignment, check_assignment
 
-BASE_T = datetime(2026, 9, 1, 0, 0)
+BASE_T = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
 
 def _task(task_id: str, dept: Department, km: float, crew: int = 2, duration: int = 60,

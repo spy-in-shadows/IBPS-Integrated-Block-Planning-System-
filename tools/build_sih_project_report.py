@@ -1,5 +1,6 @@
 from pathlib import Path
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -243,7 +244,7 @@ def cover(doc):
         ("Prepared For", "SIH Internal Hackathon Presentation Preparation"),
         ("Project Type", "Synthetic-data architectural prototype with CP-SAT optimization and React dashboard"),
         ("Primary Positioning", "AI-assisted decision support; final block approval remains with authorized railway personnel"),
-        ("Generated On", date.today().strftime("%d %B %Y")),
+        ("Generated On", datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %B %Y")),
     ]:
         p = doc.add_paragraph()
         p.paragraph_format.space_after = Pt(2)

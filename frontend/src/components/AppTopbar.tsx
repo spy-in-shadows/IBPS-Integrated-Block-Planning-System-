@@ -1,4 +1,5 @@
 import { useLocation } from 'react-router-dom';
+import { RAILWAY_TIME_ZONE } from '../lib/format';
 
 export function AppTopbar() {
   const location = useLocation();
@@ -24,7 +25,7 @@ export function AppTopbar() {
       <div className="topbar-meta">
         <span className="topbar-live"><span /> API connected</span>
         <span className="topbar-data">Synthetic planning environment</span>
-        <span className="topbar-clock mono">{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+        <span className="topbar-clock mono">{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: RAILWAY_TIME_ZONE })}</span>
       </div>
     </div>
   );

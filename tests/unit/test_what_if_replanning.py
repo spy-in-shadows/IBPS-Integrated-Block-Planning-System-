@@ -3,13 +3,14 @@ Unit tests for What-If Emergency Re-planning and Structured Plan Diffing.
 """
 
 from datetime import datetime, timedelta
+from app.core.clock import IST
 from app.domain.models import MaintenanceTask, BlockWindow
 from app.domain.enums import Department, Severity, SolverStatus
 from app.optimization.optimizer import BlockPlanOptimizer
 
 
 def test_what_if_emergency_task_insertion_and_displacement():
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     
     # 2 Tasks filling up a block with 8 crew capacity
     task_crit = MaintenanceTask(

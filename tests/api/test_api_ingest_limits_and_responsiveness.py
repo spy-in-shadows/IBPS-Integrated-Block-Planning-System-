@@ -8,19 +8,13 @@ Task P06: heavy ingest work must not block the event loop, and uploads are cappe
 
 import csv
 import io
-import sys
 import threading
 import time
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.api.routes.ingestion import MAX_UPLOAD_BYTES, MAX_UPLOAD_ROWS, _check_csv_limits
 from app.data.generator import generate_full_synthetic_dataset

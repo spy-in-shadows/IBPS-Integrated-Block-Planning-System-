@@ -3,12 +3,12 @@ Data loader module for IBPS fixtures and generated synthetic datasets.
 Handles JSON serialization/deserialization to preserve reproducibility.
 """
 
-from datetime import datetime
 import json
 import os
 from pathlib import Path
 from typing import Tuple, List, Dict, Any, Optional
 
+from app.core.clock import now_ist
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.data.generator import get_demo_fixture_data, generate_full_synthetic_dataset
 
@@ -30,7 +30,7 @@ def export_demo_fixture() -> None:
         "metadata": {
             "name": "IBPS SIH-26027 Deterministic Demo Fixture",
             "version": "1.0",
-            "created_at": datetime.now().isoformat(),
+            "created_at": now_ist().isoformat(),
             "description": "Deterministic 20-40 task fixture with 12 explicit demo story scenarios.",
         },
         "tasks": serialize_model_list(tasks),

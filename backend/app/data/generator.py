@@ -12,6 +12,7 @@ import json
 import random
 from typing import List, Dict, Any, Tuple
 
+from app.core.clock import ist_datetime
 from app.domain.location import section_for_km, section_from_location
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import (
@@ -30,7 +31,7 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     with genuine optimization trade-offs.
     Base reference time: 2026-09-01 00:00:00.
     """
-    base_t = datetime(2026, 9, 1, 0, 0, 0)
+    base_t = ist_datetime(2026, 9, 1)
 
     # -------------------------------------------------------------
     # STORY ELEMENT 4: MULTIPLE CORRIDORS
@@ -750,7 +751,7 @@ def generate_synthetic_scenario(
         raise ValueError(f"n_tasks must be at least 1, got {n_tasks}")
 
     rng = random.Random(seed)
-    base_t = datetime(2026, 9, 1, 0, 0, 0)
+    base_t = ist_datetime(2026, 9, 1)
 
     corridors = SYNTHETIC_CORRIDORS[:n_corridors]
 

@@ -5,6 +5,7 @@ What-If Service - Handles Emergency Task Injection, Re-planning, and Structured 
 from typing import List, Dict, Optional, Any
 from datetime import datetime, timedelta
 
+from app.core.clock import ist_datetime, now_ist
 from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
 from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockPlan
@@ -36,12 +37,12 @@ class WhatIfService:
         base_plan = state.get_plan_by_id(request.pinned_plan_id) if request.pinned_plan_id else state.optimized_plan
         if not base_plan:
             base_plan = state.optimized_plan
-        base_t = state.blocks[0].start_time if state.blocks else datetime(2026, 9, 1, 0, 0)
+        base_t = state.blocks[0].start_time if state.blocks else ist_datetime(2026, 9, 1)
 
         # Convert EmergencyTaskInput to domain MaintenanceTask. Department and
         # severity are already validated enums (unknown values get a 422).
         emergency_task = MaintenanceTask(
-            task_id=raw.task_id or f"EMERGENCY-{datetime.now().strftime('%H%M%S')}",
+            task_id=raw.task_id or f"EMERGENCY-{now_ist().strftime('%H%M%S')}",
             department=raw.department,
             asset_id=raw.asset_id or f"AST-{raw.corridor_id[:3]}-EM",
             asset_type=raw.asset_type or "RAIL_TRACK",

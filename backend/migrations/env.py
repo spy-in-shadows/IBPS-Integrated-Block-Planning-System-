@@ -6,18 +6,13 @@ Two ways in:
   ``config.attributes["connection"]`` (used at API startup and in tests).
 """
 
-import sys
-from pathlib import Path
-
 from alembic import context
 
-backend_dir = Path(__file__).resolve().parents[1]
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
-
-import app.core.config  # noqa: E402,F401  (loads .env, like the API, so DATABASE_URL matches)
-from app.db.config import database_url  # noqa: E402
-from app.db.models import Base  # noqa: E402
+# ``app`` is importable after ``pip install -e backend`` (alembic.ini's prepend_sys_path
+# also covers running ``alembic`` from backend/ without installing).
+import app.config  # noqa: F401  (loads .env, like the API, so DATABASE_URL matches)
+from app.db.config import database_url
+from app.db.models import Base
 
 target_metadata = Base.metadata
 

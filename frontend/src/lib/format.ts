@@ -16,17 +16,28 @@ export function formatRelative(value: number) {
   return `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 }
 
+// The API sends Asia/Kolkata times (with a +05:30 offset). Show them in IST whatever
+// the browser's own time zone is, so planners everywhere see railway time.
+export const RAILWAY_TIME_ZONE = 'Asia/Kolkata';
+
 export function formatDateTime(value: string) {
   const date = new Date(value);
-  return date.toLocaleString('en-IN', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString('en-IN', {
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: RAILWAY_TIME_ZONE,
+  });
 }
 
 export function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: RAILWAY_TIME_ZONE });
 }
 
+/** YYYY-MM-DD of the IST calendar day ('en-CA' formats dates that way). */
 export function formatDate(value: string) {
-  return new Date(value).toISOString().slice(0, 10);
+  return new Date(value).toLocaleDateString('en-CA', { timeZone: RAILWAY_TIME_ZONE });
 }
 
 export function formatHorizon(value: string | null) {

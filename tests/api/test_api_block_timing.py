@@ -8,16 +8,10 @@ chosen possession and traffic gaps from /api/blocks and train paths from /api/tr
 
 import csv
 import io
-import sys
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER
@@ -64,7 +58,7 @@ def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
 
     # The day-peak window has a Vande Bharat 11:30-12:15; only 12:15-13:30 is a usable gap.
     peak = blocks["BLK-KP-DAY-PEAK"]
-    assert peak["traffic_gaps"] == [{"start_time": "2026-09-01T12:15:00", "end_time": "2026-09-01T13:30:00"}]
+    assert peak["traffic_gaps"] == [{"start_time": "2026-09-01T12:15:00+05:30", "end_time": "2026-09-01T13:30:00+05:30"}]
     detail = client.get("/api/blocks/BLK-KP-NIGHT-01").json()["block"]
     assert detail["traffic_gaps"] == blocks["BLK-KP-NIGHT-01"]["traffic_gaps"]
 

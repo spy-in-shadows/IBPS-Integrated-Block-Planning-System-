@@ -2,9 +2,10 @@
 Pydantic Schemas - Dashboard & Overview Aggregates.
 """
 
-from datetime import datetime
 from typing import List, Dict, Optional, Any
 from pydantic import BaseModel, Field
+
+from app.core.clock import ISTDatetime
 from app.schemas.common import MetricDetail
 
 
@@ -45,4 +46,4 @@ class DashboardSummaryResponse(BaseModel):
     metrics_summary: List[MetricDetail]
     departments: List[str]
     corridors: List[str]
-    last_plan_generated_at: Optional[datetime] = None
+    last_plan_generated_at: Optional[ISTDatetime] = None

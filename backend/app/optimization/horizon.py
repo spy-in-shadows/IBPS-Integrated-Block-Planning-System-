@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Iterable, List, Optional
 
+from app.core.clock import now_ist
 from app.domain.enums import PlanHorizon
 from app.domain.models import BlockWindow, MaintenanceTask
 
@@ -34,7 +35,7 @@ def horizon_days(horizon: PlanHorizon) -> int:
 def default_plan_start(blocks: Iterable[BlockWindow]) -> datetime:
     """Midnight of the day the earliest block starts (today's midnight if there are no blocks)."""
     starts = [b.start_time for b in blocks]
-    first = min(starts) if starts else datetime.now()
+    first = min(starts) if starts else now_ist()
     return first.replace(hour=0, minute=0, second=0, microsecond=0)
 
 

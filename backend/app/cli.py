@@ -1,16 +1,13 @@
 """
 IBPS CLI Demonstration & Audit Runner.
-Run via: python backend/app/cli.py [--audit]
+
+Install the backend once (``pip install -e backend``), then run either of:
+    python -m app.cli [--audit] [--regenerate]
+    ibps-demo [--audit] [--regenerate]
 """
 
-import sys
-from pathlib import Path
 import json
 import argparse
-
-backend_dir = Path(__file__).resolve().parent.parent
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.data.generator import get_demo_fixture_data
 from app.data.loader import export_demo_fixture, export_full_dataset, FIXTURE_PATH, GENERATED_PATH

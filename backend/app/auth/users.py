@@ -8,10 +8,10 @@ there is no sign-up endpoint.
 import logging
 import os
 from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum
 from typing import Optional
 
+from app.core.clock import now_ist
 from app.auth.security import burn_password_check, hash_password, verify_password
 from app.auth.settings import (
     ENV_DEMO_PLANNER_NAME,
@@ -87,7 +87,7 @@ def upsert_user(
     username = username.strip()
     if not username or len(username) > MAX_USERNAME_LENGTH:
         raise ValueError(f"Username must be 1-{MAX_USERNAME_LENGTH} characters.")
-    now = datetime.now()
+    now = now_ist()
     with _store(store).transaction() as session:
         row = session.get(UserRow, username)
         if row is None:

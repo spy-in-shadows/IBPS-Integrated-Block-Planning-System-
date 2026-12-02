@@ -6,17 +6,11 @@ The demo fixture's blocks all start on its first two days, so with the default
 freeze_days=2 every block is frozen and the rolling plan equals the approved one.
 """
 
-import sys
 import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER

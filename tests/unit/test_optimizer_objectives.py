@@ -4,6 +4,7 @@ Tests clubbing bonus, priority maximization, and incremental objective behavior.
 """
 
 from datetime import datetime, timedelta
+from app.core.clock import IST
 from app.domain.models import MaintenanceTask, BlockWindow
 from app.domain.enums import Department, Severity, SolverStatus
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -14,7 +15,7 @@ def test_cross_department_clubbing_incentive():
     Given 1 block that accommodates both Engg and S&T tasks vs separate isolated options,
     the optimizer should choose to club them into the shared block to earn the clubbing bonus.
     """
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task_eng = MaintenanceTask(
         task_id="T-ENG",
         department=Department.ENGINEERING,
@@ -149,7 +150,7 @@ def test_possession_pass_drops_redundant_block():
     from app.config import AppConfig, OptimizationObjectiveWeights
 
     cfg = AppConfig(objective_weights=OptimizationObjectiveWeights(block_usage_penalty_per_hour=0))
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T-1",
         department=Department.ENGINEERING,
@@ -197,7 +198,7 @@ def test_possession_pass_keeps_pinned_what_if_assignments():
     """
     from app.config import AppConfig, PossessionPassSettings
 
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
     def make_task(task_id, severity, score):
         return MaintenanceTask(

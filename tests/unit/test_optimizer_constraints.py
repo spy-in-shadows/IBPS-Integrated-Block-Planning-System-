@@ -5,6 +5,7 @@ Proves every single hard constraint is strictly enforced and NEVER violated to i
 
 from datetime import datetime, timedelta
 import pytest
+from app.core.clock import IST
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
 from app.domain.enums import Department, Severity, SolverStatus, TrainType, Direction
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -12,7 +13,7 @@ from app.optimization.optimizer import BlockPlanOptimizer
 
 def test_hard_constraint_at_most_once():
     """Prove a task is scheduled AT MOST ONCE even when multiple attractive blocks exist."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T-CRIT-1",
         department=Department.ENGINEERING,
@@ -61,7 +62,7 @@ def test_hard_constraint_at_most_once():
 
 def test_hard_constraint_corridor_isolation():
     """Prove tasks CANNOT cross corridors even if other corridors have abundant open capacity."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T-CORR-1",
         department=Department.ENGINEERING,
@@ -97,7 +98,7 @@ def test_hard_constraint_corridor_isolation():
 
 def test_hard_constraint_deadline_enforcement():
     """Prove tasks CANNOT be scheduled in block windows that end after their deadline."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T-DEADLINE-1",
         department=Department.ENGINEERING,
@@ -137,7 +138,7 @@ def test_hard_constraint_resource_capacity():
     short (90 min) to run the two 60-minute tasks one after the other.
     Solver must strictly respect resource capacity and NOT schedule both.
     """
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task1 = MaintenanceTask(
         task_id="T-HEAVY-1",
         department=Department.ENGINEERING,
@@ -192,7 +193,7 @@ def test_hard_constraint_resource_capacity():
 
 def test_hard_constraint_precedence():
     """Task B depends on Task A. Task B cannot be scheduled before Task A or if Task A is unscheduled."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task_a = MaintenanceTask(
         task_id="TASK-A-ISOLATION",
         department=Department.TRD,
@@ -264,7 +265,7 @@ def test_hard_constraint_incompatible_tasks():
     Two tasks marked mutually incompatible (e.g. conflicting heavy machinery or spatial hazard)
     cannot be assigned to the same block window, even if crew capacity and slots allow it.
     """
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task1 = MaintenanceTask(
         task_id="TASK-ENG-CRANE",
         department=Department.ENGINEERING,
@@ -322,7 +323,7 @@ def test_hard_constraint_incompatible_tasks():
 
 def test_hard_constraint_safety_missing():
     """TRD task requiring POWER_BLOCK_AVAILABLE cannot be scheduled in a block lacking that safety condition."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     trd_task = MaintenanceTask(
         task_id="TASK-TRD-OHE",
         department=Department.TRD,
@@ -360,7 +361,7 @@ def test_hard_constraint_safety_missing():
 
 def test_hard_constraint_train_conflict_prohibition():
     """A block overlapping with Priority-1 Vande Bharat train cannot be scheduled."""
-    base_t = datetime(2026, 9, 1, 0, 0)
+    base_t = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
     task = MaintenanceTask(
         task_id="T-ENG",
         department=Department.ENGINEERING,

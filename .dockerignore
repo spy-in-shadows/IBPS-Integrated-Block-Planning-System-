@@ -1,0 +1,21 @@
+# Keep the image small and free of local state and secrets.
+.git
+.github
+.venv
+venv
+.env
+.env.*
+**/.env
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.pytest_cache
+ibps.db
+frontend
+docs
+deliverables
+results
+tests
+tools
+.pipeline
+*.pdf

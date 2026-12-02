@@ -6,17 +6,11 @@ substrings, so "TRD substation" became S&T. Department and severity are now
 enums: known values (or enum names) are accepted, anything else is a 422.
 """
 
-import sys
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-
-backend_dir = Path(__file__).resolve().parent.parent.parent / "backend"
-if str(backend_dir) not in sys.path:
-    sys.path.insert(0, str(backend_dir))
 
 from app.main import app
 from app.domain.enums import Department, Severity
