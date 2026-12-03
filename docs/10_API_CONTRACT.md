@@ -117,7 +117,7 @@
     }
   ],
   "departments": ["ENGINEERING", "S&T", "TRD"],
-  "corridors": ["CSTM-KYN", "KYN-PUN", "NDLS-GZB"],
+  "corridors": ["CSTM-KYN", "KYN-PUN"],
   "last_plan_generated_at": "2026-08-27T01:10:00"
 }
 ```

@@ -48,7 +48,7 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
   const reset = page.waitForResponse((r) => r.url().endsWith('/api/ingest/reset-demo') && r.request().method() === 'POST');
   await page.getByRole('button', { name: /Reset to Demo Fixture/ }).click();
   expect((await reset).status()).toBe(200);
-  await expect(page.getByText(/Reset active state to standard demo fixture \(21 tasks/)).toBeVisible();
+  await expect(page.getByText(/Reset active state to standard demo fixture \(29 tasks/)).toBeVisible();
 
   // 4. Run an optimisation (baseline + CP-SAT) from the planning page.
   await page.getByRole('link', { name: /SCHEDULE PLANNING/ }).click();
@@ -63,16 +63,22 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
     scheduled_tasks_count: number;
     solver_status: string;
     blocks_used: string[];
+    scheduled_tasks: { task_id: string; block_id: string }[];
     metrics: { total_block_hours: number; track_availability_pct: number; critical_tasks_completed: number };
   };
   // The demo-fixture row of results/benchmark.md, quoted in docs/DEMO_SCRIPT.md:
-  // IBPS schedules 17 tasks in 5 blocks, 16.0 h of possession, 72.17% availability, 4 critical tasks.
+  // IBPS schedules 29 tasks in 9 blocks, 36.0 h of possession, 87.84% availability, 7 critical tasks.
+  // TASK-SNT-009 (the critical point machine every greedy baseline misses) is in BLK-CK-NIGHT-04.
   expect(optimised.solver_status).toBe('OPTIMAL');
-  expect(optimised.scheduled_tasks_count).toBe(17);
-  expect(optimised.blocks_used).toHaveLength(5);
-  expect(optimised.metrics.total_block_hours).toBe(16);
-  expect(optimised.metrics.track_availability_pct).toBeCloseTo(72.17, 2);
-  expect(optimised.metrics.critical_tasks_completed).toBe(4);
+  expect(optimised.scheduled_tasks_count).toBe(29);
+  expect(optimised.blocks_used).toHaveLength(9);
+  expect(optimised.metrics.total_block_hours).toBe(36);
+  expect(optimised.metrics.track_availability_pct).toBeCloseTo(87.84, 2);
+  expect(optimised.metrics.critical_tasks_completed).toBe(7);
+  const blockOf = Object.fromEntries(optimised.scheduled_tasks.map((t) => [t.task_id, t.block_id]));
+  // The two examples the walkthrough points at.
+  expect(blockOf['TASK-SNT-009']).toBe('BLK-CK-NIGHT-04');
+  for (const id of ['TASK-ENG-002', 'TASK-SNT-001', 'TASK-TRD-001']) expect(blockOf[id]).toBe('BLK-KP-NIGHT-05');
 
   const planCard = page.locator('section.panel', { hasText: 'IBPS Optimized Plan' });
   await expect(planCard.getByText(optimised.plan_id)).toBeVisible();

@@ -20,7 +20,7 @@ router = APIRouter(tags=["Maintenance Tasks"])
 )
 def list_tasks(
     department: Optional[Department] = Query(None, description="Filter by railway department (ENGINEERING, S&T, TRD)"),
-    corridor: Optional[str] = Query(None, description="Filter by corridor ID (e.g. CSTM-KYN, KYN-PUN, NDLS-GZB)"),
+    corridor: Optional[str] = Query(None, description="Filter by corridor ID (e.g. CSTM-KYN, KYN-PUN)"),
     priority_band: Optional[PriorityBand] = Query(None, description="Filter by priority band (CRITICAL, HIGH, MEDIUM, ROUTINE)"),
     status_filter: Optional[TaskStatus] = Query(None, alias="status", description="Filter by status (SCHEDULED, UNSCHEDULED)"),
     search: Optional[str] = Query(None, description="Search keyword in defect type, asset ID, or location"),
