@@ -7,13 +7,13 @@ export default function MetricComparisonChart({ comparisons }: { comparisons: Me
 
   const pctData = pctMetrics.map((m) => ({
     name: m.display_name.replace('Average ', '').replace('Simulated ', ''),
-    Baseline: m.baseline_value,
+    'Best of 3 baselines': m.baseline_value,
     IBPS: m.optimized_value,
   }));
 
   const countData = countMetrics.map((m) => ({
     name: m.display_name,
-    Baseline: m.baseline_value,
+    'Best of 3 baselines': m.baseline_value,
     IBPS: m.optimized_value,
   }));
 
@@ -28,7 +28,7 @@ export default function MetricComparisonChart({ comparisons }: { comparisons: Me
             <YAxis stroke="var(--ink-secondary)" fontSize={11} domain={[0, 100]} />
             <Tooltip contentStyle={{ background: 'var(--bg-app)', border: '1px solid var(--rule-strong)', borderRadius: 0 }} />
             <Legend />
-            <Bar dataKey="Baseline" fill="var(--ink-muted)" radius={0} />
+            <Bar dataKey="Best of 3 baselines" fill="var(--ink-muted)" radius={0} />
             <Bar dataKey="IBPS" fill="var(--ink)" radius={0} />
           </BarChart>
         </ResponsiveContainer>
@@ -43,7 +43,7 @@ export default function MetricComparisonChart({ comparisons }: { comparisons: Me
             <YAxis stroke="var(--ink-secondary)" fontSize={11} />
             <Tooltip contentStyle={{ background: 'var(--bg-app)', border: '1px solid var(--rule-strong)', borderRadius: 0 }} />
             <Legend />
-            <Bar dataKey="Baseline" fill="var(--ink-muted)" radius={0} />
+            <Bar dataKey="Best of 3 baselines" fill="var(--ink-muted)" radius={0} />
             <Bar dataKey="IBPS" fill="var(--ink)" radius={0} />
           </BarChart>
         </ResponsiveContainer>

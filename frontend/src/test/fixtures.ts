@@ -2,9 +2,14 @@ import type { MetricDetail, PlanComparisonResponse, PlanMetrics, PlanResponse, T
 
 export function metric(
   name: string, display: string, baseline: number, optimized: number, unit = '%', higherIsBetter = true,
+  baselineValues?: Record<string, number>,
 ): MetricDetail {
   // Like the service, percentage_change is signed by direction (positive = improvement).
   const change = baseline ? ((optimized - baseline) / Math.abs(baseline)) * 100 : 0;
+  // Like the service, baseline_value is the best of the three baselines and baseline_name
+  // names the one that supplied it (the first on ties).
+  const values = baselineValues ?? { siloed: baseline, priority_first: baseline, round_robin: baseline };
+  const supplier = Object.entries(values).find(([, v]) => v === baseline)?.[0] ?? 'siloed';
   return {
     metric_name: name,
     display_name: display,
@@ -15,6 +20,8 @@ export function metric(
     unit,
     higher_is_better: higherIsBetter,
     label: display,
+    baseline_name: supplier,
+    baseline_values: values,
   };
 }
 
@@ -39,10 +46,13 @@ export const COMPARISON: PlanComparisonResponse = {
   baseline_metrics: METRICS,
   optimized_metrics: METRICS,
   comparisons: [
-    metric('track_availability_pct', 'Track Availability', 80.0, 87.5),
-    metric('deferred_risk_pct', 'Deferred Maintenance Risk', 40.0, 25.0, '%', false),
+    metric('track_availability_pct', 'Track Availability', 80.0, 87.5, '%', true, { siloed: 80.0, priority_first: 78.0, round_robin: 79.0 }),
+    metric('deferred_risk_pct', 'Deferred Maintenance Risk', 40.0, 25.0, '%', false, { siloed: 55.0, priority_first: 40.0, round_robin: 41.0 }),
     metric('priority_score_completion_pct', 'Priority Score Completion', 75.0, 91.2),
     metric('multi_department_clubbed_blocks_count', 'Coordinated Blocks', 1, 4, 'blocks'),
+    metric('total_block_hours', 'Total Track Possession Hours Used', 36.0, 30.0, 'hrs', false, { siloed: 36.0, priority_first: 38.0, round_robin: 38.0 }),
+    // IBPS worse than the best baseline on a lower-is-better measure.
+    metric('train_conflicts_count', 'Train Conflicts / Disruptions', 0, 2, 'conflicts', false),
   ],
   baselines: [],
   possession_hours_saved: 5,

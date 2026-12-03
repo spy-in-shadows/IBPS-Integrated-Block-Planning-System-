@@ -34,8 +34,9 @@ from app.domain.models import (
     ScheduledTask,
     PlanMetrics,
     MetricComparison,
+    is_critical,
 )
-from app.domain.enums import Department, PriorityBand, Severity
+from app.domain.enums import Department
 from app.domain.location import is_clubbed
 
 
@@ -121,7 +122,7 @@ def compute_deferred_risk(
         total += risk
         if t.task_id not in scheduled:
             deferred += risk
-            if t.priority_band == PriorityBand.CRITICAL or t.severity == Severity.CRITICAL:
+            if is_critical(t):
                 critical += 1
     pct = deferred / total * 100.0 if total > 0 else 0.0
     return round(deferred, 2), round(pct, 2), critical
@@ -244,10 +245,7 @@ class MetricsEvaluator:
         unscheduled_count = len(unscheduled_task_ids)
 
         # Priority & Critical Tasks
-        critical_tasks = [
-            t for t in self.tasks.values()
-            if (t.priority_band == PriorityBand.CRITICAL or t.severity == Severity.CRITICAL or (t.priority_score and t.priority_score >= 80.0))
-        ]
+        critical_tasks = [t for t in self.tasks.values() if is_critical(t)]
         total_critical_count = len(critical_tasks)
         critical_completed_count = sum(1 for t in critical_tasks if t.task_id in scheduled_task_ids)
 
@@ -416,7 +414,7 @@ class MetricsEvaluator:
                 float(om.critical_tasks_completed),
                 "tasks",
                 True,
-                "count of scheduled tasks with CRITICAL band, CRITICAL severity or priority score >= 80",
+                "count of scheduled tasks with CRITICAL priority band or CRITICAL severity",
             ),
             make_comp(
                 "priority_score_completion_pct",

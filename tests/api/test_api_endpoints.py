@@ -36,11 +36,43 @@ def test_api_dashboard(client):
     data = response.json()
     assert "SYNTHETIC" in data["data_badge"]
     assert data["tasks"]["total"] == 29
-    assert data["tasks"]["critical"] == 6  # CRITICAL priority band
+    # One definition of critical: CRITICAL priority band or CRITICAL severity (6 by band,
+    # plus one CRITICAL-severity task in a lower band), the "7 critical tasks" of the
+    # benchmark's demo-fixture row. High counts HIGH-band tasks that are not critical.
+    assert data["tasks"]["critical"] == 7
+    tasks = client.get("/api/tasks").json()
+    is_crit = [t["priority_band"] == "CRITICAL" or t["severity"] == "CRITICAL" for t in tasks]
+    assert data["tasks"]["critical"] == sum(is_crit)
+    assert data["tasks"]["high"] == sum(
+        1 for t, c in zip(tasks, is_crit) if not c and t["priority_band"] == "HIGH"
+    )
     assert data["blocks"]["available"] == 17
     assert len(data["metrics_summary"]) >= 5
     assert "ENGINEERING" in data["departments"]
     assert "KYN-PUN" in data["corridors"]
+
+
+def test_dashboard_and_comparison_use_the_same_strongest_baseline_rule(client):
+    """Both pages compare each KPI with the best of the three baselines and name it."""
+    dashboard = {m["metric_name"]: m for m in client.get("/api/dashboard").json()["metrics_summary"]}
+    comparison = {m["metric_name"]: m for m in client.get("/api/plans/comparison").json()["comparisons"]}
+    assert dashboard.keys() == comparison.keys()
+    for name, metric in comparison.items():
+        dash = dashboard[name]
+        for field in ("baseline_value", "optimized_value", "delta", "baseline_name", "baseline_values"):
+            assert dash[field] == metric[field], (name, field)
+        assert metric["baseline_name"] in ("siloed", "priority_first", "round_robin")
+        values = metric["baseline_values"].values()
+        best = max(values) if metric["higher_is_better"] else min(values)
+        assert metric["baseline_value"] == best
+
+
+def test_critical_counts_share_one_definition(client):
+    """Dashboard critical count = the critical-tasks KPI's total = deferred-critical + done."""
+    data = client.get("/api/dashboard").json()
+    plan = client.get("/api/plans/comparison").json()["optimized_metrics"]
+    assert plan["total_critical_tasks"] == data["tasks"]["critical"]
+    assert plan["critical_tasks_completed"] + plan["deferred_critical_tasks"] == data["tasks"]["critical"]
 
 
 def test_api_tasks_list_and_filters(client):

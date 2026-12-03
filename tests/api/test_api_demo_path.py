@@ -11,6 +11,7 @@ test_api_dataset_switching).
 
 import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,16 @@ def test_demo_plan_has_the_two_walkthrough_examples(client):
     assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04"
     baseline = client.get("/api/plans/latest", params={"plan_type": "baseline"}).json()
     assert "TASK-SNT-009" in baseline["unscheduled_tasks"]
+    # Every baseline gives night 4 to the rail renewal; IBPS moves it to a later night (which
+    # one depends on solver tie-breaks), still before its deadline.
+    baseline_block_of = {st["task_id"]: st["block_id"] for st in baseline["scheduled_tasks"]}
+    assert baseline_block_of["TASK-ENG-010"] == "BLK-CK-NIGHT-04"
+    blocks = {b["block_id"]: b for b in client.get("/api/blocks").json()}
+    task = next(t for t in client.get("/api/tasks").json() if t["task_id"] == "TASK-ENG-010")
+    night_4 = blocks["BLK-CK-NIGHT-04"]
+    renewal_block = blocks[block_of["TASK-ENG-010"]]
+    assert datetime.fromisoformat(renewal_block["start_time"]) >= datetime.fromisoformat(night_4["end_time"])
+    assert datetime.fromisoformat(renewal_block["end_time"]) <= datetime.fromisoformat(task["deadline"])
 
 
 def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
@@ -106,6 +117,8 @@ def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
     PriorityEngine().score_all(tasks)
     evaluator = MetricsEvaluator(tasks, blocks, trains, goods)
     expected = {k.key: fixture_row["optimiser"][k.key] for k in PLAN_KPIS}
+    block_by_id = {b.block_id: b for b in blocks}
+    task_by_id = {t.task_id: t for t in tasks}
     for seed in (1, 7, 23):
         config, _, block_timing = _profile_settings("fixed_windows")
         config.solver_settings = config.solver_settings.model_copy(update={"random_seed": seed})
@@ -117,6 +130,10 @@ def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
         for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
             assert block_of[task_id] == "BLK-KP-NIGHT-05", seed
         assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04", seed
+        # The rail renewal lands on a later night, before its deadline.
+        renewal = block_by_id[block_of["TASK-ENG-010"]]
+        assert renewal.start_time >= block_by_id["BLK-CK-NIGHT-04"].end_time, seed
+        assert renewal.end_time <= task_by_id["TASK-ENG-010"].deadline, seed
 
 
 def test_workspaces_get_their_own_copy_of_the_demo_plans():

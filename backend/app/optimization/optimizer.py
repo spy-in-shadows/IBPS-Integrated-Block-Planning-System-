@@ -28,11 +28,10 @@ from app.domain.models import (
     ReplanTaskChange,
     ReplanDiff,
     SolverDiagnosticReport,
+    is_critical,
 )
 from app.domain.enums import (
     Department,
-    PriorityBand,
-    Severity,
     TaskStatus,
     SolverStatus,
     PlanHorizon,
@@ -632,7 +631,7 @@ class BlockPlanOptimizer:
             critical_bonus_terms = []
             for t_id, is_sch_var in is_scheduled.items():
                 task = self.task_map[t_id]
-                if task.priority_band == PriorityBand.CRITICAL or task.severity == Severity.CRITICAL:
+                if is_critical(task):
                     critical_bonus_terms.append(is_sch_var * obj_weights.critical_completion_bonus)
             if critical_bonus_terms:
                 objective_terms.append(sum(critical_bonus_terms))
@@ -641,7 +640,7 @@ class BlockPlanOptimizer:
             crit_penalty_terms = []
             for t_id, is_sch_var in is_scheduled.items():
                 task = self.task_map[t_id]
-                if task.priority_band == PriorityBand.CRITICAL or task.severity == Severity.CRITICAL:
+                if is_critical(task):
                     crit_penalty_terms.append((1 - is_sch_var) * obj_weights.unscheduled_critical_penalty)
             if crit_penalty_terms:
                 objective_terms.append(-sum(crit_penalty_terms))
@@ -736,7 +735,7 @@ class BlockPlanOptimizer:
             pass1_block_minutes = self._value(solver, total_block_minutes_expr)
             critical_ids = [
                 t for t in is_scheduled
-                if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
+                if is_critical(self.task_map[t])
             ]
             pass1_critical = sum(solver.Value(is_scheduled[t]) for t in critical_ids)
 
@@ -909,12 +908,12 @@ class BlockPlanOptimizer:
                 val_crit_bonus = sum(
                     solver.Value(is_scheduled[t]) * obj_weights.critical_completion_bonus
                     for t in is_scheduled
-                    if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
+                    if is_critical(self.task_map[t])
                 )
                 val_crit_pen = sum(
                     (1 - solver.Value(is_scheduled[t])) * obj_weights.unscheduled_critical_penalty
                     for t in is_scheduled
-                    if self.task_map[t].priority_band == PriorityBand.CRITICAL or self.task_map[t].severity == Severity.CRITICAL
+                    if is_critical(self.task_map[t])
                 )
                 val_club = sum(solver.Value(extra_var) * obj_weights.clubbing_bonus_per_extra_dept for b, extra_var in extra_depts_list)
                 val_b_hour = self._value(solver, block_hours_expr)
@@ -979,7 +978,7 @@ class BlockPlanOptimizer:
             total_tasks=len(self.tasks),
             scheduled_tasks_count=len(scheduled_tasks),
             unscheduled_tasks_count=len(unscheduled_tasks),
-            total_critical_tasks=sum(1 for t in self.tasks if t.priority_band == PriorityBand.CRITICAL or t.severity == Severity.CRITICAL),
+            total_critical_tasks=sum(1 for t in self.tasks if is_critical(t)),
             critical_tasks_completed=0,
             total_priority_score=sum(t.priority_score or 0.0 for t in self.tasks),
             completed_priority_score=0.0,

@@ -67,12 +67,19 @@ export function ProcessStep({ title, detail }: { title: string; detail: string }
   );
 }
 
-export function SummaryRow({ label, value, detail, title }: { label: string; value: React.ReactNode; detail: string; title?: string }) {
+export function SummaryRow({ label, value, detail, title, detailTone }: {
+  label: string;
+  value: React.ReactNode;
+  detail: string;
+  title?: string;
+  /** Colours the detail as an improvement (positive) or a worse result (negative). */
+  detailTone?: 'positive' | 'negative' | 'neutral';
+}) {
   return (
     <div className="summary-row" title={title}>
       <div>
         <label>{label}</label>
-        <p>{detail}</p>
+        <p className={detailTone ? `change-${detailTone}` : undefined} data-tone={detailTone}>{detail}</p>
       </div>
       <strong>{value}</strong>
     </div>

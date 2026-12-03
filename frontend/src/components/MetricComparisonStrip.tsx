@@ -1,4 +1,6 @@
 import type { MetricDetail } from '../api/types';
+import { changeTone, formatChange, formatMetric } from '../lib/format';
+import { baselineLabel, baselineValuesTitle } from '../lib/metrics';
 
 export function MetricComparisonStrip({ comparisons }: { comparisons: MetricDetail[] }) {
   const keyMetrics = comparisons.filter((m) =>
@@ -7,17 +9,21 @@ export function MetricComparisonStrip({ comparisons }: { comparisons: MetricDeta
 
   return (
     <div className="summary-list">
-      {keyMetrics.map((m) => (
-        <div className="summary-row" key={m.metric_name} title={m.formula ?? undefined}>
-          <div>
-            <label>{m.display_name}</label>
-            <p>Baseline: {m.baseline_value.toFixed(m.unit === '%' ? 1 : 0)}{m.unit} → IBPS: {m.optimized_value.toFixed(m.unit === '%' ? 1 : 0)}{m.unit}</p>
+      {keyMetrics.map((m) => {
+        const tone = changeTone(m);
+        const title = [m.formula, baselineValuesTitle(m)].filter(Boolean).join('\n\n');
+        return (
+          <div className="summary-row" key={m.metric_name} title={title || undefined} data-metric={m.metric_name}>
+            <div>
+              <label>{m.display_name}{m.higher_is_better ? '' : ' (lower is better)'}</label>
+              <p>
+                <span className="baseline-label">{baselineLabel(m)}</span>: {formatMetric(m.baseline_value, m.unit)} → IBPS: {formatMetric(m.optimized_value, m.unit)}
+              </p>
+            </div>
+            <strong className={`mono change-${tone}`} data-tone={tone}>{formatChange(m)}</strong>
           </div>
-          <strong className="mono" style={{ color: m.percentage_change >= 0 ? 'var(--ink)' : 'var(--accent)' }}>
-            {m.percentage_change >= 0 ? '+' : ''}{m.percentage_change.toFixed(1)}%
-          </strong>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

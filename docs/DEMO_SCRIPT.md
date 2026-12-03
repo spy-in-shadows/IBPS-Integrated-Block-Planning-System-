@@ -78,8 +78,9 @@ The two examples you will point at (`tests/api/test_api_demo_path.py` checks bot
   possible block is that night's, `BLK-CK-NIGHT-04`. The rail renewal `TASK-ENG-010` on the same section is ready the
   same night and comes first in every greedy queue; the two together need more crew and time than one night
   possession has. All three baselines give `BLK-CK-NIGHT-04` to the rail renewal and leave `TASK-SNT-009`
-  unscheduled. IBPS does `TASK-SNT-009` that night and moves the rail renewal to the next night, still before its
-  deadline.
+  unscheduled. IBPS does `TASK-SNT-009` that night and moves the rail renewal to a later night, before its
+  deadline (which night can differ between runs; the test checks that it starts after `BLK-CK-NIGHT-04` and ends
+  before the deadline).
 
 ## Walkthrough
 
@@ -112,11 +113,11 @@ Point at the synthetic-data badge: this is a prototype on synthetic data, and a 
    > same section. IBPS waits for the night when all three are ready and serves them with one."
 
 2. Sidebar: **Schedule Planning**. In **Planner Review & Approval**, find **`TASK-SNT-009`** in
-   **`BLK-CK-NIGHT-04`**. The **Baseline Plan** card above shows the siloed plan's one unscheduled task: this one.
+   **`BLK-CK-NIGHT-04`**. The **Siloed Departments Baseline Plan** card above shows the siloed plan's one unscheduled task: this one.
 
    > "This point machine can only be done on one night. A greedy planner fills that night with the rail renewal
    > that comes first in its queue, and the critical task is left out. IBPS sees the whole week, so it does the
-   > point machine that night and moves the rail renewal to the next night, still before its deadline."
+   > point machine that night and moves the rail renewal to a later night, before its deadline."
 
 ### [2:30–3:20] The headline result (slide 4)
 

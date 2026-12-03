@@ -6,9 +6,9 @@ import { MetricComparisonStrip } from '../components/MetricComparisonStrip';
 import { Page, PageHeader, SummaryRow } from '../components/layout';
 import { Card, CardHeader, DeptBadge, ErrorState, HeroMetric, InsightList, Loader, MetricStrip, PriorityBadge, StatusBadge, SystemIndicators, UtilBar } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
-import { formatDateTime, formatHorizon, formatTime, possessionDeltaDetail } from '../lib/format';
+import { formatDateTime, formatHorizon, formatTime } from '../lib/format';
 import { humanizeDefect } from '../lib/labels';
-import { buildInsights, DEFERRED_RISK_FORMULA, getMetricItem, mergeMetrics, metricValue, TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
+import { buildInsights, changeVsBaseline, DEFERRED_RISK_FORMULA, getMetricItem, mergeMetrics, metricValue, TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
 
 export default function DashboardPage() {
   const state = useAsync(() =>
@@ -31,6 +31,10 @@ export default function DashboardPage() {
   const metrics = mergeMetrics(dashboard.metrics_summary, comparison.comparisons);
   const trackAvail = metrics.find((m) => m.metric_name === 'track_availability_pct');
   const deferredRisk = metrics.find((m) => m.metric_name === 'deferred_risk_pct');
+  const blockHours = metrics.find((m) => m.metric_name === 'total_block_hours');
+  const trackChange = trackAvail && changeVsBaseline(trackAvail);
+  const riskChange = deferredRisk && changeVsBaseline(deferredRisk);
+  const hoursChange = blockHours && changeVsBaseline(blockHours);
   const trainDisruptions = metricValue(comparison.optimized_metrics, 'train_conflicts_count', 'train_conflict_count');
 
   const secondaryMetricItems = [
@@ -60,11 +64,11 @@ export default function DashboardPage() {
           <div title={trackAvail?.formula ?? TRACK_AVAILABILITY_FORMULA}>
             <HeroMetric
               label="Track Availability"
-              value={trackAvail ? trackAvail.optimized_value.toFixed(1) : 'NA'}
+              value={trackAvail ? trackAvail.optimized_value.toFixed(2) : 'NA'}
               unit={trackAvail ? '%' : undefined}
-              caption={trackAvail
-                ? `${trackAvail.delta >= 0 ? '+' : ''}${trackAvail.delta.toFixed(1)} pts vs baseline (${trackAvail.baseline_value.toFixed(1)}%)`
-                : 'Generate a plan to measure availability'}
+              caption={trackChange ? trackChange.text : 'Generate a plan to measure availability'}
+              captionTone={trackChange?.tone}
+              captionTitle={trackChange?.title}
             />
             <p className="metric-formula">{trackAvail?.formula ?? TRACK_AVAILABILITY_FORMULA}</p>
           </div>
@@ -73,9 +77,9 @@ export default function DashboardPage() {
               label="Deferred Maintenance Risk"
               value={deferredRisk ? deferredRisk.optimized_value.toFixed(1) : 'NA'}
               unit={deferredRisk ? '%' : undefined}
-              caption={deferredRisk
-                ? `${deferredRisk.delta >= 0 ? '+' : ''}${deferredRisk.delta.toFixed(1)} pts vs baseline (${deferredRisk.baseline_value.toFixed(1)}%), lower is better`
-                : 'Generate a plan to measure deferred risk'}
+              caption={riskChange ? `${riskChange.text}, lower is better` : 'Generate a plan to measure deferred risk'}
+              captionTone={riskChange?.tone}
+              captionTitle={riskChange?.title}
             />
             <p className="metric-formula">{deferredRisk?.formula ?? DEFERRED_RISK_FORMULA}</p>
           </div>
@@ -87,16 +91,23 @@ export default function DashboardPage() {
 
       <div className="two-col wide-left">
         <Card>
-          <CardHeader title="Headline Plan Comparison" sub="Optimized IBPS plan outcomes vs departmental baseline" />
+          <CardHeader title="Headline Plan Comparison" sub="IBPS against the best of three greedy baselines on each measure (hover a row to see which baseline); synthetic data" />
           <MetricComparisonStrip comparisons={comparison.comparisons} />
         </Card>
         <Card>
           <CardHeader title="Operating Summary" sub={`Planning horizon: ${formatHorizon(dashboard.last_plan_generated_at)}`} />
           <div className="summary-list">
             <SummaryRow label="Maintenance tasks" value={dashboard.tasks.total} detail={`${dashboard.tasks.scheduled_optimized} scheduled by IBPS`} />
-            <SummaryRow label="Critical / High priority" value={`${dashboard.tasks.critical} / ${dashboard.tasks.high}`} detail="Priority tasks in active dataset" />
+            <SummaryRow label="Critical tasks" value={dashboard.tasks.critical} detail="CRITICAL priority band or CRITICAL severity (same rule as Critical Defects Cleared)" />
+            <SummaryRow label="High priority tasks" value={dashboard.tasks.high} detail="HIGH priority band, not critical" />
             <SummaryRow label="Available blocks" value={dashboard.blocks.available} detail={`${dashboard.blocks.used_optimized} used in optimized plan`} />
-            <SummaryRow label="Possession hours" value={`${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} hrs`} detail={possessionDeltaDetail(dashboard.blocks.total_possession_hours_baseline, dashboard.blocks.total_possession_hours_optimized)} />
+            <SummaryRow
+              label="Possession hours"
+              value={`${dashboard.blocks.total_possession_hours_optimized.toFixed(1)} hrs`}
+              detail={hoursChange ? `${hoursChange.text}, lower is better` : 'Generate a plan to compare possession hours'}
+              detailTone={hoursChange?.tone}
+              title={hoursChange?.title}
+            />
           </div>
         </Card>
       </div>

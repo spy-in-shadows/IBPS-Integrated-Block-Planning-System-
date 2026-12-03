@@ -7,8 +7,8 @@ import { Page, PageHeader } from '../components/layout';
 import TradeoffChart from '../components/TradeoffChart';
 import { Card, CardHeader, EmptyState, ErrorState, Loader, SystemIndicators } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
-import { formatMetric, formatRelative } from '../lib/format';
-import { BASELINE_SHORT_NAMES, baselineValuesTitle } from '../lib/metrics';
+import { changeTone, formatChange, formatMetric, formatRelativeChange } from '../lib/format';
+import { baselineLabel, baselineName, baselineValuesTitle } from '../lib/metrics';
 
 export default function ComparisonPage() {
   const state = useAsync(fetchPlanComparison);
@@ -18,12 +18,9 @@ export default function ComparisonPage() {
   if (state.error || !state.data) return <ErrorState message={state.error ?? 'Plan comparison unavailable'} />;
 
   const comparison = state.data;
-  const favorable = comparison.comparisons.filter((metric) => (
-    metric.higher_is_better ? metric.delta > 0 : metric.delta < 0
-  ));
-  const unfavorable = comparison.comparisons.filter((metric) => (
-    metric.higher_is_better ? metric.delta < 0 : metric.delta > 0
-  ));
+  const favorable = comparison.comparisons.filter((metric) => changeTone(metric) === 'positive');
+  const unfavorable = comparison.comparisons.filter((metric) => changeTone(metric) === 'negative');
+  const baselineCount = comparison.baselines.length || Object.keys(comparison.comparisons[0]?.baseline_values ?? {}).length || 1;
   const groupedMetrics = [
     {
       title: 'Maintenance outcomes',
@@ -47,7 +44,7 @@ export default function ComparisonPage() {
       <PageHeader
         eyebrow="Evidence workspace"
         title="Plan comparison"
-        subtitle="A transparent baseline comparison of fragmented departmental scheduling versus the integrated IBPS recommendation."
+        subtitle="IBPS against the best of three greedy baselines on each measure, on the active synthetic dataset."
         right={<SystemIndicators />}
       />
 
@@ -69,8 +66,8 @@ export default function ComparisonPage() {
       <div className="comparison-meta-grid">
         <Card className="comparison-plan-card baseline-card">
           <div className="plan-card-topline"><span className="plan-dot baseline-dot" /> Reference case</div>
-          <h3>Strongest greedy baseline</h3>
-          <p>Best of {comparison.baselines.length || 1} first-fit baselines on each measure; the stored plan below is the siloed one.</p>
+          <h3>Best of {baselineCount} greedy baselines</h3>
+          <p>On each measure, the best value of the {baselineCount} first-fit baselines (hover a value to see which one supplied it). The stored plan below is the siloed departments baseline.</p>
           <div className="plan-id mono">{comparison.baseline_plan_id}</div>
         </Card>
         <Card className="comparison-plan-card ibps-card">
@@ -81,21 +78,21 @@ export default function ComparisonPage() {
         </Card>
         <Card className="comparison-verdict-card">
           <div className="plan-card-topline"><InfoIcon size={14} /> How to read this</div>
-          <p>Green means the metric moved in its intended direction. Amber means the improvement came with an operational trade-off worth reviewing.</p>
+          <p>Green means the metric moved in its intended direction (a fall counts as an improvement for lower-is-better measures). Amber means IBPS is worse than the best baseline on that measure. % measures change in percentage points (pts).</p>
           <div className="verdict-footnote"><CheckCircle2 size={14} /> Human approval remains required</div>
         </Card>
       </div>
 
       <Card className="comparison-matrix-card">
-        <CardHeader title="Full KPI comparison" sub="Every metric returned by the planning service, with the strongest baseline's value (named under it), IBPS value, absolute movement, and relative change." />
+        <CardHeader title="Full KPI comparison" sub="Every metric returned by the planning service: the best of the baselines on it (the one that supplied it is named under the value), IBPS, the change (percentage points for % measures) and, for counts and hours, the relative change." />
         <div className="comparison-table-wrap">
           <table className="comparison-table">
             <thead>
               <tr>
                 <th>Measure</th>
-                <th>Strongest baseline</th>
+                <th>Best of {baselineCount} baselines</th>
                 <th>IBPS</th>
-                <th>Movement</th>
+                <th>Change</th>
                 <th>Relative change</th>
                 <th>Assessment</th>
               </tr>
@@ -136,8 +133,8 @@ export default function ComparisonPage() {
             {favorable.map((metric) => (
               <div className="comparison-signal positive" key={metric.metric_name}>
                 <TrendingUp size={16} />
-                <div><strong>{metric.display_name}</strong><span>{formatMetric(metric.optimized_value, metric.unit)} versus {formatMetric(metric.baseline_value, metric.unit)} baseline</span></div>
-                <b>{formatRelative(metric.percentage_change)}</b>
+                <div><strong>{metric.display_name}</strong><span title={baselineValuesTitle(metric)}>{formatMetric(metric.optimized_value, metric.unit)} versus {formatMetric(metric.baseline_value, metric.unit)}, {baselineLabel(metric)} ({baselineName(metric.baseline_name)})</span></div>
+                <b>{formatChange(metric)}</b>
               </div>
             ))}
           </div>
@@ -148,8 +145,8 @@ export default function ComparisonPage() {
             {unfavorable.length === 0 ? <EmptyState label="No adverse movement detected in this comparison." /> : unfavorable.map((metric) => (
               <div className="comparison-signal caution" key={metric.metric_name}>
                 <TrendingDown size={16} />
-                <div><strong>{metric.display_name}</strong><span>{formatMetric(metric.optimized_value, metric.unit)} versus {formatMetric(metric.baseline_value, metric.unit)} baseline</span></div>
-                <b>{formatRelative(metric.percentage_change)}</b>
+                <div><strong>{metric.display_name}</strong><span title={baselineValuesTitle(metric)}>{formatMetric(metric.optimized_value, metric.unit)} versus {formatMetric(metric.baseline_value, metric.unit)}, {baselineLabel(metric)} ({baselineName(metric.baseline_name)})</span></div>
+                <b>{formatChange(metric)}</b>
               </div>
             ))}
           </div>
@@ -168,9 +165,8 @@ export default function ComparisonPage() {
 }
 
 function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
-  const unchanged = metric.delta === 0;
-  const favorable = !unchanged && (metric.higher_is_better ? metric.delta > 0 : metric.delta < 0);
-  const movement = metric.delta === 0 ? 'No movement' : `${metric.delta > 0 ? '+' : ''}${formatMetric(metric.delta, metric.unit)}`;
+  const tone = changeTone(metric);
+  const relative = formatRelativeChange(metric);
   return (
     <tr data-metric={metric.metric_name}>
       <td title={metric.formula ?? undefined}>
@@ -180,12 +176,12 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
       </td>
       <td className="mono" title={baselineValuesTitle(metric)}>
         {formatMetric(metric.baseline_value, metric.unit)}
-        {metric.baseline_name && <span className="metric-subtext">{BASELINE_SHORT_NAMES[metric.baseline_name] ?? metric.baseline_name}</span>}
+        <span className="metric-subtext">{baselineName(metric.baseline_name)}</span>
       </td>
       <td className="mono ibps-value">{formatMetric(metric.optimized_value, metric.unit)}</td>
-      <td className={`mono movement ${favorable ? 'positive-text' : 'caution-text'}`}>{movement}</td>
-      <td className={`mono movement ${favorable ? 'positive-text' : 'caution-text'}`}>{formatRelative(metric.percentage_change)}</td>
-      <td><span className={`assessment ${unchanged ? 'assessment-stable' : favorable ? 'assessment-positive' : 'assessment-caution'}`}>{unchanged ? 'Stable' : favorable ? 'Favorable' : 'Review trade-off'}</span></td>
+      <td className={`mono movement change-${tone}`} data-tone={tone}>{tone === 'neutral' ? 'No change' : formatChange(metric)}</td>
+      <td className={`mono movement change-${tone}`}>{relative ?? 'n/a (pts)'}</td>
+      <td><span className={`assessment ${tone === 'neutral' ? 'assessment-stable' : tone === 'positive' ? 'assessment-positive' : 'assessment-caution'}`}>{tone === 'neutral' ? 'Stable' : tone === 'positive' ? 'Favorable' : 'Review trade-off'}</span></td>
     </tr>
   );
 }

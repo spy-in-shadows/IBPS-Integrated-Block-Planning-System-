@@ -12,10 +12,10 @@ from app.schemas.common import MetricDetail
 class TaskDashboardSummary(BaseModel):
     """Aggregate statistics of maintenance tasks."""
     total: int = Field(..., description="Total maintenance tasks in active scope")
-    critical: int = Field(..., description="Number of CRITICAL priority band tasks")
-    high: int = Field(..., description="Number of HIGH priority band tasks")
-    medium: int = Field(..., description="Number of MEDIUM priority band tasks")
-    routine: int = Field(..., description="Number of ROUTINE priority band tasks")
+    critical: int = Field(..., description="Critical tasks: CRITICAL priority band or CRITICAL severity")
+    high: int = Field(..., description="HIGH priority band tasks that are not critical")
+    medium: int = Field(..., description="MEDIUM priority band tasks that are not critical")
+    routine: int = Field(..., description="ROUTINE priority band tasks that are not critical")
     scheduled_baseline: int = Field(..., description="Tasks scheduled by siloed baseline")
     scheduled_optimized: int = Field(..., description="Tasks scheduled by CP-SAT optimizer")
     unscheduled_optimized: int = Field(..., description="Tasks left unscheduled by CP-SAT")

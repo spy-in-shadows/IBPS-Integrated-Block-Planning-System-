@@ -43,6 +43,16 @@ def test_balanced_profile_chooses_block_timing_and_saves_hours_vs_fixed_windows(
     assert flexible["metrics"]["total_block_hours"] == 20.5
     assert flexible["metrics"]["total_block_hours"] < fixed["metrics"]["total_block_hours"]
 
+    # README "Flexible block timing vs fixed windows", demo fixture columns: same 28 tasks,
+    # so the same priority score; fixed windows match the benchmark's demo-fixture row.
+    for plan in (fixed, flexible):
+        assert plan["metrics"]["scheduled_tasks_count"] == 28
+        assert plan["metrics"]["critical_tasks_completed"] == 7
+        assert plan["metrics"]["multi_department_clubbed_blocks_count"] == 5
+        assert round(plan["metrics"]["priority_score_completion_pct"], 1) == 98.7
+    assert round(fixed["metrics"]["track_availability_pct"], 2) == 87.84
+    assert round(flexible["metrics"]["track_availability_pct"], 2) == 93.07
+
     # pure_csp has no objective to size blocks by: whole windows.
     assert _optimize(client, "pure_csp")["block_timing"] == "fixed"
 

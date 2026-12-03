@@ -505,7 +505,7 @@ function GeneratedPlanResult({
           View Generated Schedule <ArrowRight size={14} />
         </button>
         <button type="button" className="secondary-action" onClick={() => navigate('/comparison')}>
-          Compare With Baseline
+          Compare With Best of 3 Baselines
         </button>
         <button type="button" className="secondary-action" onClick={() => navigate('/tasks')}>
           Review Workbank

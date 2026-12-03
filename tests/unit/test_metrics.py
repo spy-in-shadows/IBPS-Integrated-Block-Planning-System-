@@ -289,3 +289,29 @@ def test_deferred_risk_hand_computed_three_task_example():
     assert risk.baseline_value == 100.0 and risk.optimized_value == 87.5
     assert risk.improvement_pct == 12.5
     assert by_name["deferred_critical_tasks"].higher_is_better is False
+
+
+def test_critical_tasks_kpi_uses_the_one_critical_definition():
+    """Critical = CRITICAL priority band or CRITICAL severity, the rule of deferred risk.
+
+    A high score alone does not make a task critical, so "Critical tasks done" and
+    "Critical tasks deferred" always add up to the same total.
+    """
+    from app.domain.enums import PriorityBand
+    from app.domain.models import is_critical
+
+    blocks = [_block("BLK", "A", 0, 48, 3)]
+    by_band = _task("BAND", 60).model_copy(update={"priority_band": PriorityBand.CRITICAL, "severity": Severity.MINOR})
+    by_severity = _task("SEV", 60).model_copy(update={"priority_band": PriorityBand.MEDIUM, "severity": Severity.CRITICAL})
+    high_score = _task("SCORE", 60).model_copy(update={
+        "priority_score": 95.0, "priority_band": PriorityBand.HIGH, "severity": Severity.MAJOR,
+    })
+    tasks = [by_band, by_severity, high_score]
+    assert [is_critical(t) for t in tasks] == [True, True, False]
+
+    scheduled = [ScheduledTask(task_id="BAND", block_id="BLK", scheduled_start=T0, scheduled_end=T0 + timedelta(hours=1))]
+    m = MetricsEvaluator(tasks, blocks, [], []).evaluate_plan(_plan(scheduled))
+    assert m.total_critical_tasks == 2
+    assert m.critical_tasks_completed == 1
+    assert m.deferred_critical_tasks == 1
+    assert compute_deferred_risk(tasks, ["BAND"], blocks)[2] == m.deferred_critical_tasks
