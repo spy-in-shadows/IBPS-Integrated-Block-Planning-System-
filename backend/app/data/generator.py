@@ -263,7 +263,8 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
          CRIT, 94, 92, 9, 80, 2, ["DAC_CALIBRATOR"], 0, 2, 90),
         ("TASK-TRD-003", T, "OHE-CK-405", "INSULATOR", "CSTM-KYN", "KM 16/1", "PORCELAIN_INSULATOR_FLASH_MARK",
          MAJ, 70, 65, 2, 75, 2, ["LADDER_TROLLEY"], 0, 6, 80),
-        ("TASK-ENG-003B", E, "TRK-CK-015", "RAIL_TRACK", "CSTM-KYN", "KM 15/1-15/6", "ROUTINE_SLEEPER_INSPECTION",
+        # Routine Engineering work near Kalyan (KM 50-54), where no other department has work.
+        ("TASK-ENG-003B", E, "TRK-CK-051", "RAIL_TRACK", "CSTM-KYN", "KM 51/1-51/6", "ROUTINE_SLEEPER_INSPECTION",
          ROUT, 30, 25, 0, 90, 4, ["STANDARD_TOOLS"], 0, 6, 40),
         # Section KM 30-40: Engineering, S&T and TRD all need it.
         ("TASK-ENG-007", E, "TRK-CK-032", "EXPANSION_JOINT", "CSTM-KYN", "KM 32/8", "SWITCH_EXPANSION_JOINT_GAP_ADJUSTMENT",

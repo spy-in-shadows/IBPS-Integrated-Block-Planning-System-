@@ -54,7 +54,6 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from app.config import (
-    BENCHMARK_SEARCH_WORKERS,
     BLOCK_TIMING_FIXED,
     MAX_WORK_SLACK_PCT,
     WORK_SLACK_CHOICES_PCT,
@@ -81,7 +80,7 @@ DEFAULT_SCENARIOS = 100
 DEFAULT_SEED = 42
 DEFAULT_TASKS = 60
 DEFAULT_CORRIDORS = 6
-DEFAULT_WORKERS = BENCHMARK_SEARCH_WORKERS
+DEFAULT_WORKERS = 8
 DEFAULT_TIME_LIMIT_SECONDS = 120.0
 DEFAULT_SLACKS: Tuple[float, ...] = WORK_SLACK_CHOICES_PCT
 TRADEOFF_FILE = "tradeoff.json"

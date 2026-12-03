@@ -19,7 +19,7 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Deferred maintenance risk (%; lower is better) | 1.8 | 1.7 | 0.1 to 3.9 | **0.9** | 0.6 | 0.0 to 3.4 | -0.9 pts | -2.5 to +0.2 | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 32.4 | 29.4 to 35.8 | **33.0** | 33.0 | 29.4 to 36.6 | +0.4 pts | -2.1 to +3.1 | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 96.3 | 91.9 to 99.7 | **98.1** | 98.7 | 93.8 to 100.0 | +1.8 pts | -0.4 to +5.5 | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **3.170** | 3.117 | 2.740 to 3.861 | +3.167 s | +2.737 to +3.858 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.003 | **3.187** | 3.181 | 2.735 to 3.812 | +3.184 s | +2.732 to +3.810 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
@@ -50,7 +50,7 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Deferred maintenance risk (%; lower is better) | 4.8 | 2.0 | 2.3 | **0.9** | 16 / 59 / 25 |
 | Block time utilisation (%; higher is better) | 32.2 | 31.7 | 31.8 | **33.0** | 58 / 19 / 23 |
 | Priority score fulfilled (%; higher is better) | 94.3 | 95.8 | 95.4 | **98.1** | 21 / 56 / 23 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.170** | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.187** | n/a (timing) |
 
 #### Illustrative scenario: demo fixture
 
@@ -65,4 +65,4 @@ The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows
 | Deferred maintenance risk | 1.6% | 1.6% | 1.6% | 1.6% | **0.9%** | -0.7 pts |
 | Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
 | Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
-| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **3.659 s** | +3.658 s |
+| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **2.699 s** | +2.698 s |

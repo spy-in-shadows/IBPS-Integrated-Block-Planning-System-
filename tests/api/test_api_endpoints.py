@@ -246,6 +246,8 @@ def test_api_dataset_switching(client):
     assert data["active_dataset"] == "full_dataset"
     assert data["task_count"] == 200
     assert data["corridor_count"] == 12
+    # Only the demo fixture's plan uses fixed windows; the full dataset keeps the default profile.
+    assert client.get("/api/plans/latest").json()["block_timing"] == "flexible"
 
     # 2. Check tasks list on full dataset
     res_tasks = client.get("/api/tasks")

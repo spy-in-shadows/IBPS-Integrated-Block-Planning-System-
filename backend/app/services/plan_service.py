@@ -17,7 +17,6 @@ from app.core.clock import now_ist, to_ist_optional
 from app.domain.models import BlockPlan, BlockWindow, GoodsForecast, MaintenanceTask, PlanAuditEntry, TrainMovement
 from app.domain.enums import PlanHorizon, PlanStatus
 from app.config import (
-    BENCHMARK_SEARCH_WORKERS,
     BLOCK_TIMING_FIXED,
     BLOCK_TIMING_FLEXIBLE,
     AppConfig,
@@ -81,13 +80,6 @@ def _profile_settings(objective_profile: str) -> Tuple[AppConfig, bool, str]:
         block_timing = BLOCK_TIMING_FIXED
     else:
         block_timing = BLOCK_TIMING_FLEXIBLE
-    if objective_profile == "fixed_windows":
-        # "Fixed Windows (benchmark settings)" also searches like the benchmark: the same
-        # worker count in deterministic mode, so the same data gives the same plan on every
-        # run (on the demo fixture, the plan in results/benchmark.md). Weights unchanged.
-        cfg.solver_settings = cfg.solver_settings.model_copy(
-            update={"deterministic_search": True, "num_search_workers": BENCHMARK_SEARCH_WORKERS}
-        )
     return cfg, enable_obj, block_timing
 
 

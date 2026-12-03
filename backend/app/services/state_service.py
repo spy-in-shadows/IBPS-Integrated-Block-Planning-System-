@@ -18,11 +18,13 @@ objects built directly (tests, CLI) have no store and stay memory-only.
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+import hashlib
 import logging
 import re
 import threading
 import time
+import uuid
 
 from app.domain.models import (
     MaintenanceTask,
@@ -31,6 +33,8 @@ from app.domain.models import (
     GoodsForecast,
     BlockPlan,
 )
+from app.core.clock import now_ist
+from app.config import settings
 from app.domain.enums import PlanHorizon
 from app.data.generator import get_demo_fixture_data, generate_full_synthetic_dataset
 from app.scoring.priority_engine import PriorityEngine
@@ -47,6 +51,45 @@ from app.adapters.synthetic import (
 from app.db.store import StoredWorkspace, WorkspaceMeta, WorkspaceStore, get_store
 
 logger = logging.getLogger("ibps.state")
+
+
+# ---------------------------------------------------------------------------
+# Initial plans of the built-in datasets, shared by all workspaces of this process
+# ---------------------------------------------------------------------------
+
+_CACHEABLE_DATASETS = ("demo_fixture", "full_dataset")
+_INITIAL_PLAN_CACHE: Dict[str, Tuple[BlockPlan, BlockPlan]] = {}
+_INITIAL_PLAN_CACHE_LOCK = threading.Lock()
+
+
+def _initial_plans_key(scope, trains, goods, config, block_timing) -> str:
+    """Fingerprint of everything the initial plans depend on: data, horizon and solver settings."""
+    digest = hashlib.sha256()
+    for item in (*scope.tasks, *scope.blocks, *trains, *goods):
+        digest.update(item.model_dump_json().encode())
+    digest.update(f"{scope.start}|{scope.end}|{block_timing}".encode())
+    digest.update((config or settings).model_dump_json().encode())
+    return digest.hexdigest()
+
+
+def _with_fresh_id(plan: BlockPlan) -> BlockPlan:
+    prefix = plan.plan_id.rsplit("-", 1)[0]
+    return plan.model_copy(
+        deep=True, update={"plan_id": f"{prefix}-{uuid.uuid4().hex[:6].upper()}", "generated_at": now_ist()}
+    )
+
+
+def _cached_initial_plans(key: str) -> Optional[Tuple[BlockPlan, BlockPlan]]:
+    with _INITIAL_PLAN_CACHE_LOCK:
+        cached = _INITIAL_PLAN_CACHE.get(key)
+    if cached is None:
+        return None
+    return _with_fresh_id(cached[0]), _with_fresh_id(cached[1])
+
+
+def _store_initial_plans(key: str, baseline: BlockPlan, optimized: BlockPlan) -> None:
+    with _INITIAL_PLAN_CACHE_LOCK:
+        _INITIAL_PLAN_CACHE[key] = (baseline.model_copy(deep=True), optimized.model_copy(deep=True))
 
 
 class StateService:
@@ -221,22 +264,12 @@ class StateService:
         Both cover the default WEEKLY horizon (7 days from midnight of the first block's day).
 
         On the demo fixture the optimized plan uses the "fixed_windows" profile (balanced
-        weights, whole-window possessions, the benchmark's deterministic search), so the
-        screens show the numbers of the benchmark's demo-fixture row without a manual step.
+        weights, whole-window possessions: the benchmark's setting), so the screens show the
+        numbers of the benchmark's demo-fixture row without a manual step. Every optimal plan
+        of the fixture has the same KPIs, so this does not depend on the solver's tie-breaks.
         Other datasets keep the default profile (flexible block timing).
         """
         scope = scope_for_horizon(self.tasks, self.blocks, PlanHorizon.WEEKLY)
-        evaluator = MetricsEvaluator(scope.tasks, scope.blocks, self.trains, self.goods)
-
-        # 1. Baseline
-        baseline_scheduler = BaselineScheduler(scope.tasks, scope.blocks, self.trains, self.goods)
-        self.baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
-        self.baseline_plan.plan_start, self.baseline_plan.horizon_end = scope.start, scope.end
-        evaluator.evaluate_plan(self.baseline_plan)
-        if self.baseline_plan:
-            self.register_plan(self.baseline_plan, tasks=scope.tasks)
-
-        # 2. Optimized
         if self.active_dataset_type == "demo_fixture":
             # Imported here: plan_service imports this module.
             from app.services.plan_service import _profile_settings
@@ -244,14 +277,40 @@ class StateService:
             config, _, block_timing = _profile_settings("fixed_windows")
         else:
             config, block_timing = None, None
+
+        # The built-in datasets are the same for every workspace, so their initial plans are
+        # solved once per process and copied (fresh plan ids) into each new workspace. That
+        # keeps a first visit fast. Uploaded data is always solved.
+        cache_key = None
+        if self.active_dataset_type in _CACHEABLE_DATASETS:
+            cache_key = _initial_plans_key(scope, self.trains, self.goods, config, block_timing)
+            cached = _cached_initial_plans(cache_key)
+            if cached is not None:
+                baseline, optimized = cached
+                self.baseline_plan = self.register_plan(baseline, tasks=scope.tasks)
+                self.optimized_plan = self.register_plan(optimized, tasks=scope.tasks, make_active=True)
+                return
+
+        evaluator = MetricsEvaluator(scope.tasks, scope.blocks, self.trains, self.goods)
+
+        # 1. Baseline
+        baseline_scheduler = BaselineScheduler(scope.tasks, scope.blocks, self.trains, self.goods)
+        self.baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
+        self.baseline_plan.plan_start, self.baseline_plan.horizon_end = scope.start, scope.end
+        evaluator.evaluate_plan(self.baseline_plan)
+
+        # 2. Optimized
         optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, self.trains, self.goods, config=config)
         self.optimized_plan = optimizer.solve(
             horizon=PlanHorizon.WEEKLY, enable_objective=True, block_timing=block_timing
         )
         self.optimized_plan.plan_start, self.optimized_plan.horizon_end = scope.start, scope.end
         evaluator.evaluate_plan(self.optimized_plan)
-        if self.optimized_plan:
-            self.register_plan(self.optimized_plan, tasks=scope.tasks, make_active=True)
+
+        if cache_key is not None:
+            _store_initial_plans(cache_key, self.baseline_plan, self.optimized_plan)
+        self.register_plan(self.baseline_plan, tasks=scope.tasks)
+        self.register_plan(self.optimized_plan, tasks=scope.tasks, make_active=True)
 
     def set_user_dataset(
         self,

@@ -22,8 +22,7 @@ class PlanGenerateRequest(BaseModel):
             "Objective weighting profile: 'balanced', 'high_safety', 'high_traffic_penalty', 'fixed_windows', "
             "'pure_csp'. 'balanced', 'high_safety' and 'high_traffic_penalty' use flexible block timing: the "
             "solver chooses when each used block starts and how long it is (15-min grid, at least 1 h, inside a "
-            "gap with no priority-1 train). 'fixed_windows' (balanced weights, the benchmark's deterministic "
-            "search) and 'pure_csp' possess every used "
+            "gap with no priority-1 train). 'fixed_windows' (balanced weights) and 'pure_csp' possess every used "
             "block for its whole window. All profiles except 'pure_csp' run a second CP-SAT pass that minimises "
             "possession (block) hours while keeping the first-pass objective within work_slack_pct of its value."
         ),

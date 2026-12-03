@@ -2,7 +2,7 @@
   "metadata": {
     "name": "IBPS SIH-26027 Deterministic Demo Fixture",
     "version": "2.0",
-    "created_at": "2026-12-03T11:29:08.709660+05:30",
+    "created_at": "2026-12-03T12:31:11.307163+05:30",
     "description": "Deterministic one-week synthetic demo fixture: 2 corridors, 3 departments, same-section work, a narrow-window critical task, crew limits, precedence, incompatible tasks and an emergency task."
   },
   "tasks": [
@@ -567,11 +567,11 @@
     {
       "task_id": "TASK-ENG-003B",
       "department": "ENGINEERING",
-      "asset_id": "TRK-CK-015",
+      "asset_id": "TRK-CK-051",
       "asset_type": "RAIL_TRACK",
       "corridor_id": "CSTM-KYN",
-      "location": "KM 15/1-15/6",
-      "section_id": "CSTM-KYN:KM010-020",
+      "location": "KM 51/1-51/6",
+      "section_id": "CSTM-KYN:KM050-060",
       "defect_type": "ROUTINE_SLEEPER_INSPECTION",
       "severity": "ROUTINE",
       "criticality": 30.0,

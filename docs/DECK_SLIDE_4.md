@@ -21,7 +21,7 @@ all 100 solved OPTIMAL
 | Block time utilisation | 32.5% | **33.0%** | +0.4 pts | 68 / 3 / 29 |
 | Block-hours (track possession) | 63.1 h | 64.5 h | +1.4 h | 3 / 64 / 33 |
 | Track availability | 82.75% | 82.38% | -0.37 pts | 3 / 64 / 33 |
-| Solve time | 0.003 s | 3.170 s | +3.167 s | n/a |
+| Solve time | 0.003 s | 3.187 s | +3.184 s | n/a |
 
 **Footnote:** Deferred maintenance risk: lower is better. "Best baseline" = the best of siloed departments, global priority-first and department round-robin,
 taken separately for each KPI in each scenario. IBPS runs at the default 0% work slack: it gives up no work to save

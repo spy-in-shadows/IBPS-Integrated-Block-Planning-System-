@@ -5,7 +5,8 @@ Loading the demo fixture (a new workspace, or "Reset to Demo Fixture") generates
 optimized plan with whole-window possessions, the setting the benchmark runs. The
 Comparison page (GET /api/plans/comparison) then shows, KPI for KPI, the numbers of
 "Illustrative scenario: demo fixture" in results/benchmark.md, which docs/DEMO_SCRIPT.md
-quotes. Other datasets keep the default flexible block timing.
+quotes. Other datasets keep the default flexible block timing (test_api_endpoints.py,
+test_api_dataset_switching).
 """
 
 import json
@@ -66,9 +67,10 @@ def test_new_workspace_shows_the_benchmark_fixture_row(client, fixture_row):
 
 
 def test_reset_to_demo_fixture_shows_the_benchmark_fixture_row(client, fixture_row):
-    assert client.post("/api/datasets/switch", json={"dataset_type": "full_dataset"}).status_code == 200
-    # The full dataset keeps the default profile: flexible block timing.
-    assert client.get("/api/plans/latest").json()["block_timing"] == "flexible"
+    # A planner generated another plan (default profile, flexible block timing) ...
+    res = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "balanced"})
+    assert res.status_code == 200 and res.json()["block_timing"] == "flexible"
+    # ... and "Reset to Demo Fixture" brings back the benchmark's plan.
 
     res = client.post("/api/ingest/reset-demo")
     assert res.status_code == 200, res.text
@@ -85,3 +87,42 @@ def test_demo_plan_has_the_two_walkthrough_examples(client):
     assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04"
     baseline = client.get("/api/plans/latest", params={"plan_type": "baseline"}).json()
     assert "TASK-SNT-009" in baseline["unscheduled_tasks"]
+
+
+def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
+    """The screen cannot depend on how the solver breaks ties (it differs between machines):
+    whichever optimal plan CP-SAT finds for the fixture, its KPIs are the benchmark's."""
+    from app.data.generator import get_demo_fixture_data
+    from app.metrics.evaluator import MetricsEvaluator
+    from app.optimization.optimizer import BlockPlanOptimizer
+    from app.scoring.priority_engine import PriorityEngine
+    from app.services.plan_service import _profile_settings
+
+    tasks, blocks, trains, goods, _ = get_demo_fixture_data()
+    PriorityEngine().score_all(tasks)
+    evaluator = MetricsEvaluator(tasks, blocks, trains, goods)
+    expected = {k.key: fixture_row["optimiser"][k.key] for k in PLAN_KPIS}
+    for seed in (1, 7, 23):
+        config, _, block_timing = _profile_settings("fixed_windows")
+        config.solver_settings = config.solver_settings.model_copy(update={"random_seed": seed})
+        plan = BlockPlanOptimizer(tasks, blocks, trains, goods, config=config).solve(block_timing=block_timing)
+        metrics = evaluator.evaluate_plan(plan)
+        assert {k.key: round(float(k.extract(metrics)), 4) for k in PLAN_KPIS} == expected, seed
+        # The two walkthrough examples hold in every optimal plan too.
+        block_of = {st.task_id: st.block_id for st in plan.scheduled_tasks}
+        for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
+            assert block_of[task_id] == "BLK-KP-NIGHT-05", seed
+        assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04", seed
+
+
+def test_workspaces_get_their_own_copy_of_the_demo_plans():
+    a = TestClient(app, headers={WORKSPACE_HEADER: f"demo-path-{uuid.uuid4().hex[:12]}"})
+    b = TestClient(app, headers={WORKSPACE_HEADER: f"demo-path-{uuid.uuid4().hex[:12]}"})
+    plan_a, plan_b = a.get("/api/plans/latest").json(), b.get("/api/plans/latest").json()
+    assert plan_a["plan_id"] != plan_b["plan_id"]
+    assert plan_a["metrics"] == plan_b["metrics"]
+    # A change in one workspace does not reach the other.
+    task_id = plan_a["scheduled_tasks"][0]["task_id"]
+    assert a.post(f"/api/plans/{plan_a['plan_id']}/pin", json={"task_id": task_id}).status_code == 200
+    assert b.get("/api/plans/latest").json()["pinned_assignments"] == {}
+    assert a.get("/api/plans/latest").json()["pinned_assignments"] == {task_id: plan_a["scheduled_tasks"][0]["block_id"]}
