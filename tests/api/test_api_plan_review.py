@@ -6,10 +6,9 @@ pin, unpin and move tasks; moves are checked against candidate feasibility and b
 capacity. Re-optimising keeps every pin as a hard constraint. Every action is logged.
 
 Demo-fixture facts used below hold for the fixed-window plan (objective_profile
-"fixed_windows") at 3% work slack, which each test client generates first (at the default
-0% slack the optimiser fills BLK-KP-ENG-EARLY too, leaving no free block to move into): the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
-empty, and TASK-ENG-002 (scheduled in BLK-KP-NIGHT-02) and the unscheduled TASK-ENG-006
-both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+"fixed_windows", default 0% work slack), which each test client generates first: the
+optimizer leaves BLK-KP-ENG-EARLY (day 1 05:00-07:00, 2 slots, 6 crew) empty, and
+TASK-ENG-002 (scheduled in BLK-KP-NIGHT-05) and the unscheduled TASK-ENG-006 both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
 
 These tests log in for real (P15): the audit-log actor and ``approved_by`` are the
 logged-in planner's name, so each named actor below is a real PLANNER account.
@@ -49,7 +48,7 @@ def client(login):
     login_as("planner")
     res = test_client.post(
         "/api/plans/optimize",
-        json={"horizon": "WEEKLY", "objective_profile": "fixed_windows", "work_slack_pct": 3.0},
+        json={"horizon": "WEEKLY", "objective_profile": "fixed_windows"},
     )
     assert res.status_code == 200, res.text
     return test_client
@@ -70,7 +69,7 @@ def _block_of(plan, task_id):
 
 def _after_created(audit):
     """Every generated plan's log starts with one CREATED entry; return the entries after it."""
-    assert audit[0]["action"] == "CREATED" and audit[0]["after"]["work_slack_pct"] == 3.0
+    assert audit[0]["action"] == "CREATED" and audit[0]["after"]["work_slack_pct"] == 0.0
     assert [e["action"] for e in audit].count("CREATED") == 1
     return audit[1:]
 
@@ -185,8 +184,8 @@ def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
 
 
 def test_move_into_full_block_reports_capacity(client):
-    # Fill BLK-KP-ENG-EARLY (2 slots, 6 crew) with TASK-ENG-002 (3 crew) and TASK-ENG-006 (2 crew),
-    # then try the unscheduled TASK-ENG-HEAVY-009 (4 crew): no slot and not enough crew left.
+    # Fill BLK-KP-ENG-EARLY (2 slots, 6 crew) with TASK-ENG-002 (3 crew, 120 min) and TASK-ENG-006
+    # (2 crew), then try TASK-ENG-011 (4 crew, 120 min): no slot and not enough crew left.
     plan_id = _plan(client)["plan_id"]
     for task_id in (MOVABLE_TASK, UNSCHEDULED_TASK):
         res = client.post(f"/api/plans/{plan_id}/move", json={"task_id": task_id, "new_block_id": FREE_BLOCK})
@@ -194,7 +193,7 @@ def test_move_into_full_block_reports_capacity(client):
 
     res = client.post(
         f"/api/plans/{plan_id}/move",
-        json={"task_id": "TASK-ENG-HEAVY-009", "new_block_id": FREE_BLOCK},
+        json={"task_id": "TASK-ENG-011", "new_block_id": FREE_BLOCK},
     )
     assert res.status_code == 422
     reasons = res.json()["error"]["reasons"]
@@ -202,7 +201,7 @@ def test_move_into_full_block_reports_capacity(client):
     assert any(r.startswith("CREW_CAPACITY_EXCEEDED") for r in reasons)
     assert not any(r.startswith("CORRIDOR_MISMATCH") for r in reasons)  # feasible pair, capacity only
 
-    options = client.get(f"/api/plans/{plan_id}/tasks/TASK-ENG-HEAVY-009/feasible-blocks").json()
+    options = client.get(f"/api/plans/{plan_id}/tasks/TASK-ENG-011/feasible-blocks").json()
     free = next(o for o in options if o["block_id"] == FREE_BLOCK)
     assert not free["feasible"] and free["reasons"] == reasons
 

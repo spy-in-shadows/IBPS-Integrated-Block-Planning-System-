@@ -19,7 +19,7 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Deferred maintenance risk (%; lower is better) | 1.8 | 1.7 | 0.1 to 3.9 | **0.9** | 0.6 | 0.0 to 3.4 | -0.9 pts | -2.5 to +0.2 | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 32.4 | 29.4 to 35.8 | **33.0** | 33.0 | 29.4 to 36.6 | +0.4 pts | -2.1 to +3.1 | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 96.3 | 91.9 to 99.7 | **98.1** | 98.7 | 93.8 to 100.0 | +1.8 pts | -0.4 to +5.5 | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.004 | **3.468** | 3.258 | 2.749 to 6.033 | +3.465 s | +2.747 to +6.029 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **3.170** | 3.117 | 2.740 to 3.861 | +3.167 s | +2.737 to +3.858 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
@@ -50,19 +50,19 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Deferred maintenance risk (%; lower is better) | 4.8 | 2.0 | 2.3 | **0.9** | 16 / 59 / 25 |
 | Block time utilisation (%; higher is better) | 32.2 | 31.7 | 31.8 | **33.0** | 58 / 19 / 23 |
 | Priority score fulfilled (%; higher is better) | 94.3 | 95.8 | 95.4 | **98.1** | 21 / 56 / 23 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.468** | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.170** | n/a (timing) |
 
 #### Illustrative scenario: demo fixture
 
-The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baselines schedule: Siloed departments 17 tasks in 5 blocks; Global priority-first 19 tasks in 6 blocks; Department round-robin 19 tasks in 6 blocks. IBPS schedules 19 tasks in 6 blocks (solver status OPTIMAL). "Change" is IBPS − strongest baseline.
+The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows, 7 critical tasks) that the API and UI load by default, run with the same settings. Baselines schedule: Siloed departments 28 tasks in 11 blocks; Global priority-first 28 tasks in 12 blocks; Department round-robin 28 tasks in 12 blocks. IBPS schedules 28 tasks in 9 blocks (solver status OPTIMAL). "Change" is IBPS − strongest baseline.
 
 | KPI | Siloed departments | Global priority-first | Department round-robin | Strongest baseline | IBPS | Change |
 |---|---:|---:|---:|---:|---:|---:|
-| Critical tasks done | 4 tasks | 4 tasks | 4 tasks | 4 tasks | **4 tasks** | no change |
-| Cross-department clubbed blocks | 2 blocks | 5 blocks | 4 blocks | 5 blocks | **4 blocks** | -1 blocks (-20.0%) |
-| Block-hours (track possession) | 16.0 h | 18.0 h | 18.0 h | 16.0 h | **18.0 h** | +2.0 h (+12.5%) |
-| Track availability | 72.17% | 68.70% | 68.70% | 72.17% | **68.70%** | -3.47 pts |
-| Deferred maintenance risk | 9.4% | 3.1% | 3.1% | 3.1% | **0.8%** | -2.3 pts |
-| Block time utilisation | 48.2% | 52.5% | 51.9% | 52.5% | **53.2%** | +0.7 pts |
-| Priority score fulfilled | 85.2% | 92.9% | 92.9% | 92.9% | **95.9%** | +3.0 pts |
-| Solve time | 0.002 s | 0.001 s | 0.001 s | 0.001 s | **0.956 s** | +0.955 s |
+| Critical tasks done | 6 tasks | 6 tasks | 6 tasks | 6 tasks | **7 tasks** | +1 tasks (+16.7%) |
+| Cross-department clubbed blocks | 0 blocks | 1 blocks | 1 blocks | 1 blocks | **5 blocks** | +4 blocks (+400.0%) |
+| Block-hours (track possession) | 42.0 h | 44.0 h | 44.0 h | 42.0 h | **36.0 h** | -6.0 h (-14.3%) |
+| Track availability | 85.81% | 85.14% | 85.14% | 85.81% | **87.84%** | +2.03 pts |
+| Deferred maintenance risk | 1.6% | 1.6% | 1.6% | 1.6% | **0.9%** | -0.7 pts |
+| Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
+| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
+| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **3.659 s** | +3.658 s |

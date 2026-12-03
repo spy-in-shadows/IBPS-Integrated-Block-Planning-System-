@@ -138,6 +138,32 @@ describe('PlanningPage', () => {
     expect(slackLabel.parentElement).toHaveTextContent('Work Slack3%');
   });
 
+  it('starts on the profile of the loaded plan, so the demo fixture plan is regenerated with Fixed Windows', async () => {
+    // The plan made when the demo fixture loads uses whole-window possessions (benchmark settings).
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan({ block_timing: 'fixed' }),
+    );
+    vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-2', plan_type: 'baseline' }));
+    vi.mocked(plansApi.generateOptimized).mockResolvedValue(plan({ plan_id: 'PLAN-OPT-2', block_timing: 'fixed' }));
+
+    renderPage(<PlanningPage />);
+
+    await waitFor(() => expect(screen.getByLabelText('Objective Profile')).toHaveValue('fixed_windows'));
+    await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0 });
+  });
+
+  it('keeps a profile recorded in the plan audit log', async () => {
+    const created = { timestamp: '2026-12-01T06:00:00Z', actor: 'planner', action: 'CREATED', task_id: null, before: {}, note: null };
+    vi.mocked(plansApi.fetchLatestPlan).mockResolvedValue(
+      plan({ block_timing: 'fixed', audit_log: [{ ...created, after: { objective_profile: 'pure_csp' } }] }),
+    );
+
+    renderPage(<PlanningPage />);
+
+    await waitFor(() => expect(screen.getByLabelText('Objective Profile')).toHaveValue('pure_csp'));
+  });
+
   it('offers the Rolling Block Programme as CSV and PDF for the optimised plan only', async () => {
     vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
       type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan(),

@@ -8,12 +8,30 @@ brackets are stage directions, not results.
 If the benchmark is re-run and its numbers change, update this script and [`docs/DECK_SLIDE_4.md`](DECK_SLIDE_4.md)
 in the same commit.
 
+All data is synthetic: a hand-built fixture and seeded generated scenarios. No live railway system is connected.
+
 ## Before you start
 
 - Open the live site a minute or two early. The API runs on a free hosting plan that sleeps when nobody uses it.
   The first visit shows a **"Waking up the planning server"** screen that explains this and keeps checking
   `/api/health`; the app opens by itself when the server answers. Do not reload.
 - Log in with the planner account (sidebar, **Log in**). Anonymous visitors can look but not change anything.
+- Sidebar: **Data Ingestion & Audit**, then **Reset to Demo Fixture**. Loading the demo fixture also generates its
+  plan with **Fixed Windows (benchmark settings)**, so nothing else has to be chosen: the screens now show the
+  benchmark's demo-fixture row.
+- Sidebar: **Plan Comparison**. Check the **Full KPI comparison** table against the list below (the page may round
+  differently). If a number differs, click **Reset to Demo Fixture** again.
+
+| On screen | Strongest baseline | IBPS |
+|---|---:|---:|
+| Critical Safety Defects Cleared | 6 | 7 |
+| Cross-Department Coordinated Blocks | 1 | 5 |
+| Total Track Possession Hours Used | 42.0 | 36.0 |
+| Track Availability | 85.81% | 87.84% |
+| Deferred Maintenance Risk | 1.6% | 0.9% |
+| Average Block Time Utilization | 34.2% | 39.2% |
+| Priority Score Fulfilled | 95.7% | 98.7% |
+
 - Have this script and slide 4 ([`docs/DECK_SLIDE_4.md`](DECK_SLIDE_4.md)) open.
 - On a phone, the navigation is the scrolling strip at the top of the page.
 
@@ -32,33 +50,75 @@ From the table "IBPS vs the strongest baseline" in `results/benchmark.md`: 100 s
 | Deferred maintenance risk (%; lower is better) | 1.8 | 0.9 | -0.9 pts | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 33.0 | +0.4 pts | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 98.1 | +1.8 pts | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 3.468 | +3.465 s | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 3.170 | +3.167 s | n/a (timing) |
 
 These are IBPS at the default **0% work slack**: it gives up no work to save track time. From the table "Trade-off:
 work slack against track time": at 3% work slack IBPS frees 9.1 h of possession on average (55.4 h) for 3.4 pts of
 priority score (94.7%); at 5% it frees 12.1 h (52.4 h) for 5.6 pts (92.5%).
 
-Demo fixture (the data the app loads, "Illustrative scenario: demo fixture" in `results/benchmark.md`): 21 tasks,
-7 block windows, 4 critical tasks. IBPS schedules 19 tasks in 6 blocks; 18.0 h of possession against 16.0 h for the
-strongest baseline; 68.70% track availability against 72.17%; deferred maintenance risk 0.8% against 3.1%; 4
-cross-department clubbed blocks against 5; block time utilisation 53.2% against 52.5%; priority score fulfilled 95.9%
-against 92.9%; solve time 0.956 s on the benchmark machine.
+Demo fixture (the data the app loads, "Illustrative scenario: demo fixture" in `results/benchmark.md`): one week on
+two corridors, 29 tasks, 17 block windows, 7 critical tasks. The siloed baseline schedules 28 tasks in 11 blocks;
+IBPS schedules 28 tasks in 9 blocks. Against the strongest baseline on each KPI: 7 critical tasks done against 6;
+5 cross-department clubbed blocks against 1; 36.0 h of possession against 42.0 h (-6.0 h); track availability
+87.84% against 85.81%; deferred maintenance risk 0.9% against 1.6%; block time utilisation 39.2% against 34.2%;
+priority score fulfilled 98.7% against 95.7%; solve time 3.659 s on the benchmark machine.
+
+The two examples you will point at (`tests/api/test_api_demo_path.py` checks both on the demo path):
+
+- **Clubbing: `BLK-KP-NIGHT-05`**, the `00:30–04:30` night possession on KYN-PUN, serves the Engineering
+  (`TASK-ENG-002`), S&T (`TASK-SNT-001`) and TRD (`TASK-TRD-001`) requests for the same track section,
+  `KYN-PUN KM 100-110`. Each department's request is ready on a different night, so the siloed baseline books each
+  into its own earliest free night (`BLK-KP-NIGHT-01`, `BLK-KP-NIGHT-03`, `BLK-KP-NIGHT-05`): three possessions of
+  the same section where one is enough.
+- **The critical task greedy planning misses: `TASK-SNT-009`**, a burnt point-machine motor at `CSTM-KYN KM 41/2`.
+  The spare arrives on the fourth day and the temporary clamp is cleared only until the end of that day, so the only
+  possible block is that night's, `BLK-CK-NIGHT-04`. The rail renewal `TASK-ENG-010` on the same section is ready the
+  same night and comes first in every greedy queue; the two together need more crew and time than one night
+  possession has. All three baselines give `BLK-CK-NIGHT-04` to the rail renewal and leave `TASK-SNT-009`
+  unscheduled. IBPS does `TASK-SNT-009` that night and moves the rail renewal to the next night, still before its
+  deadline.
 
 ## Walkthrough
 
-### [0:00–0:40] The problem
+### [0:00–1:30] Open on the Plan Comparison page
 
-> "Engineering, S&T and TRD each ask for their own maintenance blocks. Every block takes the track away from trains.
-> IBPS plans all three departments together, so one possession serves several departments and the railway gives up
-> less track time."
+The app is already on **Plan Comparison** with the demo fixture loaded (see *Before you start*).
 
-Show the **Overview** page. Point at the synthetic-data badge: this is a prototype on synthetic data, and a planner
-always approves the final plan.
+> "Engineering, S&T and TRD each ask for their own maintenance blocks, and every block takes the track away from
+> trains. This is one week of block requests on two corridors, synthetic but built like a real weekly programme.
+> On the left is the best greedy planner on each measure; on the right, IBPS planning all three departments
+> together."
 
-### [0:40–1:40] The headline result (slide 4)
+Read from the **Full KPI comparison** table:
 
-> "We did not test against a weak opponent. On 100 seeded scenarios we ran three greedy baselines and took the best
-> of the three on every KPI separately."
+- **7** critical tasks done against **6**.
+- **5** cross-department clubbed blocks against **1**: one possession, several departments.
+- **36.0 h** of track possession against **42.0 h**, so track availability **87.84%** against **85.81%**.
+- Deferred maintenance risk **0.9%** against **1.6%**; priority score fulfilled **98.7%** against **95.7%**.
+
+> "Less track time, and more of the important work done, in the same week."
+
+Point at the synthetic-data badge: this is a prototype on synthetic data, and a planner always approves the plan.
+
+### [1:30–2:30] The two places where planning together pays
+
+1. Sidebar: **Block Timetable**. Click **`BLK-KP-NIGHT-05`**: Engineering, S&T and TRD work on the same section,
+   `KYN-PUN KM 100-110`, in one night possession.
+
+   > "A siloed planner books each department's request into its own earliest free night: three possessions of the
+   > same section. IBPS waits for the night when all three are ready and serves them with one."
+
+2. Sidebar: **Schedule Planning**. In **Planner Review & Approval**, find **`TASK-SNT-009`** in
+   **`BLK-CK-NIGHT-04`**. The **Baseline Plan** card above shows the siloed plan's one unscheduled task: this one.
+
+   > "This point machine can only be done on one night. A greedy planner fills that night with the rail renewal
+   > that comes first in its queue, and the critical task is left out. IBPS sees the whole week, so it does the
+   > point machine that night and moves the rail renewal to the next night, still before its deadline."
+
+### [2:30–3:20] The headline result (slide 4)
+
+> "One fixture can be built to look good, so we did not stop there. On 100 seeded scenarios we ran three greedy
+> baselines and took the best of the three on every KPI separately."
 
 - Priority score fulfilled rises from **96.3% to 98.1%** (**+1.8 pts**), better in **88** of 100.
 - Deferred maintenance risk falls from **1.8% to 0.9%** (**-0.9 pts**), better in **86** of 100.
@@ -71,43 +131,14 @@ Say the trade-off out loud. Judges trust it more:
 > "At the default setting IBPS gives up no work, so it does more work in about the same track time: **64.5 h**
 > against **63.1 h** for the best baseline (**+1.4 h**), equal in **64** scenarios and worse in **33**. If the
 > planner allows **3%** work slack, IBPS frees **9.1 h** of possession per scenario (**55.4 h**) for **3.4 pts** of
-> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.468 s** on average
+> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.170 s** on average
 > against **0.003 s** for a greedy pass. That is still interactive."
-
-### [1:40–2:20] Load the demo data
-
-1. Sidebar: **Data Ingestion & Audit**, then **Reset to Demo Fixture**.
-2. The message confirms the hand-built fixture is loaded: **21 tasks** on Central Railway corridors. It also has
-   **7 block windows** and **4 critical tasks** (see the Maintenance Workbank and Block Timetable pages).
-
-> "Real inputs come from TMS, SMMS and the timetable through adapters; here we load a hand-built fixture."
-
-### [2:20–3:20] Optimise
-
-1. Sidebar: **Schedule Planning**.
-2. Objective Profile: **Fixed Windows (benchmark settings)**. This is the setting the benchmark uses, so the screen
-   shows the same numbers as `results/benchmark.md`.
-3. Click **Generate Plan**. It runs the siloed baseline and the CP-SAT optimiser.
-
-Read from the **IBPS Optimized Plan** card:
-
-- **19 tasks** scheduled in **6 blocks**, solver status **OPTIMAL**.
-- All **4 critical tasks** done.
-- Priority score fulfilled **95.9%** against **92.9%** for the best baseline; deferred maintenance risk **0.8%**
-  against **3.1%**.
-
-Be honest about the fixture:
-
-> "On this small fixture IBPS keeps two more tasks than the siloed plan, so it needs one more block: **18.0 h** of
-> possession against **16.0 h**, and **4** clubbed blocks against **5**. The track-time gains show across the 100
-> larger scenarios when the planner allows some work slack, not on one small example."
-
-The solve time on screen is measured live; the benchmark machine needed **0.956 s** for this fixture.
 
 ### [3:20–4:20] Review, approve and export
 
-1. Scroll to **Planner Review & Approval**. A planner can pin or move a task; a move into a block that breaks a rule
-   is rejected with the reasons.
+1. Still on **Schedule Planning**, in **Planner Review & Approval**: a planner can pin or move a task; a move into
+   a block that breaks a rule is rejected with the reasons. The profile selector already says **Fixed Windows
+   (benchmark settings)**; clicking **Generate Plan** gives the same numbers.
 2. Click **Mark Reviewed**, then **Approve**. The plan becomes read-only; the audit log records who approved it and when.
 3. On the **IBPS Optimized Plan** card, click **Rolling Block Programme (PDF)**: one row per block and section with
    date, block time, departments, tasks and the approver's name. **Rolling Block Programme (CSV)** and
@@ -117,23 +148,31 @@ The solve time on screen is measured live; the benchmark machine needed **0.956 
 
 ### [4:20–5:00] Close
 
-> "Three departments, one plan. Across 100 scenarios: **1.8 pts** more priority score and half the deferred
-> maintenance risk of the best greedy planner, as many critical tasks done, and a planner who can trade a little
-> work for **9.1 h** less track time. A planner signs off every plan."
+> "Three departments, one plan. On this week: one possession where a siloed plan takes three, and the critical
+> point machine done. Across 100 scenarios: **1.8 pts** more priority score and half the deferred maintenance risk
+> of the best greedy planner, as many critical tasks done, and a planner who can trade a little work for **9.1 h**
+> less track time. A planner signs off every plan."
 
 Questions to expect:
 
 - *Is this real railway data?* No: synthetic data and a hand-built fixture. Adapters for real feeds are future work.
-- *Why doesn't track time go down by default?* At 0% work slack IBPS keeps every piece of work it can and only then
-  saves possession time. With **3%** slack it frees **9.1 h** per scenario; with **5%**, **12.1 h**.
+- *Was the fixture built for IBPS to win?* It was built to contain two situations every division sees: work from
+  several departments on the same section in one week, and a defect that can only be fixed on one night. Only the
+  data was written for the demo; the weights and solver settings are the ones the 100-scenario benchmark uses, and
+  there IBPS is not better on every measure (see the block-hours row).
+- *Why doesn't track time go down by default across the 100 scenarios?* At 0% work slack IBPS keeps every piece of
+  work it can and only then saves possession time. With **3%** slack it frees **9.1 h** per scenario; with **5%**,
+  **12.1 h**.
 - *Doesn't track availability go up just by skipping work?* That is why deferred maintenance risk sits beside it:
   the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **0.9%** against **1.8%** for the best
-  baseline (better in **86** of 100); on the demo fixture it leaves **0.8%** against **3.1%**.
-- *How fast is it?* **3.468 s** mean per scenario on the benchmark machine; **0.956 s** for the demo fixture.
+  baseline (better in **86** of 100); on the demo fixture it leaves **0.9%** against **1.6%**.
+- *How fast is it?* **3.170 s** mean per scenario on the benchmark machine; **3.659 s** for the demo fixture.
 
 ## If something goes wrong
 
 - **Cold-start screen stays up**: it keeps retrying by itself. After a couple of minutes it says the server may be
   redeploying. Keep talking through slide 4 while it wakes up.
+- **Comparison numbers differ from the list above**: the plan in this browser's workspace was changed. Click
+  **Data Ingestion & Audit**, then **Reset to Demo Fixture**, and open **Plan Comparison** again.
 - **"Log in as a planner"**: you are not logged in, or your login expired. Log in again from the sidebar.
 - **Approve is missing**: the plan is still a draft. Click **Mark Reviewed** first.

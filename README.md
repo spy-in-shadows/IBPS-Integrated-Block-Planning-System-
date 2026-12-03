@@ -78,7 +78,7 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Deferred maintenance risk (%; lower is better) | 1.8 | 1.7 | 0.1 to 3.9 | **0.9** | 0.6 | 0.0 to 3.4 | -0.9 pts | -2.5 to +0.2 | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 32.4 | 29.4 to 35.8 | **33.0** | 33.0 | 29.4 to 36.6 | +0.4 pts | -2.1 to +3.1 | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 96.3 | 91.9 to 99.7 | **98.1** | 98.7 | 93.8 to 100.0 | +1.8 pts | -0.4 to +5.5 | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.004 | **3.468** | 3.258 | 2.749 to 6.033 | +3.465 s | +2.747 to +6.029 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **3.170** | 3.117 | 2.740 to 3.861 | +3.167 s | +2.737 to +3.858 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
@@ -109,22 +109,22 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Deferred maintenance risk (%; lower is better) | 4.8 | 2.0 | 2.3 | **0.9** | 16 / 59 / 25 |
 | Block time utilisation (%; higher is better) | 32.2 | 31.7 | 31.8 | **33.0** | 58 / 19 / 23 |
 | Priority score fulfilled (%; higher is better) | 94.3 | 95.8 | 95.4 | **98.1** | 21 / 56 / 23 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.468** | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.170** | n/a (timing) |
 
 #### Illustrative scenario: demo fixture
 
-The hand-built demo fixture (`get_demo_fixture_data`, 21 tasks, 7 block windows, 4 critical tasks) that the API and UI load by default, run with the same settings. Baselines schedule: Siloed departments 17 tasks in 5 blocks; Global priority-first 19 tasks in 6 blocks; Department round-robin 19 tasks in 6 blocks. IBPS schedules 19 tasks in 6 blocks (solver status OPTIMAL). "Change" is IBPS − strongest baseline.
+The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows, 7 critical tasks) that the API and UI load by default, run with the same settings. Baselines schedule: Siloed departments 28 tasks in 11 blocks; Global priority-first 28 tasks in 12 blocks; Department round-robin 28 tasks in 12 blocks. IBPS schedules 28 tasks in 9 blocks (solver status OPTIMAL). "Change" is IBPS − strongest baseline.
 
 | KPI | Siloed departments | Global priority-first | Department round-robin | Strongest baseline | IBPS | Change |
 |---|---:|---:|---:|---:|---:|---:|
-| Critical tasks done | 4 tasks | 4 tasks | 4 tasks | 4 tasks | **4 tasks** | no change |
-| Cross-department clubbed blocks | 2 blocks | 5 blocks | 4 blocks | 5 blocks | **4 blocks** | -1 blocks (-20.0%) |
-| Block-hours (track possession) | 16.0 h | 18.0 h | 18.0 h | 16.0 h | **18.0 h** | +2.0 h (+12.5%) |
-| Track availability | 72.17% | 68.70% | 68.70% | 72.17% | **68.70%** | -3.47 pts |
-| Deferred maintenance risk | 9.4% | 3.1% | 3.1% | 3.1% | **0.8%** | -2.3 pts |
-| Block time utilisation | 48.2% | 52.5% | 51.9% | 52.5% | **53.2%** | +0.7 pts |
-| Priority score fulfilled | 85.2% | 92.9% | 92.9% | 92.9% | **95.9%** | +3.0 pts |
-| Solve time | 0.002 s | 0.001 s | 0.001 s | 0.001 s | **0.956 s** | +0.955 s |
+| Critical tasks done | 6 tasks | 6 tasks | 6 tasks | 6 tasks | **7 tasks** | +1 tasks (+16.7%) |
+| Cross-department clubbed blocks | 0 blocks | 1 blocks | 1 blocks | 1 blocks | **5 blocks** | +4 blocks (+400.0%) |
+| Block-hours (track possession) | 42.0 h | 44.0 h | 44.0 h | 42.0 h | **36.0 h** | -6.0 h (-14.3%) |
+| Track availability | 85.81% | 85.14% | 85.14% | 85.81% | **87.84%** | +2.03 pts |
+| Deferred maintenance risk | 1.6% | 1.6% | 1.6% | 1.6% | **0.9%** | -0.7 pts |
+| Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
+| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
+| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **3.659 s** | +3.658 s |
 <!-- BENCHMARK:END -->
 
 #### Flexible block timing vs fixed windows
@@ -134,19 +134,19 @@ The API's default profiles let the solver choose each block's start and length i
 | | Demo fixture: fixed | Demo fixture: flexible | Full dataset: fixed | Full dataset: flexible |
 |---|---:|---:|---:|---:|
 | Solver status | OPTIMAL | OPTIMAL | FEASIBLE | FEASIBLE |
-| Tasks scheduled | 19 | 19 | 142 | **185** |
-| Critical tasks done | 4 | 4 | 32 | 32 |
-| Blocks used | 6 | 6 | 36 | 60 |
-| Block-hours (track possession) | 18.0 h | **14.0 h** | 144.0 h | **108.25 h** |
-| Blocks shorter than 4 h | — | 6 of 6 | — | 58 of 60 |
+| Tasks scheduled | 28 | 28 | 142 | **185** |
+| Critical tasks done | 7 | 7 | 32 | 32 |
+| Blocks used | 9 | 9 | 36 | 60 |
+| Block-hours (track possession) | 36.0 h | **20.5 h** | 144.0 h | **108.25 h** |
+| Blocks shorter than 4 h | — | 9 of 9 | — | 58 of 60 |
 | Cross-department clubbed blocks | 5 | 5 | 25 | **31** |
-| Track availability | 68.70% | **75.65%** | 80.33% | **85.21%** |
-| Block time utilisation | 53.2% | **64.6%** | 35.3% | **75.0%** |
-| Priority score fulfilled | 90.5% | 90.5% | 71.0% | **92.5%** |
-| Train conflicts (lower-priority trains) | 1 | **0** | 0 | 0 |
-| Wall time | <0.1 s | ~0.2 s | ~47 s | ~60 s |
+| Track availability | 87.84% | **93.07%** | 80.33% | **85.21%** |
+| Block time utilisation | 39.2% | **70.4%** | 35.3% | **75.0%** |
+| Priority score fulfilled | 96.6% | 96.6% | 71.0% | **92.5%** |
+| Train conflicts (lower-priority trains) | 0 | 0 | 0 | 0 |
+| Wall time | ~3 s | ~6–9 s | ~47 s | ~60 s |
 
-Both modes run at the default 0% work slack. On the fixture the chosen possessions are 1–3.5 h inside 2.25–3.5 h windows (e.g. `BLK-KP-NIGHT-01` 01:30–03:30 of 01:30–05:00). In fixed mode the optimiser keeps every task it can and so opens `BLK-KP-ENG-EARLY` (05:30–07:30, which a suburban train crosses, hence the one conflict); flexible timing instead uses the 12:15–13:15 gap of `BLK-KP-DAY-PEAK` after the Vande Bharat, schedules the same 19 tasks and possesses 4.0 h less track. On the full dataset the day windows (11:00–14:00, a premium train 11:30–12:30) were unusable as fixed windows; flexible timing can use their 12:30–14:00 gap. The fixture columns are checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; the full-dataset columns come from one run on a 10-core laptop (both modes stop at a time limit there, so they can vary slightly between runs).
+Both modes run at the default 0% work slack. On the one-week fixture both schedule the same 28 tasks in 9 of its 00:30–04:30 night windows; flexible timing ends each possession when its work is done (1–3.5 h, e.g. `BLK-KP-NIGHT-05` 00:30–02:30) and possesses 15.5 h less track. Which nights it picks can differ between runs (several are equally good); the totals do not. On the full dataset the day windows (11:00–14:00, a premium train 11:30–12:30) were unusable as fixed windows; flexible timing can use their 12:30–14:00 gap. The fixture columns are checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; the full-dataset columns come from one run on a 10-core laptop (both modes stop at a time limit there, so they can vary slightly between runs).
 
 How the time-based metrics are computed (every KPI is a count, a sum of hours/minutes, or a ratio of those; none uses hand-picked weights):
 
@@ -429,6 +429,7 @@ A block window is the envelope the division can grant, not a fixed possession. T
 - The candidate check uses the longest gap for the duration test and the span from the first to the last gap for the earliest-start/deadline test; precedence still compares whole windows (conservative).
 - Some optimal plan always starts a possession on a cost-segment start or ends it on a segment end (shifting it inside a stretch of equal-cost slots never raises the cost), so that is added as a symmetry-breaking constraint, together with redundant cuts linking task durations to the possession length. Among equal-cost placements the reported possession is the earliest.
 - Settings: `block_timing.mode` (`"flexible"` default, `"fixed"`), `slot_minutes` (15), `min_block_minutes` (60) in `backend/app/config.py`; `BlockPlanOptimizer.solve(block_timing=...)` overrides the mode per solve.
+- Exception for the demo: when the demo fixture loads (a new workspace or **Reset to Demo Fixture**), the plan generated with it uses the `fixed_windows` profile ("Fixed Windows (benchmark settings)": balanced weights, whole-window possessions, and the benchmark's search, 8 CP-SAT workers in deterministic mode, so the same data always gives the same plan). The Comparison page therefore shows the "Illustrative scenario: demo fixture" row of `results/benchmark.md` with no manual step (`tests/api/test_api_demo_path.py`). The Schedule Planning page starts its profile selector on the loaded plan's profile, and the Diagnostics page re-solves with the active plan's block timing. The full dataset and uploaded data keep the default profile.
 
 Plans carry `block_timing` and `block_windows` (block_id → chosen `start_time`/`end_time`). All possession KPIs (block-hours, track availability, time utilisation, train conflicts, goods exposure) use the chosen interval. `GET /api/blocks` returns each block's `possession_start_time`/`possession_end_time`/`possession_hours`, `timing_chosen_by_solver` and `traffic_gaps`; the dispatch CSV has `Possession Start`/`Possession End` columns. The Blocks page Gantt draws each window as an outline, the chosen possession as a solid bar inside it, and the train paths (`GET /api/trains`; premium trains hatched) on the same time axis.
 

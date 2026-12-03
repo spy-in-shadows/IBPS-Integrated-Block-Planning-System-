@@ -219,6 +219,11 @@ class StateService:
         """Computes baseline and optimized plans deterministically. Caller holds the lock.
 
         Both cover the default WEEKLY horizon (7 days from midnight of the first block's day).
+
+        On the demo fixture the optimized plan uses the "fixed_windows" profile (balanced
+        weights, whole-window possessions, the benchmark's deterministic search), so the
+        screens show the numbers of the benchmark's demo-fixture row without a manual step.
+        Other datasets keep the default profile (flexible block timing).
         """
         scope = scope_for_horizon(self.tasks, self.blocks, PlanHorizon.WEEKLY)
         evaluator = MetricsEvaluator(scope.tasks, scope.blocks, self.trains, self.goods)
@@ -232,8 +237,17 @@ class StateService:
             self.register_plan(self.baseline_plan, tasks=scope.tasks)
 
         # 2. Optimized
-        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, self.trains, self.goods)
-        self.optimized_plan = optimizer.solve(horizon=PlanHorizon.WEEKLY, enable_objective=True)
+        if self.active_dataset_type == "demo_fixture":
+            # Imported here: plan_service imports this module.
+            from app.services.plan_service import _profile_settings
+
+            config, _, block_timing = _profile_settings("fixed_windows")
+        else:
+            config, block_timing = None, None
+        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, self.trains, self.goods, config=config)
+        self.optimized_plan = optimizer.solve(
+            horizon=PlanHorizon.WEEKLY, enable_objective=True, block_timing=block_timing
+        )
         self.optimized_plan.plan_start, self.optimized_plan.horizon_end = scope.start, scope.end
         evaluator.evaluate_plan(self.optimized_plan)
         if self.optimized_plan:

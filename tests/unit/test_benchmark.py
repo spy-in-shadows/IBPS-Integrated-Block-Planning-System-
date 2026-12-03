@@ -120,15 +120,19 @@ def test_smoke_run_scenarios_are_solved_and_sane(smoke_run):
 def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
     result, _, _ = smoke_run
     ill = result["illustrative_scenario"]
-    assert ill["tasks"] == 21
-    assert ill["blocks"] == 7
+    assert ill["tasks"] == 29
+    assert ill["blocks"] == 17
     assert ill["optimiser"]["solver_status"] == "OPTIMAL"
     assert ill["optimiser"]["block_hours"] <= ill["baseline"]["block_hours"]
-    # Same block-hours as the best baseline since all time crews inside blocks (P10). The
-    # optimiser clubs more departments at the same place than the siloed baseline and at
-    # least as many as the strongest baseline.
+    # The one-week fixture is built so that the comparison shows clubbing and keeping a
+    # narrow-window critical task: at the default 0% work slack IBPS clubs more departments
+    # at the same place than every baseline, and is at least as good as the strongest
+    # baseline on critical tasks, priority fulfilled and deferred maintenance risk.
     assert ill["optimiser"]["clubbed_blocks"] > ill["baselines"]["siloed"]["clubbed_blocks"]
-    assert ill["optimiser"]["clubbed_blocks"] >= ill["baseline"]["clubbed_blocks"]
+    assert ill["optimiser"]["clubbed_blocks"] > ill["baseline"]["clubbed_blocks"]
+    assert ill["optimiser"]["critical_tasks_done"] >= ill["baseline"]["critical_tasks_done"]
+    assert ill["optimiser"]["priority_fulfilled_pct"] >= ill["baseline"]["priority_fulfilled_pct"]
+    assert ill["optimiser"]["deferred_risk_pct"] <= ill["baseline"]["deferred_risk_pct"]
 
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):

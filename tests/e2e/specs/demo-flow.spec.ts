@@ -5,7 +5,8 @@ import { PLANNER } from '../planner';
 
 /**
  * The judge's path through the live demo, in a real browser against a real backend:
- * open the app -> log in as a planner -> load the demo fixture -> optimise ->
+ * open the app -> log in as a planner -> load the demo fixture -> Plan Comparison
+ * (already the benchmark's demo-fixture row, no manual step) -> optimise ->
  * review and approve the plan -> export the schedule (CSV) and the Rolling Block
  * Programme (CSV and PDF).
  */
@@ -50,10 +51,23 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
   expect((await reset).status()).toBe(200);
   await expect(page.getByText(/Reset active state to standard demo fixture \(29 tasks/)).toBeVisible();
 
-  // 4. Run an optimisation (baseline + CP-SAT) from the planning page.
+  // 4. The walkthrough opens on Plan Comparison. Loading the fixture already generated the
+  // plan with the benchmark's setting (whole block windows), so no profile has to be chosen.
+  const comparisonResponse = page.waitForResponse((r) => r.url().includes('/api/plans/comparison'));
+  await page.getByRole('link', { name: /PLAN COMPARISON/ }).click();
+  const comparison = (await (await comparisonResponse).json()) as {
+    optimized_plan_id: string;
+    optimized_metrics: { total_block_hours: number; critical_tasks_completed: number; multi_department_clubbed_blocks_count: number };
+  };
+  expect(comparison.optimized_metrics.total_block_hours).toBe(36);
+  expect(comparison.optimized_metrics.critical_tasks_completed).toBe(7);
+  expect(comparison.optimized_metrics.multi_department_clubbed_blocks_count).toBe(5);
+  await expect(page.getByText(comparison.optimized_plan_id)).toBeVisible();
+
+  // 5. Run an optimisation (baseline + CP-SAT) from the planning page. The profile selector
+  // starts on the loaded plan's profile: Fixed Windows (benchmark settings).
   await page.getByRole('link', { name: /SCHEDULE PLANNING/ }).click();
-  // The benchmark's setting (whole block windows), so the numbers match docs/DEMO_SCRIPT.md.
-  await page.getByLabel('Objective Profile').selectOption('fixed_windows');
+  await expect(page.getByLabel('Objective Profile')).toHaveValue('fixed_windows');
   const optimise = page.waitForResponse((r) => r.url().endsWith('/api/plans/optimize'), { timeout: 90_000 });
   await page.getByRole('button', { name: 'Generate Plan' }).click();
   const optimiseResponse = await optimise;
@@ -67,10 +81,10 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
     metrics: { total_block_hours: number; track_availability_pct: number; critical_tasks_completed: number };
   };
   // The demo-fixture row of results/benchmark.md, quoted in docs/DEMO_SCRIPT.md:
-  // IBPS schedules 29 tasks in 9 blocks, 36.0 h of possession, 87.84% availability, 7 critical tasks.
+  // IBPS schedules 28 tasks in 9 blocks, 36.0 h of possession, 87.84% availability, 7 critical tasks.
   // TASK-SNT-009 (the critical point machine every greedy baseline misses) is in BLK-CK-NIGHT-04.
   expect(optimised.solver_status).toBe('OPTIMAL');
-  expect(optimised.scheduled_tasks_count).toBe(29);
+  expect(optimised.scheduled_tasks_count).toBe(28);
   expect(optimised.blocks_used).toHaveLength(9);
   expect(optimised.metrics.total_block_hours).toBe(36);
   expect(optimised.metrics.track_availability_pct).toBeCloseTo(87.84, 2);
@@ -85,13 +99,13 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
   const review = page.locator('section.panel', { hasText: 'Planner Review & Approval' });
   await expect(review.getByText(optimised.plan_id)).toBeVisible();
 
-  // 5. Review and approve.
+  // 6. Review and approve.
   await review.getByRole('button', { name: /Mark Reviewed/ }).click();
   await review.getByRole('button', { name: /^Approve$/ }).click();
   await expect(review.getByText(/This plan is read-only/)).toBeVisible();
   await expect(review.getByText(PLANNER.name).first()).toBeVisible();
 
-  // 6. Export the approved schedule as CSV.
+  // 7. Export the approved schedule as CSV.
   const schedule = await downloadText(page, planCard.getByRole('link', { name: /Download Schedule \(CSV\)/ }));
   expect(schedule.download.suggestedFilename()).toBe(`ibps_schedule_${optimised.plan_id.toLowerCase()}.csv`);
   const meta = csvMeta(schedule.text);
@@ -101,7 +115,7 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
   const taskRows = schedule.text.split(/\r?\n/).filter((line) => line.startsWith('TASK-') && line.includes(',SCHEDULED,'));
   expect(taskRows).toHaveLength(optimised.scheduled_tasks_count);
 
-  // 7. The Rolling Block Programme names the approver on every row.
+  // 8. The Rolling Block Programme names the approver on every row.
   const rbp = await downloadText(page, planCard.getByRole('link', { name: /Rolling Block Programme \(CSV\)/ }));
   expect(rbp.download.suggestedFilename()).toBe(`ibps_rolling_block_programme_${optimised.plan_id.toLowerCase()}.csv`);
   const lines = rbp.text.split(/\r?\n/).filter(Boolean);

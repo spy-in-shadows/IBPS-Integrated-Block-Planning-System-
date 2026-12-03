@@ -4,7 +4,9 @@ Diagnostic Service - Extracts and Formats Solver Diagnostic Reports for Explaina
 
 from typing import Dict, List, Any
 from app.schemas.diagnostics import DiagnosticsResponse
+from app.config import BLOCK_TIMING_FIXED
 from app.optimization.optimizer import BlockPlanOptimizer
+from app.services.plan_service import _profile_settings
 from app.services.state_service import get_state
 
 
@@ -13,14 +15,19 @@ class DiagnosticService:
     def get_diagnostics() -> DiagnosticsResponse:
         state = get_state()
         
-        # Run a diagnostic optimization pass if not already performed
-        optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods)
+        # Run a diagnostic optimization pass if not already performed. The report describes
+        # the active plan, so a fixed-window plan (e.g. the demo fixture's) is re-solved with
+        # the "fixed_windows" settings rather than the default flexible model.
+        config, block_timing = None, None
+        if state.optimized_plan and state.optimized_plan.block_timing == BLOCK_TIMING_FIXED:
+            config, _, block_timing = _profile_settings("fixed_windows")
+        optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods, config=config)
         if not state.optimized_plan:
             plan = optimizer.solve(enable_objective=True)
             state.set_optimized_plan(plan)
         else:
             # Generate diagnostic report
-            optimizer.solve(enable_objective=True)
+            optimizer.solve(enable_objective=True, block_timing=block_timing)
 
         diag = optimizer.last_diagnostic_report
         if not diag:

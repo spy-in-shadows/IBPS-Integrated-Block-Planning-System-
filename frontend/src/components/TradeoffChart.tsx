@@ -102,26 +102,28 @@ export default function TradeoffChart({ data }: { data: TradeoffResponse }) {
       </figcaption>
       <details style={{ marginTop: 8 }}>
         <summary className="dim tiny">Table view</summary>
-        <table className="comparison-table" style={{ marginTop: 6 }}>
-          <thead>
-            <tr>
-              <th>Planner</th><th>Block-hours</th><th>Priority fulfilled</th><th>Tasks scheduled</th>
-              <th>Deferred risk</th><th>Clubbed blocks</th>
-            </tr>
-          </thead>
-          <tbody>
-            {all.map((p) => (
-              <tr key={p.key}>
-                <td>{p.label}</td>
-                <td className="mono">{p.block_hours.toFixed(1)} h</td>
-                <td className="mono">{p.priority_fulfilled_pct.toFixed(1)}%</td>
-                <td className="mono">{p.tasks_scheduled.toFixed(1)}</td>
-                <td className="mono">{p.deferred_risk_pct.toFixed(1)}%</td>
-                <td className="mono">{p.clubbed_blocks.toFixed(1)}</td>
+        <div className="comparison-table-wrap">
+          <table className="comparison-table" style={{ marginTop: 6 }}>
+            <thead>
+              <tr>
+                <th>Planner</th><th>Block-hours</th><th>Priority fulfilled</th><th>Tasks scheduled</th>
+                <th>Deferred risk</th><th>Clubbed blocks</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {all.map((p) => (
+                <tr key={p.key}>
+                  <td>{p.label}</td>
+                  <td className="mono">{p.block_hours.toFixed(1)} h</td>
+                  <td className="mono">{p.priority_fulfilled_pct.toFixed(1)}%</td>
+                  <td className="mono">{p.tasks_scheduled.toFixed(1)}</td>
+                  <td className="mono">{p.deferred_risk_pct.toFixed(1)}%</td>
+                  <td className="mono">{p.clubbed_blocks.toFixed(1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );

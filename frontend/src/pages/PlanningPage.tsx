@@ -4,6 +4,7 @@ import { getPlanExportJsonUrl, getRollingBlockProgrammeUrl, getSpecificPlanSched
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from '../api/plans';
 import type { PlanHorizon } from '../api/plans';
 import type { PlanComparisonResponse, PlanResponse } from '../api/types';
+import { profileOfPlan } from '../lib/planProfile';
 import { PLANNER_ONLY_HINT, useAuth } from '../auth/context';
 import { PlanReviewPanel } from '../components/PlanReview';
 import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
@@ -38,7 +39,10 @@ export default function PlanningPage() {
   useEffect(() => {
     Promise.allSettled([fetchLatestPlan('baseline'), fetchLatestPlan('optimized'), fetchPlanComparison()]).then((results) => {
       if (results[0].status === 'fulfilled') setBaseline(results[0].value);
-      if (results[1].status === 'fulfilled') setOptimized(results[1].value);
+      if (results[1].status === 'fulfilled') {
+        setOptimized(results[1].value);
+        setProfile(profileOfPlan(results[1].value));
+      }
       if (results[2].status === 'fulfilled') setComparison(results[2].value);
     });
   }, []);

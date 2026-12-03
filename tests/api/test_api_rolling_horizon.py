@@ -2,8 +2,8 @@
 Rolling horizon over HTTP (task P12): horizon fields on plans, and POST /api/plans/optimize
 with rolling=true (needs an APPROVED plan; frozen blocks come back unchanged).
 
-The demo fixture's blocks all start on its first two days, so with the default
-freeze_days=2 every block is frozen and the rolling plan equals the approved one.
+The demo fixture runs for one week; with the default freeze_days=2 the blocks starting on
+its first two days are frozen and come back with the same tasks at the same times.
 """
 
 import uuid
@@ -30,8 +30,12 @@ def _approve(client, plan_id):
         assert res.status_code == 200, res.text
 
 
-def _assignments(plan):
-    return sorted((st["task_id"], st["block_id"], st["scheduled_start"], st["scheduled_end"]) for st in plan["scheduled_tasks"])
+def _assignments(plan, block_ids=None):
+    return sorted(
+        (st["task_id"], st["block_id"], st["scheduled_start"], st["scheduled_end"])
+        for st in plan["scheduled_tasks"]
+        if block_ids is None or st["block_id"] in block_ids
+    )
 
 
 def test_plans_report_their_horizon(client):
@@ -72,13 +76,19 @@ def test_rolling_replan_over_http_keeps_frozen_blocks(client):
     assert rolled["status"] == "DRAFT"
     assert rolled["rolled_from_plan_id"] == approved["plan_id"]
     assert rolled["plan_start"] == approved["plan_start"]
-    assert datetime.fromisoformat(rolled["frozen_until"]) == datetime.fromisoformat(approved["plan_start"]) + timedelta(days=2)
-    assert set(approved["blocks_used"]) <= set(rolled["frozen_block_ids"])
-    assert _assignments(rolled) == _assignments(approved)
+    frozen_until = datetime.fromisoformat(approved["plan_start"]) + timedelta(days=2)
+    assert datetime.fromisoformat(rolled["frozen_until"]) == frozen_until
+    blocks = client.get("/api/blocks").json()
+    expected_frozen = sorted(b["block_id"] for b in blocks if datetime.fromisoformat(b["start_time"]) < frozen_until)
+    assert sorted(rolled["frozen_block_ids"]) == expected_frozen
+    assert len(expected_frozen) < len(blocks)  # the rest of the week is re-planned
+    frozen = set(expected_frozen)
+    assert _assignments(approved, frozen)  # the approved plan uses some of the frozen blocks
+    assert _assignments(rolled, frozen) == _assignments(approved, frozen)
     assert client.get("/api/plans/latest").json()["plan_id"] == rolled["plan_id"]
 
     # Frozen blocks cannot be edited in the rolling draft.
-    frozen_task = rolled["scheduled_tasks"][0]
+    frozen_task = next(st for st in rolled["scheduled_tasks"] if st["block_id"] in frozen)
     other = next(b for b in rolled["frozen_block_ids"] if b != frozen_task["block_id"])
     res = client.post(
         f"/api/plans/{rolled['plan_id']}/move",

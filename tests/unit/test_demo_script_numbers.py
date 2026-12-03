@@ -112,22 +112,40 @@ def test_kpi_table_matches_the_benchmark_table(path, kpi_header):
 def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     """The fixture figures the presenter reads off the screen are the benchmark's demo-fixture row."""
     bench = BENCHMARK.read_text(encoding="utf-8").split("#### Illustrative scenario: demo fixture", 1)[1]
-    assert "21 tasks, 7 block windows, 4 critical tasks" in bench
-    assert "IBPS schedules 19 tasks in 6 blocks" in bench
+    assert "29 tasks, 17 block windows, 7 critical tasks" in bench
+    assert "Siloed departments 28 tasks in 11 blocks" in bench
+    assert "IBPS schedules 28 tasks in 9 blocks" in bench
     rows = {row[0]: row for row in _table_rows(bench, "KPI")}
     # Columns: KPI, three baselines, strongest baseline, IBPS, change.
-    assert rows["Block-hours (track possession)"][4:6] == ["16.0 h", "18.0 h"]
-    assert rows["Track availability"][4:6] == ["72.17%", "68.70%"]
-    assert rows["Cross-department clubbed blocks"][4:6] == ["5 blocks", "4 blocks"]
-    assert rows["Block time utilisation"][4:6] == ["52.5%", "53.2%"]
-    assert rows["Priority score fulfilled"][4:6] == ["92.9%", "95.9%"]
-    assert rows["Deferred maintenance risk"][4:6] == ["3.1%", "0.8%"]
-    assert rows["Solve time"][5] == "0.956 s"
+    assert rows["Critical tasks done"][4:6] == ["6 tasks", "7 tasks"]
+    assert rows["Cross-department clubbed blocks"][4:6] == ["1 blocks", "5 blocks"]
+    assert rows["Block-hours (track possession)"][4:7] == ["42.0 h", "36.0 h", "-6.0 h (-14.3%)"]
+    assert rows["Track availability"][4:6] == ["85.81%", "87.84%"]
+    assert rows["Deferred maintenance risk"][4:6] == ["1.6%", "0.9%"]
+    assert rows["Block time utilisation"][4:6] == ["34.2%", "39.2%"]
+    assert rows["Priority score fulfilled"][4:6] == ["95.7%", "98.7%"]
+    assert rows["Solve time"][5] == "3.659 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
-    for phrase in ("21 tasks", "7 block windows", "4 critical tasks", "19 tasks", "6 blocks", "18.0 h",
-                   "68.70%", "0.8% against 3.1%", "53.2% against 52.5%", "95.9%", "0.956 s"):
+    for phrase in ("29 tasks", "17 block windows", "7 critical tasks", "28 tasks in 11 blocks", "28 tasks in 9 blocks",
+                   "7 critical tasks done against 6", "5 cross-department clubbed blocks against 1",
+                   "36.0 h of possession against 42.0 h", "87.84% against 85.81%", "0.9% against 1.6%",
+                   "39.2% against 34.2%", "98.7% against 95.7%", "3.659 s"):
         assert phrase in script, phrase
+    # The presenter's on-screen checklist: strongest baseline and IBPS per KPI, as in the benchmark row.
+    checklist = {row[0]: row[1:3] for row in _table_rows(script, "On screen")}
+    assert checklist == {
+        "Critical Safety Defects Cleared": ["6", "7"],
+        "Cross-Department Coordinated Blocks": ["1", "5"],
+        "Total Track Possession Hours Used": ["42.0", "36.0"],
+        "Track Availability": ["85.81%", "87.84%"],
+        "Deferred Maintenance Risk": ["1.6%", "0.9%"],
+        "Average Block Time Utilization": ["34.2%", "39.2%"],
+        "Priority Score Fulfilled": ["95.7%", "98.7%"],
+    }
+    # The two walkthrough examples (checked against the live demo path by tests/api/test_api_demo_path.py).
+    for name in ("BLK-KP-NIGHT-05", "TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001", "TASK-SNT-009", "BLK-CK-NIGHT-04"):
+        assert name in script, name
 
 
 def test_the_check_catches_a_wrong_number(tmp_path):

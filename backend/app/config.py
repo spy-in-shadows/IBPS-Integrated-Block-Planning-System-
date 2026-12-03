@@ -146,6 +146,11 @@ class OptimizationObjectiveWeights(BaseModel):
     unscheduled_critical_penalty: int = Field(default=800, description="Heavy penalty for leaving a CRITICAL task unscheduled")
 
 
+# CP-SAT workers the benchmark runs with (app.benchmark). The "fixed_windows" profile uses the
+# same count in deterministic mode, so its plans are the benchmark's (see plan_service).
+BENCHMARK_SEARCH_WORKERS = 8
+
+
 class SolverSettings(BaseModel):
     """CP-SAT Solver settings."""
     time_limit_seconds: float = Field(
