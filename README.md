@@ -378,10 +378,10 @@ The [CI workflow](.github/workflows/ci.yml) runs these jobs in parallel, with pi
 
 | Trigger | Backend | Frontend | End-to-end |
 |---|---|---|---|
-| Pull request | `pytest -m "not slow"` (xdist, then serial), split over two runners: `tests/unit` and `tests/api tests/integration` | `npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22 | Playwright against a local API and Vite server (HTML report uploaded when it fails) |
+| Pull request | `pytest -m "not slow"` (xdist, then serial), split over four runners (unit: work slack + benchmark; unit: the rest; four API files; the other API files + integration) | `npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22 | Playwright against a local API and Vite server (HTML report uploaded when it fails) |
 | Push to `main`, nightly (02:00 IST), manual (`workflow_dispatch`, any branch) | Full suite, slow tests included (xdist, then serial), 30-minute timeout | same | same |
 
-So every test runs on `main`; a slow test that breaks on a pull request is caught by the push to `main` or by a manual run of the workflow on the branch (Actions → CI → Run workflow). `tests/unit/test_ci_config.py` checks the triggers, that the pull-request shards cover every test directory, and that the full-suite job deselects nothing. The CI badge at the top shows the latest result.
+So every test runs on `main`; a slow test that breaks on a pull request is caught by the push to `main` or by a manual run of the workflow on the branch (Actions → CI → Run workflow). `tests/unit/test_ci_config.py` checks the triggers, that the pull-request shards run every test file exactly once, and that the full-suite job deselects nothing. The CI badge at the top shows the latest result.
 
 The test suite (unit, integration and API) covers the items below.
 

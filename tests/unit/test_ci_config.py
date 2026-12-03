@@ -90,19 +90,34 @@ def test_ci_workflow_runs_backend_and_frontend_checks():
 
 
 def _check_pull_request_job(text: str) -> None:
-    """P23: PRs run pytest -m "not slow" (xdist, then the serial tests) over shards that cover tests/."""
+    """P23: PRs run pytest -m "not slow" (xdist, then the serial tests) over shards that
+    together run every pytest file under tests/ exactly once."""
     job = _job(text, "backend")
     assert "if: github.event_name == 'pull_request'" in job
-    assert 'python -m pytest -q -n auto -m "not slow and not serial" ${{ matrix.paths }}' in job
-    assert 'python -m pytest -q -m "serial and not slow" ${{ matrix.paths }}' in job
-    shard_paths = [p for line in re.findall(r"^\s+paths: (.+)$", job, re.M) for p in line.split()]
-    assert len(shard_paths) == len(set(shard_paths)), "a test directory is in two shards"
-    test_dirs = {
-        str(path.parent.relative_to(ROOT))
+    assert 'python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }}' in job
+    assert 'python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }}' in job
+    shards = [line.split() for line in re.findall(r"^\s+paths: (.+)$", job, re.M)]
+    assert len(shards) >= 2
+    for args in shards:
+        for arg in args:
+            target = arg.split("=", 1)[1] if arg.startswith("--ignore=") else arg
+            assert not target.startswith("-") and (ROOT / target).exists(), arg
+
+    def runs(args: list[str], rel: str) -> bool:
+        under = lambda path: rel == path or rel.startswith(path.rstrip("/") + "/")
+        ignored = [a.split("=", 1)[1] for a in args if a.startswith("--ignore=")]
+        targets = [a for a in args if not a.startswith("--")]
+        return any(under(p) for p in targets) and not any(under(p) for p in ignored)
+
+    test_files = [
+        str(path.relative_to(ROOT))
         for path in (ROOT / "tests").rglob("test_*.py")
         if "node_modules" not in path.parts and "e2e" not in path.parts
-    }
-    assert set(shard_paths) == test_dirs
+    ]
+    assert len(test_files) > 30
+    for rel in test_files:
+        count = sum(runs(args, rel) for args in shards)
+        assert count == 1, f"{rel} runs in {count} PR shards (expected exactly 1)"
 
 
 def _check_full_suite_job(text: str) -> None:
@@ -110,8 +125,8 @@ def _check_full_suite_job(text: str) -> None:
     job = _job(text, "backend-full")
     assert "if: github.event_name != 'pull_request'" in job
     assert "timeout-minutes: 30" in job
-    assert 'python -m pytest -q -n auto -m "not serial"' in job
-    assert "python -m pytest -q -m serial\n" in job
+    assert 'python -m pytest -q --durations=15 -n auto -m "not serial"' in job
+    assert "python -m pytest -q --durations=15 -m serial\n" in job
     assert "slow" not in re.sub(r"#.*|name: .*", "", job), "the full-suite job must not deselect slow tests"
 
 

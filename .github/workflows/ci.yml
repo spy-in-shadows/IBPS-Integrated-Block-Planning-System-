@@ -28,14 +28,21 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # The shards together cover every directory under tests/ that holds pytest files
-      # (tests/unit/test_ci_config.py checks this).
+      # Four runners: CP-SAT already uses several threads per solve, so xdist alone on one
+      # 4-vCPU runner is CPU-bound. Shards are balanced by serial run time per file. Every
+      # pytest file under tests/ is in exactly one shard (tests/unit/test_ci_config.py
+      # checks this), so a new test file must be added to one of them (or fall into a
+      # directory shard).
       matrix:
         include:
-          - shard: unit
-            paths: tests/unit
-          - shard: api + integration
-            paths: tests/api tests/integration
+          - shard: unit, work slack + benchmark
+            paths: tests/unit/test_work_slack.py tests/unit/test_benchmark.py
+          - shard: unit, rest
+            paths: tests/unit --ignore=tests/unit/test_work_slack.py --ignore=tests/unit/test_benchmark.py
+          - shard: api, review + endpoints + auth + RBP
+            paths: tests/api/test_api_plan_review.py tests/api/test_api_endpoints.py tests/api/test_api_auth.py tests/api/test_api_rolling_block_programme.py
+          - shard: api, rest + integration
+            paths: tests/api --ignore=tests/api/test_api_plan_review.py --ignore=tests/api/test_api_endpoints.py --ignore=tests/api/test_api_auth.py --ignore=tests/api/test_api_rolling_block_programme.py tests/integration
     steps:
       - uses: actions/checkout@v4
 
@@ -57,11 +64,11 @@ jobs:
       # pytest-xdist: one worker per CPU. Tests that assert wall-clock time are marked
       # serial and run in the next step without xdist.
       - name: Run tests in parallel
-        run: python -m pytest -q -n auto -m "not slow and not serial" ${{ matrix.paths }}
+        run: python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }}
 
       # Exit code 5 means no test was selected (today every serial test is also slow).
       - name: Run serial tests
-        run: python -m pytest -q -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5
+        run: python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5
 
   backend-full:
     name: Backend full suite (pytest, slow included)
@@ -89,10 +96,10 @@ jobs:
           pip check
 
       - name: Run tests in parallel (slow included)
-        run: python -m pytest -q -n auto -m "not serial"
+        run: python -m pytest -q --durations=15 -n auto -m "not serial"
 
       - name: Run serial tests (slow included)
-        run: python -m pytest -q -m serial
+        run: python -m pytest -q --durations=15 -m serial
 
   frontend:
     name: Frontend (tsc, oxlint, vitest, vite build)
