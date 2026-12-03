@@ -6,8 +6,8 @@ export type MetricStripItem = {
   label: string;
   value: ReactNode;
   unit?: string;
-  /** Relative change signed by direction: positive = improvement, negative = worse. */
-  delta?: number;
+  /** Change against the baseline, already formatted ("+2.03 pts"), coloured by tone. */
+  change?: { text: string; tone: 'positive' | 'negative' | 'neutral'; title?: string };
   tone?: 'default' | 'success' | 'warning' | 'danger' | 'muted' | 'accent';
 };
 
@@ -67,7 +67,15 @@ export function PanelHeader({ title, sub, right }: { title: string; sub?: string
 export const CardHeader = PanelHeader;
 
 /* Swiss Hero Metric or Metric Strip */
-export function HeroMetric({ label, value, unit, caption }: { label: string; value: ReactNode; unit?: string; caption?: string }) {
+export function HeroMetric({ label, value, unit, caption, captionTone, captionTitle }: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  caption?: string;
+  /** Colours the caption as an improvement (positive) or a worse result (negative). */
+  captionTone?: 'positive' | 'negative' | 'neutral';
+  captionTitle?: string;
+}) {
   return (
     <div className="hero-metric-block">
       <div className="hero-metric-value">
@@ -75,7 +83,11 @@ export function HeroMetric({ label, value, unit, caption }: { label: string; val
         {unit && <span className="hero-metric-unit">{unit}</span>}
       </div>
       <div className="hero-metric-label">{label}</div>
-      {caption && <div className="hero-metric-caption">{caption}</div>}
+      {caption && (
+        <div className={`hero-metric-caption${captionTone ? ` change-${captionTone}` : ''}`} title={captionTitle} data-tone={captionTone}>
+          {caption}
+        </div>
+      )}
     </div>
   );
 }
@@ -91,9 +103,9 @@ export function MetricStrip({ items, compact = false }: { items: MetricStripItem
               {item.value}
               {item.unit && <small>{item.unit}</small>}
             </strong>
-            {item.delta !== undefined && (
-              <span className={`metric-delta ${item.delta < 0 ? 'text-accent' : ''}`}>
-                {item.delta === 0 ? '0.0%' : item.delta > 0 ? `+${item.delta.toFixed(1)}%` : `${item.delta.toFixed(1)}%`}
+            {item.change && (
+              <span className={`metric-delta change-${item.change.tone}`} title={item.change.title} data-tone={item.change.tone}>
+                {item.change.text}
               </span>
             )}
           </div>

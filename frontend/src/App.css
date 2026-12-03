@@ -1520,6 +1520,10 @@ input:focus, select:focus { border-color: var(--blue); outline: 3px solid rgba(4
 .movement { font-weight: 700; }
 .positive-text { color: var(--mint); }
 .caution-text { color: var(--accent); }
+/* KPI change against the baseline: improvement, worse, unchanged (lib/format.ts changeTone). */
+.change-positive { color: var(--mint); }
+.change-negative { color: var(--accent); }
+.change-neutral { color: var(--ink-secondary); }
 .assessment { display: inline-flex; padding: 5px 8px; border-radius: 5px !important; font-size: 10px; font-weight: 800; }
 .assessment-positive { color: #16785c; background: var(--mint-tint); }
 .assessment-stable { color: var(--ink-secondary); background: #eef2f6; }

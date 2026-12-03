@@ -63,6 +63,16 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
   expect(comparison.optimized_metrics.critical_tasks_completed).toBe(7);
   expect(comparison.optimized_metrics.multi_department_clubbed_blocks_count).toBe(5);
   await expect(page.getByText(comparison.optimized_plan_id)).toBeVisible();
+  // % KPIs change in percentage points, as in results/benchmark.md (demo fixture row: track
+  // availability 85.81% -> 87.84%, +2.03 pts), against the named best of 3 baselines; a
+  // lower-is-better KPI that falls keeps its minus sign and is coloured as an improvement.
+  await expect(page.getByRole('columnheader', { name: 'Best of 3 baselines' })).toBeVisible();
+  const availability = page.locator('tr[data-metric="track_availability_pct"]');
+  await expect(availability.getByText('+2.03 pts')).toBeVisible();
+  await expect(availability.getByText('+2.03 pts')).toHaveAttribute('data-tone', 'positive');
+  const risk = page.locator('tr[data-metric="deferred_risk_pct"]');
+  await expect(risk.locator('[data-tone]').first()).toHaveText(/^-\d+\.\d{2} pts$/);
+  await expect(risk.locator('[data-tone]').first()).toHaveAttribute('data-tone', 'positive');
 
   // 5. Run an optimisation (baseline + CP-SAT) from the planning page. The profile selector
   // starts on the loaded plan's profile: Fixed Windows (benchmark settings).

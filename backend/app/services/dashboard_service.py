@@ -10,8 +10,9 @@ from app.schemas.dashboard import (
     TaskDashboardSummary,
     BlockDashboardSummary,
 )
-from app.schemas.common import MetricDetail
 from app.domain.enums import PriorityBand
+from app.domain.models import is_critical
+from app.services.plan_service import PlanService
 from app.services.state_service import get_state
 
 
@@ -26,10 +27,12 @@ class DashboardService:
 
         # Task breakdown
         total_tasks = len(tasks)
-        critical_tasks = sum(1 for t in tasks if t.priority_band == PriorityBand.CRITICAL)
-        high_tasks = sum(1 for t in tasks if t.priority_band == PriorityBand.HIGH)
-        medium_tasks = sum(1 for t in tasks if t.priority_band == PriorityBand.MEDIUM)
-        routine_tasks = sum(1 for t in tasks if t.priority_band == PriorityBand.ROUTINE)
+        # One definition of critical (CRITICAL band or CRITICAL severity, as in the KPIs and
+        # deferred risk); the band counts leave critical tasks out, so no task is counted twice.
+        critical_tasks = sum(1 for t in tasks if is_critical(t))
+        high_tasks = sum(1 for t in tasks if not is_critical(t) and t.priority_band == PriorityBand.HIGH)
+        medium_tasks = sum(1 for t in tasks if not is_critical(t) and t.priority_band == PriorityBand.MEDIUM)
+        routine_tasks = sum(1 for t in tasks if not is_critical(t) and t.priority_band == PriorityBand.ROUTINE)
 
         scheduled_baseline = len(baseline.scheduled_tasks) if baseline else 0
         scheduled_optimized = len(optimized.scheduled_tasks) if optimized else 0
@@ -55,23 +58,11 @@ class DashboardService:
             total_possession_hours_optimized=optimized.metrics.total_block_hours if optimized else 0.0,
         )
 
-        # Comparative metrics
-        comparisons = state.evaluator.compare_plans(baseline, optimized)
+        # Same rule as the Comparison page and results/benchmark.md: each KPI against the
+        # strongest of the three greedy baselines, named in baseline_name.
         metric_details = []
-        for c in comparisons:
-            label = "No change" if c.delta == 0.0 else f"{'+' if c.improvement_pct > 0 else ''}{c.improvement_pct:.1f}%"
-            metric_details.append(MetricDetail(
-                metric_name=c.metric_name,
-                display_name=c.display_name,
-                baseline_value=c.baseline_value,
-                optimized_value=c.optimized_value,
-                delta=c.delta,
-                percentage_change=c.improvement_pct,
-                unit=c.unit,
-                higher_is_better=c.higher_is_better,
-                label=label,
-                formula=c.formula,
-            ))
+        if baseline and optimized:
+            metric_details, _ = PlanService.strongest_baseline_comparison(state)
 
         departments = sorted(list({t.department.value for t in tasks}))
         corridors = sorted(list({t.corridor_id for t in tasks}))

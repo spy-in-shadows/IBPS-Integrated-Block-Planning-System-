@@ -28,7 +28,7 @@ from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, Goods
 
 @pytest.fixture
 def demo_fixture():
-    """Provides the standard 12-element deterministic demo fixture."""
+    """The one-week deterministic demo fixture (29 tasks, 17 block windows)."""
     tasks, blocks, trains, goods, emergency = get_demo_fixture_data()
     return {
         "tasks": tasks,

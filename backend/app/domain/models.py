@@ -57,6 +57,14 @@ class MaintenanceTask(BaseModel):
     score_breakdown: Optional[Dict[str, float]] = None
 
 
+def is_critical(task: "MaintenanceTask") -> bool:
+    """The one definition of a critical task: CRITICAL priority band or CRITICAL severity.
+
+    Used by every count of critical tasks (KPIs, deferred risk, dashboard, optimiser).
+    """
+    return task.priority_band == PriorityBand.CRITICAL or task.severity == Severity.CRITICAL
+
+
 class TrainMovement(BaseModel):
     """Scheduled train operating on a corridor."""
     train_id: str

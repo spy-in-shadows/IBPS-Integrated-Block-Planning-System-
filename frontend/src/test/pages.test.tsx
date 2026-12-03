@@ -74,18 +74,37 @@ describe('DashboardPage', () => {
     renderPage(<DashboardPage />);
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
-    // Hero KPI: track availability with its delta against the baseline.
-    expect(screen.getByText('87.5')).toBeInTheDocument();
-    expect(screen.getByText('+7.5 pts vs baseline (80.0%)')).toBeInTheDocument();
-    // Deferred maintenance risk sits beside it (lower is better).
+    // Hero KPI: track availability with its change in percentage points against the best
+    // of the three baselines, coloured as an improvement.
+    expect(screen.getByText('87.50')).toBeInTheDocument();
+    const avail = screen.getByText('+7.50 pts vs best of 3 baselines (80.0%)');
+    expect(avail).toHaveAttribute('data-tone', 'positive');
+    expect(avail.getAttribute('title')).toContain('Best: Siloed departments (highest)');
+    // Deferred maintenance risk (lower is better): the fall keeps its minus sign and is
+    // coloured as an improvement.
     expect(screen.getAllByText('Deferred Maintenance Risk').length).toBeGreaterThan(0);
     expect(screen.getByText('25.0')).toBeInTheDocument();
-    expect(screen.getByText('-15.0 pts vs baseline (40.0%), lower is better')).toBeInTheDocument();
+    const risk = screen.getByText('-15.00 pts vs best of 3 baselines (40.0%), lower is better');
+    expect(risk).toHaveAttribute('data-tone', 'positive');
+    expect(risk.getAttribute('title')).toContain('Best: Priority-first (lowest)');
+    expect(screen.queryByText(/\+\d+(\.\d+)?% vs/)).not.toBeInTheDocument();
     // Metric strip and operating summary come from the comparison and dashboard payloads.
     expect(screen.getByText('Priority Fulfilled')).toBeInTheDocument();
     expect(screen.getByText('91.2')).toBeInTheDocument();
+    for (const el of screen.getAllByText('+16.20 pts')) expect(el).toHaveAttribute('data-tone', 'positive');
     expect(screen.getByText('19 scheduled by IBPS')).toBeInTheDocument();
-    expect(screen.getByText('6.0 hrs fewer than baseline (36.0 hrs)')).toBeInTheDocument();
+    // Critical and high priority are counted separately, with the one critical rule.
+    expect(screen.getByText('Critical tasks').parentElement?.parentElement).toHaveTextContent('6');
+    expect(screen.getByText(/CRITICAL priority band or CRITICAL severity/)).toBeInTheDocument();
+    expect(screen.getByText('High priority tasks').parentElement?.parentElement).toHaveTextContent('5');
+    expect(screen.queryByText('Critical / High priority')).not.toBeInTheDocument();
+    // Possession hours (lower is better) against the named best baseline: a fall is green.
+    const hours = screen.getByText('-6.0 hrs vs best of 3 baselines (36.0 hrs), lower is better');
+    expect(hours).toHaveAttribute('data-tone', 'positive');
+    // Headline strip: % KPIs in points, baseline named.
+    expect(screen.getAllByText('best of 3 baselines').length).toBeGreaterThan(0);
+    expect(screen.getByText('+7.50 pts')).toHaveAttribute('data-tone', 'positive');
+    expect(screen.getByText('-15.00 pts')).toHaveAttribute('data-tone', 'positive');
   });
 });
 
@@ -243,6 +262,42 @@ describe('ComparisonPage', () => {
     expect(screen.getByText(/not live railway data/)).toBeInTheDocument();
     expect(within(chart).getByTestId('tradeoff-point-ibps_3').querySelector('title')?.textContent)
       .toBe('IBPS, 3% work slack: 53.0 h, 93.2% priority fulfilled, 52.0 tasks, 4.5 clubbed blocks, 2.9% deferred risk');
+  });
+
+  it('shows % KPIs in points, signs lower-is-better changes and names the baseline', async () => {
+    vi.mocked(benchmarkApi.fetchTradeoff).mockResolvedValue(TRADEOFF);
+
+    renderPage(<ComparisonPage />);
+
+    expect(await screen.findByRole('columnheader', { name: 'Best of 3 baselines' })).toBeInTheDocument();
+    const row = (name: string) => document.querySelector(`tr[data-metric="${name}"]`) as HTMLElement;
+
+    // Higher-is-better % KPI: change in points, no relative %.
+    const avail = within(row('track_availability_pct'));
+    expect(avail.getByText('+7.50 pts')).toHaveAttribute('data-tone', 'positive');
+    expect(avail.getByText('n/a (pts)')).toBeInTheDocument();
+    expect(avail.getByText('Siloed departments')).toBeInTheDocument();
+
+    // Lower-is-better % KPI that falls: minus sign, coloured as an improvement, and the
+    // baseline that supplied the value is named (tooltip lists all three).
+    const risk = within(row('deferred_risk_pct'));
+    expect(risk.getByText('-15.00 pts')).toHaveAttribute('data-tone', 'positive');
+    expect(risk.getByText('Priority-first')).toBeInTheDocument();
+    const riskBaseline = risk.getByText('40.0%');
+    expect(riskBaseline.getAttribute('title')).toBe(
+      'Best: Priority-first (lowest)\nSiloed departments: 55.0%\nPriority-first: 40.0%\nRound-robin: 41.0%',
+    );
+    expect(row('deferred_risk_pct')).not.toHaveTextContent('+37.5%');
+
+    // Lower-is-better hours: signed change and the real relative change (a fall is negative).
+    const hours = within(row('total_block_hours'));
+    expect(hours.getByText('-6.0 hrs')).toHaveAttribute('data-tone', 'positive');
+    expect(hours.getByText('-16.7%')).toBeInTheDocument();
+
+    // Lower-is-better count that rises: plus sign, coloured as worse.
+    const conflicts = within(row('train_conflicts_count'));
+    expect(conflicts.getByText('+2 conflicts')).toHaveAttribute('data-tone', 'negative');
+    expect(conflicts.getByText('Review trade-off')).toBeInTheDocument();
   });
 
   it('keeps the page usable when the trade-off results are missing', async () => {

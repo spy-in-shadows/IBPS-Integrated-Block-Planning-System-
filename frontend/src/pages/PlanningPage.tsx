@@ -191,8 +191,8 @@ export default function PlanningPage() {
           <div className="summary-list">
             <div className="summary-row">
               <div>
-                <label>Fragmented Departmental Baseline</label>
-                <p>First-fit scheduling by individual departments without cross-corridor clubbing</p>
+                <label>Siloed Departments Baseline</label>
+                <p>First-fit scheduling by each department in turn (Engineering, then S&amp;T, then TRD) without clubbing; the stored and exported baseline plan. The comparison below uses the best of three greedy baselines on each measure.</p>
               </div>
             </div>
             <div className="summary-row">
@@ -206,7 +206,7 @@ export default function PlanningPage() {
       </div>
 
       <div className="two-col wide-left">
-        <PlanCard title="Baseline Plan" plan={baseline} />
+        <PlanCard title="Siloed Departments Baseline Plan" plan={baseline} />
         <PlanCard title="IBPS Optimized Plan" plan={optimized} rollingBlockProgramme />
       </div>
 
@@ -214,7 +214,7 @@ export default function PlanningPage() {
 
       {comparison && (
         <Card>
-          <CardHeader title="Plan Comparison Analysis" sub={`${comparison.baseline_plan_id} vs ${comparison.optimized_plan_id}`} />
+          <CardHeader title="Plan Comparison Analysis" sub={`Best of ${comparison.baselines.length || 1} baselines on each measure vs ${comparison.optimized_plan_id}`} />
           <Suspense fallback={<Loader label="Loading chart..." />}>
             <MetricComparisonChart comparisons={comparison.comparisons} />
           </Suspense>

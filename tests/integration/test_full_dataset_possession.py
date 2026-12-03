@@ -6,8 +6,7 @@ synthetic dataset and checks the acceptance claims: fewer block-hours than the
 baseline, more critical tasks cleared, more same-section clubbed blocks, and the
 whole run inside the solver's configured time budget.
 
-Takes about 40 s with 8 search workers on a 10-core laptop (pass 1 proven optimal in
-10-25 s, pass 2 runs to its 30 s limit). Deselect with `pytest -m "not slow"`.
+Bounded by the two CP-SAT time limits (30 s + 30 s by default) plus model building. Deselect with `pytest -m "not slow"`.
 """
 
 import time
@@ -46,10 +45,10 @@ def test_full_dataset_saves_possession_hours_vs_baseline():
         > baseline.metrics.multi_department_clubbed_blocks_count
     )
     # The possession pass may give up at most (1 - retention ratio) of the pass-1 objective
-    # to release blocks. Since the baseline also runs crews one after another inside a
-    # block, it now places a few more routine tasks, so its priority-% is slightly above
-    # the optimiser's (70.5% vs 68.0%). The trade stays within the configured floor, and
-    # the priority-% gap is held to a small margin so a real regression still fails here.
+    # to release blocks (nothing at the default ratio 1.0, i.e. 0% work slack). The baseline
+    # runs crews one after another inside a block too and can place more routine tasks, so
+    # the optimiser's priority-% may fall slightly below it; the gap is held to a small
+    # margin so a real regression still fails here.
     breakdown = optimized.objective_breakdown
     assert breakdown["total_objective_value"] >= breakdown["primary_pass_objective_floor"]
     assert (

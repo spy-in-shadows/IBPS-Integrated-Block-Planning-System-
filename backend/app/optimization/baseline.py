@@ -35,9 +35,9 @@ from app.domain.models import (
     ScheduledTask,
     BlockPlan,
     PlanMetrics,
+    is_critical,
 )
 from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
-from app.domain.enums import PriorityBand, Severity
 from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
 from app.scoring.priority_engine import PriorityEngine
@@ -234,7 +234,7 @@ class BaselineScheduler:
             total_tasks=len(self.tasks),
             scheduled_tasks_count=len(scheduled_tasks),
             unscheduled_tasks_count=len(unscheduled_tasks),
-            total_critical_tasks=sum(1 for t in self.tasks if t.priority_band == PriorityBand.CRITICAL or t.severity == Severity.CRITICAL),
+            total_critical_tasks=sum(1 for t in self.tasks if is_critical(t)),
             critical_tasks_completed=0,
             total_priority_score=sum(t.priority_score or 0.0 for t in self.tasks),
             completed_priority_score=0.0,

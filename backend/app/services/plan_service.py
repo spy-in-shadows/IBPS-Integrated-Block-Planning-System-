@@ -387,17 +387,17 @@ class PlanService:
             return PlanService._to_plan_response(state.optimized_plan, "optimized")
 
     @staticmethod
-    def get_plan_comparison() -> PlanComparisonResponse:
-        state = get_state()
-        if not state.baseline_plan:
-            PlanService.generate_baseline_plan()
-        if not state.optimized_plan:
-            PlanService.generate_optimized_plan(PlanGenerateRequest())
+    def strongest_baseline_comparison(state: StateService) -> Tuple[List[MetricDetail], Dict[str, BlockPlan]]:
+        """Compare the active optimised plan with the strongest of the three baselines per KPI.
 
+        The rule of results/benchmark.md: for each KPI the reference is the best value of the
+        three greedy baselines (highest, or lowest when lower is better), and `baseline_name`
+        says which baseline supplied it. The stored baseline is the siloed one; the other
+        strategies are re-run on the same horizon. The Dashboard and the Comparison page both
+        use this, so they always show the same numbers. Needs both plans to exist.
+        """
         baseline = state.baseline_plan
         optimized = state.optimized_plan
-        # The stored baseline is the siloed one; the other greedy strategies are re-run on
-        # the same horizon so each KPI is compared with the strongest of the three.
         scope = scope_for_horizon(state.tasks, state.blocks, baseline.horizon, baseline.plan_start)
         evaluator = MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods)
         baselines: Dict[str, BlockPlan] = {BASELINE_SILOED: baseline}
@@ -427,6 +427,19 @@ class PlanService:
                 baseline_name=c.baseline_name,
                 baseline_values=c.baseline_values,
             ))
+        return metric_details, baselines
+
+    @staticmethod
+    def get_plan_comparison() -> PlanComparisonResponse:
+        state = get_state()
+        if not state.baseline_plan:
+            PlanService.generate_baseline_plan()
+        if not state.optimized_plan:
+            PlanService.generate_optimized_plan(PlanGenerateRequest())
+
+        baseline = state.baseline_plan
+        optimized = state.optimized_plan
+        metric_details, baselines = PlanService.strongest_baseline_comparison(state)
 
         return PlanComparisonResponse(
             baseline_plan_id=baseline.plan_id,
