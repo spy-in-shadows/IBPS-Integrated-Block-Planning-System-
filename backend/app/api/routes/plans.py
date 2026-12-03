@@ -22,7 +22,13 @@ from app.domain.enums import PlanHorizon
 from app.domain.models import PlanAuditEntry
 from app.services.plan_service import PlanService, PlanServiceError
 from app.services.plan_review_service import PlanReviewService
-from app.api.workspace import require_writable_workspace
+from app.api.workspace import (
+    WorkspaceChange,
+    require_guest_writable_workspace,
+    require_solve_workspace,
+    require_writable_workspace,
+)
+from app.auth.guest import GUEST_OBJECTIVE_PROFILE
 from app.auth.dependencies import require_planner
 from app.auth.users import User
 
@@ -36,9 +42,10 @@ router = APIRouter(tags=["Block Planning & Optimization"])
     summary="Generate Fragmented Baseline Schedule",
     description=(
         "Executes the uncoordinated departmental first-fit greedy scheduler simulating current manual railway "
-        "practice, over the blocks inside the planning horizon (WEEKLY = 7 days, MONTHLY = 30 days from plan_start)."
+        "practice, over the blocks inside the planning horizon (WEEKLY = 7 days, MONTHLY = 30 days from plan_start). "
+        "Planners and guests (public demo mode, own workspace)."
     ),
-    dependencies=[Depends(require_writable_workspace)],
+    dependencies=[Depends(require_guest_writable_workspace)],
 )
 def generate_baseline_plan(
     horizon: PlanHorizon = Query(PlanHorizon.WEEKLY, description="Planning time horizon"),
@@ -59,20 +66,24 @@ def generate_baseline_plan(
         "using only the blocks inside the planning horizon (WEEKLY = 7 days, MONTHLY = 30 days from plan_start). "
         "With `rolling=true` it rolls an APPROVED plan forward: blocks starting in its first `freeze_days` days "
         "(default 2) are kept exactly as approved and the rest of the horizon is re-optimised; the result is a "
-        "new DRAFT version `<plan>-ROLL-NN` that becomes the active plan."
+        "new DRAFT version `<plan>-ROLL-NN` that becomes the active plan. "
+        "Guests (public demo mode, own workspace) may optimise too: always with the `fixed_windows` profile, "
+        "a capped solve time and a per-IP / per-workspace rate limit (429 past it)."
     ),
     responses={
         404: {"description": "Rolling: source_plan_id not found"},
         409: {"description": "Rolling: the source plan is not APPROVED, or no plan is approved yet"},
         422: {"description": "Rolling: freeze_days longer than the horizon, or plan_start differs from the approved plan"},
+        429: {"description": "Guest solve limit reached; see the Retry-After header"},
     },
-    dependencies=[Depends(require_writable_workspace)],
 )
 def generate_optimized_plan(
     request: PlanGenerateRequest,
-    user: User = Depends(require_planner),
+    change: WorkspaceChange = Depends(require_solve_workspace),
 ):
-    return _review_call(PlanService.generate_optimized_plan, request, actor=user.name)
+    if change.actor.guest:
+        request = request.model_copy(update={"objective_profile": GUEST_OBJECTIVE_PROFILE})
+    return _review_call(PlanService.generate_optimized_plan, request, actor=change.actor.name)
 
 
 @router.get(

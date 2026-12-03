@@ -13,8 +13,9 @@ process environment, without overriding variables that are already set. So the d
 """
 
 import os
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Annotated, List, Literal
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -251,3 +252,17 @@ class AppConfig(BaseModel):
 
 # Global default configuration instance
 settings = AppConfig()
+
+
+# Per-request CP-SAT time cap in seconds (None = no cap beyond the solver settings). Guest
+# solves set it (app/api/workspace.py); the optimizer applies it to both passes together.
+_solve_time_cap: ContextVar[Optional[float]] = ContextVar("ibps_solve_time_cap", default=None)
+
+
+def solve_time_cap_seconds() -> Optional[float]:
+    return _solve_time_cap.get()
+
+
+def set_solve_time_cap(seconds: Optional[float]) -> None:
+    """Cap the CP-SAT time of solves in the current context (one request)."""
+    _solve_time_cap.set(seconds)

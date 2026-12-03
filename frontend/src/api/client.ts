@@ -44,10 +44,15 @@ export function workspaceHeaders(): Record<string, string> {
   return { [WORKSPACE_HEADER]: getWorkspaceId() };
 }
 
-/** Adds the workspace id as a query parameter, for links that cannot send headers. */
+/**
+ * Adds the workspace id as a query parameter, for links that cannot send headers. A link
+ * cannot send the login either, so without a login (a guest in public demo mode) it also
+ * says guest=1: the server then reads the guest workspace, which is not saved.
+ */
 export function withWorkspaceQuery(url: string): string {
   const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}workspace_id=${encodeURIComponent(getWorkspaceId())}`;
+  const guest = getAuthToken() ? '' : '&guest=1';
+  return `${url}${sep}workspace_id=${encodeURIComponent(getWorkspaceId())}${guest}`;
 }
 
 // Login (P15): the bearer token from POST /auth/token, kept in localStorage so a

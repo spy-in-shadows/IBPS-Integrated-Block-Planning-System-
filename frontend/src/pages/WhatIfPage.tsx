@@ -10,7 +10,7 @@ import { Card, CardHeader, EmptyState, MetricStrip, PriorityBadge, SystemIndicat
 import { humanizeDefect, humanizeReason, KNOWN_DEFECT_TYPES } from '../lib/labels';
 
 export default function WhatIfPage() {
-  const { canEdit } = useAuth();
+  const { canSolve } = useAuth();
   const [task, setTask] = useState<EmergencyTaskInput>(DEFAULT_EMERGENCY_TASK);
   const [result, setResult] = useState<WhatIfReplanResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -36,7 +36,7 @@ export default function WhatIfPage() {
         subtitle="Inject an urgent defect and inspect the structured replan diff"
         right={<SystemIndicators />}
       />
-      <ReadOnlyNotice what="run what-if re-plans" />
+      {!canSolve && <ReadOnlyNotice what="run what-if re-plans" />}
       <div className="process-strip">
         <ProcessStep title="01 BASELINE" detail="Current optimized plan" />
         <ArrowRight size={16} className="dim" />
@@ -118,8 +118,8 @@ export default function WhatIfPage() {
             className="primary-action"
             type="button"
             onClick={run}
-            disabled={loading || !canEdit}
-            title={canEdit ? undefined : PLANNER_ONLY_HINT}
+            disabled={loading || !canSolve}
+            title={canSolve ? undefined : PLANNER_ONLY_HINT}
             style={{ marginTop: 8 }}
           >
             {loading ? <RefreshCcw size={15} className="spin" /> : <AlertTriangle size={15} />}
@@ -141,7 +141,7 @@ export default function WhatIfPage() {
 }
 
 function ReplanResultView({ result, task }: { result: WhatIfReplanResponse; task: EmergencyTaskInput }) {
-  const { canEdit } = useAuth();
+  const { canSolve } = useAuth();
   const [showUnchanged, setShowUnchanged] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -169,8 +169,8 @@ function ReplanResultView({ result, task }: { result: WhatIfReplanResponse; task
         <button
           className="secondary-action"
           type="button"
-          disabled={downloading || !canEdit}
-          title={canEdit ? undefined : PLANNER_ONLY_HINT}
+          disabled={downloading || !canSolve}
+          title={canSolve ? undefined : PLANNER_ONLY_HINT}
           onClick={async () => {
             setDownloading(true);
             try {

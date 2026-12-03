@@ -7,14 +7,19 @@ FastAPI dependencies for login and roles.
   (``IBPS_PUBLIC_DEMO``, on by default); otherwise a VIEWER or PLANNER login is needed.
 - ``require_planner``: every endpoint that changes data. 401 without a login,
   403 for a VIEWER.
+- ``is_guest_request`` / ``require_planner_or_guest``: the few changes a guest (anonymous
+  visitor in public demo mode, see ``app/auth/guest.py``) may make in their own guest
+  workspace: generate plans, run what-if re-plans, reset to the demo fixture.
 """
 
+from dataclasses import dataclass
 from typing import Optional
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
 from app.auth.security import decode_access_token
+from app.auth.guest import GUEST_ACTOR
 from app.auth.settings import public_demo_enabled
 from app.auth.users import Role, User, get_user
 
@@ -50,7 +55,7 @@ async def require_reader(user: Optional[User] = Depends(get_current_user)) -> Op
     return user
 
 
-async def require_planner(user: Optional[User] = Depends(get_current_user)) -> User:
+def _check_planner(user: Optional[User]) -> User:
     if user is None:
         raise _unauthorized("Log in as a planner to change data. Anonymous visitors can only view.")
     if user.role != Role.PLANNER:
@@ -59,3 +64,36 @@ async def require_planner(user: Optional[User] = Depends(get_current_user)) -> U
             detail=f"Only planners can change data; '{user.username}' is a {user.role.value}.",
         )
     return user
+
+
+async def require_planner(user: Optional[User] = Depends(get_current_user)) -> User:
+    return _check_planner(user)
+
+
+async def is_guest_request(user: Optional[User] = Depends(get_current_user)) -> bool:
+    """True for an anonymous visitor while public demo mode is on."""
+    return user is None and public_demo_enabled()
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who makes a change: a PLANNER, or a guest (``user`` None)."""
+
+    user: Optional[User]
+    guest: bool
+
+    @property
+    def name(self) -> str:
+        """Name recorded in audit logs."""
+        return GUEST_ACTOR if self.guest or self.user is None else self.user.name
+
+
+async def require_planner_or_guest(
+    guest: bool = Depends(is_guest_request),
+    user: Optional[User] = Depends(get_current_user),
+) -> Actor:
+    """A PLANNER, or a guest in public demo mode. A VIEWER login stays read-only (403);
+    with public demo mode off an anonymous visitor gets 401, as for every change."""
+    if guest:
+        return Actor(user=None, guest=True)
+    return Actor(user=_check_planner(user), guest=False)

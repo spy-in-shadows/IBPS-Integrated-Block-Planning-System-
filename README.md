@@ -41,7 +41,7 @@ The result: critical safety tasks frequently go unscheduled, track possessions o
 | **Swagger API Docs** | https://ibps-api-1d5z.onrender.com/docs | FastAPI / OpenAPI |
 | **Health Check** | https://ibps-api-1d5z.onrender.com/api/health | — |
 
-The free Render instance sleeps when idle, so the first visit can take up to a minute or so. Instead of a blank page, the app shows a **"Waking up the planning server"** screen that explains the cold start and retries `GET /api/health` every 3 s (each attempt times out after 15 s) until the API answers, then opens by itself (`frontend/src/components/ServerWarmup.tsx`). Presenting it? Follow the 5-minute walkthrough in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); its numbers, and the slide 4 text in [docs/DECK_SLIDE_4.md](docs/DECK_SLIDE_4.md), come only from `results/benchmark.md`, and a test checks that. The layout works at phone width: below 768 px the sidebar becomes a header with a scrolling navigation strip.
+The free Render instance sleeps when idle, so the first visit can take up to a minute or so. Instead of a blank page, the app shows a **"Waking up the planning server"** screen that explains the cold start and retries `GET /api/health` every 3 s (each attempt times out after 15 s) until the API answers, then opens by itself and starts one tiny background solve to warm the solver (`POST /api/health/warm`; `frontend/src/components/ServerWarmup.tsx`). No login is needed to try it: a visitor is a guest who can generate a plan on the demo fixture (see [Login and Roles](#login-and-roles)); approving needs the planner login. Hosting notes for the judging window: [docs/HOSTING.md](docs/HOSTING.md). Presenting it? Follow the 5-minute walkthrough in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); its numbers, and the slide 4 text in [docs/DECK_SLIDE_4.md](docs/DECK_SLIDE_4.md), come only from `results/benchmark.md`, and a test checks that. The layout works at phone width: below 768 px the sidebar becomes a header with a scrolling navigation strip.
 
 ---
 
@@ -397,6 +397,7 @@ The suite covers:
 - What-if emergency replanning and task displacement
 - Planner review workflow (status transitions, pin/unpin/move with rejection reasons, hard pins on re-optimise, audit log, exports)
 - Rolling Block Programme export (one row per block and section, block time and departments match the plan, approver once approved, valid multi-page PDF from the built-in writer)
+- Guest mode (a guest can generate a plan on the demo fixture and gets the benchmark's demo-fixture row, cannot approve, edit, upload or switch datasets, is rate-limited per IP and per workspace with `429` and `Retry-After`, has each solve's CP-SAT time capped, and works in a guest workspace that is never saved; planners are not limited; download links reach the right workspace; the one-off solver warm-up)
 - Demo script and slide 4 numbers (every number in `docs/DEMO_SCRIPT.md` and `docs/DECK_SLIDE_4.md` appears in `results/benchmark.md`, and their KPI tables match the benchmark table row by row)
 - Benchmark script (2-scenario smoke run, same-seed reproducibility, README tables match `results/benchmark.md`)
 - Planning horizon and rolling re-plans (a weekly plan never uses a block outside its 7 days and leaves out tasks that cannot start in them, a monthly plan reaches 30 days, frozen blocks keep the same tasks, task times and possession after a rolling re-plan and after re-optimising it, planner edits cannot touch frozen blocks or leave the horizon, `409`/`422` errors)
@@ -537,24 +538,30 @@ IBPS proposes a plan; the planner reviews, adjusts and approves it (Planning pag
 
 ## Login and Roles
 
-Only planners can change data; everyone else can look.
+Only planners can approve plans, edit them and upload data. A visitor who has not logged in
+can still try the planner in guest mode (public demo mode, the default).
 
 | Who | Can do |
 |---|---|
 | Anonymous (public demo mode, the default) | Every `GET` endpoint: dashboard, tasks, blocks, plans, comparison, diagnostics, exports, audit logs |
+| Guest (anonymous in public demo mode, with an `X-Workspace-Id`) | Also, in a guest workspace that is **not saved**: `/api/plans/baseline`, `/api/plans/optimize`, what-if / contingency (incl. their CSV exports) and `/api/ingest/reset-demo`. Guest optimisations always use the `fixed_windows` profile; guest solves are rate-limited and capped in solver time (below) |
 | `VIEWER` | The same reads (and the only way to read when public demo mode is off) |
 | `PLANNER` | Also every change: upload (`/api/ingest/csv`, `/api/ingest/upload-files`), reset (`/api/ingest/reset-demo`), dataset switch, `/api/plans/baseline`, `/api/plans/optimize` (incl. rolling), what-if / contingency (incl. their CSV exports), and the review actions pin / unpin / move / status (approve) / reoptimize |
 
-- **Login:** `POST /api/auth/token` (OAuth2 password flow, form fields `username` and `password`) returns a JWT (HS256). Send it as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the user; `GET /api/auth/config` returns `public_demo` and the user (if a token was sent). In Swagger UI (`/docs`) use the **Authorize** button.
-- **Errors:** a change without a login gets `401` (with `WWW-Authenticate: Bearer`); a `VIEWER` gets `403`. A bad or expired token gets `401` on every endpoint. A planner still needs a private workspace (`X-Workspace-Id`): the shared default workspace stays read-only (`403`) for everyone.
+- **Login:** `POST /api/auth/token` (OAuth2 password flow, form fields `username` and `password`) returns a JWT (HS256). Send it as `Authorization: Bearer <token>`. `GET /api/auth/me` returns the user; `GET /api/auth/config` returns `public_demo`, the user (if a token was sent), `guest_mode` and the guest limits. In Swagger UI (`/docs`) use the **Authorize** button.
+- **Guest mode** (`backend/app/auth/guest.py`): an anonymous visitor who sends an `X-Workspace-Id` gets a guest workspace for that id. It is kept in memory only (dropped after 2 hours idle or on restart), is never written to the database, and is separate from the saved workspace a planner logging in with the same id uses. Guest solves (`/api/plans/optimize` and what-if / contingency, incl. their CSV exports) are limited per client IP (first `X-Forwarded-For` address) and, separately, per workspace: past the limit the API returns `429` with a `Retry-After` header and a message such as "Guest limit reached: 6 plan solves per 10 minutes. Please try again in N s, or log in as a planner." Each guest solve's CP-SAT time (both passes together) is capped. A client can forge `X-Forwarded-For`, so the per-IP limit stops casual over-use rather than a determined attacker; the per-workspace limit and the time cap still bound each solve. Baseline plans and resets are not counted. Download links send `guest=1` with `workspace_id` when there is no login, so a guest's link reads the guest workspace. A `VIEWER` login is read-only and does not get guest rights.
+- **Errors:** a change without a login gets `401` (with `WWW-Authenticate: Bearer`), apart from the guest actions above in public demo mode; a `VIEWER` gets `403`. A bad or expired token gets `401` on every endpoint. A planner still needs a private workspace (`X-Workspace-Id`): the shared default workspace stays read-only (`403`) for everyone.
 - **Users** are stored in the `users` table with bcrypt password hashes (cost 12). There is no sign-up: the demo planner is created (or updated, e.g. after a password change) at startup from `IBPS_DEMO_PLANNER_USERNAME` / `IBPS_DEMO_PLANNER_PASSWORD` (optional `IBPS_DEMO_PLANNER_NAME`, used as `approved_by`), and an optional read-only account from `IBPS_DEMO_VIEWER_USERNAME` / `IBPS_DEMO_VIEWER_PASSWORD`. No credentials are in the repository. The role is read from the database on every request, so changing a user's role takes effect at once.
-- **Web app:** a **Log in** link in the sidebar opens `/login`; the token is kept in `localStorage` (`ibps.authToken`). Buttons that change data (upload, reset, generate plan, what-if, pin / move / approve) are disabled with a "Log in as a planner" hint unless a planner is logged in. With public demo mode off, every page redirects to `/login` first.
+- **Web app:** a **Log in** link in the sidebar opens `/login`; the token is kept in `localStorage` (`ibps.authToken`). A guest sees **Guest mode: changes are not saved** in the top bar and can use **Generate Plan** (Fixed Windows profile), the what-if re-plan and **Reset to Demo Fixture**. **Approve** stays disabled, with a tooltip saying a planner login is needed. Upload, pin, move and the other review actions are planner-only too. With public demo mode off, every page redirects to `/login` first.
 
 | Env var | Default | Meaning |
 |---|---|---|
 | `IBPS_JWT_SECRET` | random per start | Token signing key, at least 32 characters. Unset = a new random key each start, so logins end on restart. `render.yaml` has Render generate one |
 | `IBPS_JWT_EXPIRE_MINUTES` | 480 | Token lifetime (one 8-hour shift) |
-| `IBPS_PUBLIC_DEMO` | `1` | `1` = anonymous visitors can read everything; `0` = reads need a `VIEWER` or `PLANNER` login |
+| `IBPS_PUBLIC_DEMO` | `1` | `1` = anonymous visitors can read everything and use guest mode; `0` = reads need a `VIEWER` or `PLANNER` login, and there is no guest mode |
+| `IBPS_GUEST_SOLVE_LIMIT` | 6 | Guest solves allowed per window, per client IP and per workspace |
+| `IBPS_GUEST_SOLVE_WINDOW_SECONDS` | 600 | Length of that sliding window (10 minutes) |
+| `IBPS_GUEST_SOLVE_TIME_LIMIT_SECONDS` | 20 | CP-SAT time of one guest solve, both passes together |
 | `IBPS_DEMO_PLANNER_USERNAME` / `_PASSWORD` / `_NAME` | unset | Demo planner created at startup (both username and password needed) |
 | `IBPS_DEMO_VIEWER_USERNAME` / `_PASSWORD` / `_NAME` | unset | Optional demo viewer |
 
@@ -622,15 +629,16 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 - The web app creates a random id on first load, keeps it in `localStorage` (`ibps.workspaceId`) and sends it as the `X-Workspace-Id` header on every API call. Download links that cannot set headers pass it as the `workspace_id` query parameter instead.
 - Ids are 8–64 characters of letters, digits, `-` or `_`; anything else gets `400`. A new id starts from the demo fixture.
 - The server keeps at most **50** workspaces in memory (least recently used is dropped first) and drops a workspace from memory after **2 hours** idle. A dropped workspace is reloaded from the database on its next request, with its dataset, plans, approvals and audit logs; so is every workspace after an API restart. Workspaces not changed for `IBPS_WORKSPACE_RETENTION_DAYS` (default 30) are deleted from the database at startup.
-- Every endpoint that changes state also needs a `PLANNER` login (see [Login and Roles](#login-and-roles)).
+- Every endpoint that changes state also needs a `PLANNER` login, except the guest actions in public demo mode, which go to the visitor's unsaved guest workspace (see [Login and Roles](#login-and-roles)).
 - Requests **without** the header read a shared **read-only** default workspace (the demo fixture). Every endpoint that changes state returns `403` there, even for a planner: `POST /api/ingest/csv`, `/api/ingest/upload-files`, `/api/ingest/reset-demo`, `/api/datasets/switch`, `/api/plans/baseline`, `/api/plans/optimize`, `/api/plans/what-if`, `/api/plans/contingency`, the two contingency CSV exports and the review actions `/api/plans/{id}/pin`, `/unpin`, `/move`, `/status` and `/reoptimize`.
 
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | System health check |
+| `POST` | `/api/health/warm` | Start one tiny background CP-SAT solve to warm the solver (once per server process; open, like `/api/health`) |
 | `POST` | `/api/auth/token` | Log in (form `username`, `password`); returns a bearer token |
 | `GET` | `/api/auth/me` | The logged-in user (`401` without a valid token) |
-| `GET` | `/api/auth/config` | `public_demo` flag and the logged-in user, if any |
+| `GET` | `/api/auth/config` | `public_demo` flag, the logged-in user (if any), `guest_mode` and the guest solve limits |
 | `GET` | `/api/dashboard` | Aggregated KPI dashboard |
 | `GET` | `/api/tasks` | List all maintenance tasks |
 | `GET` | `/api/blocks` | List all block windows, with the active plan's possession in each (`possession_start_time`, `possession_end_time`, `possession_hours`, `timing_chosen_by_solver`) and its `traffic_gaps` |
@@ -720,7 +728,7 @@ The API runs as a Python 3.11 web service on Render, defined by the Blueprint in
 
 To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `DATABASE_URL`, `IBPS_DEMO_PLANNER_USERNAME` and `IBPS_DEMO_PLANNER_PASSWORD` → **Apply**. Render redeploys on every push to `main`.
 
-Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually) to avoid cold starts.
+Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually), but GitHub can delay or skip scheduled runs. [docs/HOSTING.md](docs/HOSTING.md) explains how to add a free external uptime monitor (every 5 minutes), and the option of a paid Render instance for the judging window.
 
 The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 -e DATABASE_URL=... ibps-api`); [`docker-compose.yml`](docker-compose.yml) runs it with PostgreSQL for local development. The image installs only prebuilt wheels (no compiler), runs as the unprivileged user `ibps` (uid 10001), and has a `HEALTHCHECK` that calls `GET /api/health` every 30 s (`docker inspect -f '{{.State.Health.Status}}' <container>` shows `healthy` once the API is up).
 

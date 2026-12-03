@@ -2,6 +2,8 @@
 Pydantic Schemas - Health & System Status.
 """
 
+from typing import Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -19,3 +21,10 @@ class HealthResponse(BaseModel):
         default="IBPS provides AI-assisted decision support for maintenance block planning. Final approval and override remain with authorized railway personnel.",
         description="Permanent architectural positioning statement"
     )
+
+
+class WarmupResponse(BaseModel):
+    """State of the one-off background solver warm-up."""
+    started: bool = Field(description="True if this call started the warm-up")
+    status: str = Field(description="idle, running, done or failed")
+    seconds: Optional[float] = Field(default=None, description="How long the warm-up solve took, once finished")

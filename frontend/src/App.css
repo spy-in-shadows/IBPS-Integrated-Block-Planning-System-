@@ -1408,6 +1408,8 @@ input:focus, select:focus {
 .topbar-live { color: var(--mint); display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .topbar-live span { width: 7px; height: 7px; border-radius: 50% !important; background: var(--mint); }
 .topbar-clock { color: var(--ink-secondary); padding-left: 12px; border-left: 1px solid var(--rule-default); }
+.topbar-guest { color: var(--accent); font-weight: 700; padding: 2px 8px; border: 1px solid var(--accent); }
+.topbar-guest a { color: inherit; text-decoration: underline; }
 
 .page { max-width: 1680px; padding: 30px 38px 46px; gap: 22px; }
 .page-header { border-bottom: 0; padding-bottom: 4px; align-items: center; }

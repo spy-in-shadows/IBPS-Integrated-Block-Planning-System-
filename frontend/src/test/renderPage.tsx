@@ -9,6 +9,9 @@ const PLANNER: AuthState = {
   publicDemo: false,
   user: { username: 'planner', display_name: 'Test Planner', role: 'PLANNER', can_edit: true },
   canEdit: true,
+  isGuest: false,
+  canSolve: true,
+  guestLimits: {},
   login: async () => undefined,
   logout: () => undefined,
 };

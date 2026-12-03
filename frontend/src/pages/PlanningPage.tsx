@@ -24,7 +24,7 @@ const workSlackHint = (pct: number) =>
   `Allow IBPS to skip up to ${pct}% of priority value to free whole blocks.`;
 
 export default function PlanningPage() {
-  const { canEdit } = useAuth();
+  const { canSolve, isGuest, guestLimits } = useAuth();
   const [horizon, setHorizon] = useState<PlanHorizon>('WEEKLY');
   const [profile, setProfile] = useState('balanced');
   const [mode, setMode] = useState<'full' | 'rolling'>('full');
@@ -69,7 +69,8 @@ export default function PlanningPage() {
       }
       const [basePlan, optPlan] = await Promise.all([
         generateBaseline(horizon),
-        generateOptimized({ horizon, objective_profile: profile, work_slack_pct: workSlack }),
+        // Guests always solve with fixed_windows (the server enforces it too).
+        generateOptimized({ horizon, objective_profile: isGuest ? 'fixed_windows' : profile, work_slack_pct: workSlack }),
       ]);
       const compare = await fetchPlanComparison();
       setBaseline(basePlan);
@@ -90,7 +91,17 @@ export default function PlanningPage() {
         subtitle="Compare fragmented departmental planning with coordinated CP-SAT optimization"
         right={<SystemIndicators />}
       />
-      <ReadOnlyNotice what="generate plans" />
+      {!canSolve && <ReadOnlyNotice what="generate plans" />}
+      {isGuest && (
+        <div className="alert-box" style={{ marginBottom: 16 }} data-testid="guest-planning-note">
+          Guest mode: plans use the Fixed Windows profile (the benchmark&apos;s setting)
+          {guestLimits.guest_solve_time_limit_seconds ? `, each solve is capped at ${guestLimits.guest_solve_time_limit_seconds} s` : ''}
+          {guestLimits.guest_solve_limit && guestLimits.guest_solve_window_seconds
+            ? ` and you can run ${guestLimits.guest_solve_limit} solves every ${Math.round(guestLimits.guest_solve_window_seconds / 60)} minutes`
+            : ''}
+          . Your plans are not saved; approving needs a planner login.
+        </div>
+      )}
       <div className="two-col">
         <Card>
           <CardHeader title="Planning Options" sub="Parameters exposed by the backend API" />
@@ -113,7 +124,8 @@ export default function PlanningPage() {
               value={mode}
               options={[
                 { label: 'Full Plan (whole horizon)', value: 'full' },
-                { label: 'Rolling Re-plan (freeze approved plan)', value: 'rolling' },
+                // Rolling re-plans start from an approved plan, and only planners approve.
+                ...(isGuest ? [] : [{ label: 'Rolling Re-plan (freeze approved plan)', value: 'rolling' }]),
               ]}
               onChange={(value) => setMode(value as 'full' | 'rolling')}
             />
@@ -134,7 +146,8 @@ export default function PlanningPage() {
             )}
             <Select
               label="Objective Profile"
-              value={profile}
+              value={isGuest ? 'fixed_windows' : profile}
+              disabled={isGuest}
               options={[
                 { label: 'Balanced Optimization', value: 'balanced' },
                 { label: 'High Safety Priority', value: 'high_safety' },
@@ -158,8 +171,8 @@ export default function PlanningPage() {
               className="primary-action"
               type="button"
               onClick={generate}
-              disabled={loading || !canEdit}
-              title={canEdit ? undefined : PLANNER_ONLY_HINT}
+              disabled={loading || !canSolve}
+              title={canSolve ? undefined : PLANNER_ONLY_HINT}
             >
               {loading ? <RefreshCcw size={15} className="spin" /> : <Play size={15} />}
               {mode === 'rolling' ? 'Roll Approved Plan' : 'Generate Plan'}

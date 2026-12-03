@@ -36,20 +36,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(AUTH_CHANGED_EVENT, onChange);
   }, [refresh]);
 
-  const value = useMemo<AuthState>(
-    () => ({
+  const value = useMemo<AuthState>(() => {
+    const canEdit = Boolean(config.user?.can_edit);
+    const isGuest = Boolean(config.guest_mode) && !config.user;
+    return {
       ready,
       publicDemo: config.public_demo,
       user: config.user,
-      canEdit: Boolean(config.user?.can_edit),
+      canEdit,
+      isGuest,
+      canSolve: canEdit || isGuest,
+      guestLimits: {
+        guest_solve_limit: config.guest_solve_limit,
+        guest_solve_window_seconds: config.guest_solve_window_seconds,
+        guest_solve_time_limit_seconds: config.guest_solve_time_limit_seconds,
+      },
       login: async (username: string, password: string) => {
         await apiLogin(username, password);
         await refresh();
       },
       logout: apiLogout,
-    }),
-    [ready, config, refresh],
-  );
+    };
+  }, [ready, config, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

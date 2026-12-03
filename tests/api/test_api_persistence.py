@@ -176,14 +176,23 @@ def test_approved_plan_survives_a_real_process_restart(tmp_path):
             print(json.dumps({{"review": c.get(f"/api/plans/{{pid}}/review").json(),
                                "audit": c.get(f"/api/plans/{{pid}}/audit").json()}}))
     """)
+    # The second process reads as alice too: without a login, a request with a workspace id
+    # is a guest and reads that id's guest workspace, which is never saved (P24). The
+    # anonymous read is checked as well: it must not see the saved plan.
     second = textwrap.dedent(f"""
-        import json, sys
+        import json, os, sys
         from fastapi.testclient import TestClient
         from app.main import app
         pid = sys.argv[1]
         with TestClient(app, headers={{"X-Workspace-Id": "{ws}"}}) as c:
+            anonymous_status = c.get(f"/api/plans/{{pid}}/review").status_code
+            token = c.post("/api/auth/token", data={{
+                "username": "alice", "password": os.environ["IBPS_DEMO_PLANNER_PASSWORD"],
+            }}).json()["access_token"]
+            c.headers["Authorization"] = f"Bearer {{token}}"
             print(json.dumps({{"review": c.get(f"/api/plans/{{pid}}/review").json(),
-                               "audit": c.get(f"/api/plans/{{pid}}/audit").json()}}))
+                               "audit": c.get(f"/api/plans/{{pid}}/audit").json(),
+                               "anonymous_status": anonymous_status}}))
     """)
 
     def run(code: str, *args: str) -> dict:
@@ -200,5 +209,6 @@ def test_approved_plan_survives_a_real_process_restart(tmp_path):
     assert before["review"]["approved_by"] == "alice"
 
     after = run(second, plan_id)
+    assert after.pop("anonymous_status") == 404
     assert after == before
     assert [e["after"]["status"] for e in after["audit"]] == ["REVIEWED", "APPROVED"]

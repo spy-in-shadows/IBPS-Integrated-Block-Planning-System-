@@ -172,7 +172,7 @@ function ComparisonMetricRow({ metric }: { metric: MetricDetail }) {
   const favorable = !unchanged && (metric.higher_is_better ? metric.delta > 0 : metric.delta < 0);
   const movement = metric.delta === 0 ? 'No movement' : `${metric.delta > 0 ? '+' : ''}${formatMetric(metric.delta, metric.unit)}`;
   return (
-    <tr>
+    <tr data-metric={metric.metric_name}>
       <td title={metric.formula ?? undefined}>
         <strong>{metric.display_name}</strong>
         <span className="metric-subtext">{metric.higher_is_better ? 'Higher is better' : 'Lower is better'}</span>

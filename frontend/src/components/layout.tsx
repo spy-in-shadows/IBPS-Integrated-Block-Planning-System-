@@ -45,11 +45,11 @@ export function Info({ label, value }: { label: string; value: React.ReactNode }
   );
 }
 
-export function Select({ label, value, options, onChange }: { label: string; value: string; options: { label: string; value: string }[]; onChange: (val: string) => void }) {
+export function Select({ label, value, options, onChange, disabled }: { label: string; value: string; options: { label: string; value: string }[]; onChange: (val: string) => void; disabled?: boolean }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}

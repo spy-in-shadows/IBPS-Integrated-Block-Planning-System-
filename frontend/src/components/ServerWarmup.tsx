@@ -13,7 +13,14 @@ export type ServerWarmupProps = {
   showAfterMs?: number;
   /** After this long, say the wake-up is taking longer than usual. */
   slowAfterMs?: number;
+  /** Once healthy, start the server's one tiny background solve (POST /api/health/warm). */
+  warmSolver?: boolean;
 };
+
+/** Fire-and-forget: the server runs one tiny CP-SAT solve in the background (once per process). */
+function warmSolver(): void {
+  void fetch(`${API_BASE}/health/warm`, { method: 'POST', cache: 'no-store' }).catch(() => undefined);
+}
 
 async function healthOk(timeoutMs: number): Promise<boolean> {
   const controller = new AbortController();
@@ -36,7 +43,8 @@ async function healthOk(timeoutMs: number): Promise<boolean> {
  * The demo API runs on a free Render instance that sleeps after about 15 minutes
  * without traffic; the first request then waits while it boots (and solves the demo
  * plans). Instead of a blank page or a wall of failed requests, this screen explains
- * the cold start and keeps retrying /api/health until the server is ready.
+ * the cold start and keeps retrying /api/health until the server is ready, then asks
+ * the server to warm the solver with one tiny background solve.
  */
 export function ServerWarmup({
   children,
@@ -44,6 +52,7 @@ export function ServerWarmup({
   attemptTimeoutMs = 15000,
   showAfterMs = 800,
   slowAfterMs = 120000,
+  warmSolver: warm = true,
 }: ServerWarmupProps) {
   const [ready, setReady] = useState(false);
   const [attempts, setAttempts] = useState(0);
@@ -65,6 +74,8 @@ export function ServerWarmup({
           // Stop the elapsed-time ticker: once the app is open it would only cause re-renders.
           window.clearInterval(tick);
           setReady(true);
+          // Warm the solver so the visitor's first Generate Plan does not pay for it.
+          if (warm) warmSolver();
           return;
         }
         // Wait before the next try; "Retry now" cuts the wait short.
@@ -85,7 +96,7 @@ export function ServerWarmup({
       window.clearInterval(tick);
       wake.current?.();
     };
-  }, [retryMs, attemptTimeoutMs]);
+  }, [retryMs, attemptTimeoutMs, warm]);
 
   if (ready) return <>{children}</>;
 
