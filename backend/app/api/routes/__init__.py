@@ -10,6 +10,7 @@ from app.api.routes.what_if import router as what_if_router
 from app.api.routes.diagnostics import router as diagnostics_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.ingestion import router as ingestion_router
+from app.api.routes.benchmark import router as benchmark_router
 
 __all__ = [
     "auth_router",
@@ -22,4 +23,5 @@ __all__ = [
     "diagnostics_router",
     "datasets_router",
     "ingestion_router",
+    "benchmark_router",
 ]

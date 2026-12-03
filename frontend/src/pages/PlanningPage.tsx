@@ -4,6 +4,7 @@ import { getPlanExportJsonUrl, getRollingBlockProgrammeUrl, getSpecificPlanSched
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from '../api/plans';
 import type { PlanHorizon } from '../api/plans';
 import type { PlanComparisonResponse, PlanResponse } from '../api/types';
+import { profileOfPlan } from '../lib/planProfile';
 import { PLANNER_ONLY_HINT, useAuth } from '../auth/context';
 import { PlanReviewPanel } from '../components/PlanReview';
 import { ReadOnlyNotice } from '../components/ReadOnlyNotice';
@@ -16,6 +17,11 @@ import { DEFERRED_RISK_FORMULA, metricValue, TRACK_AVAILABILITY_FORMULA } from '
 const MetricComparisonChart = lazy(() => import('../components/MetricComparisonChart'));
 
 const HORIZON_DAYS: Record<PlanHorizon, number> = { WEEKLY: 7, MONTHLY: 30 };
+/** Work slack levels the planner can choose (the benchmark's trade-off levels). */
+const WORK_SLACK_CHOICES = [0, 1, 3, 5];
+
+const workSlackHint = (pct: number) =>
+  `Allow IBPS to skip up to ${pct}% of priority value to free whole blocks.`;
 
 export default function PlanningPage() {
   const { canEdit } = useAuth();
@@ -23,6 +29,7 @@ export default function PlanningPage() {
   const [profile, setProfile] = useState('balanced');
   const [mode, setMode] = useState<'full' | 'rolling'>('full');
   const [freezeDays, setFreezeDays] = useState(2);
+  const [workSlack, setWorkSlack] = useState(0);
   const [baseline, setBaseline] = useState<PlanResponse | null>(null);
   const [optimized, setOptimized] = useState<PlanResponse | null>(null);
   const [comparison, setComparison] = useState<PlanComparisonResponse | null>(null);
@@ -32,7 +39,10 @@ export default function PlanningPage() {
   useEffect(() => {
     Promise.allSettled([fetchLatestPlan('baseline'), fetchLatestPlan('optimized'), fetchPlanComparison()]).then((results) => {
       if (results[0].status === 'fulfilled') setBaseline(results[0].value);
-      if (results[1].status === 'fulfilled') setOptimized(results[1].value);
+      if (results[1].status === 'fulfilled') {
+        setOptimized(results[1].value);
+        setProfile(profileOfPlan(results[1].value));
+      }
       if (results[2].status === 'fulfilled') setComparison(results[2].value);
     });
   }, []);
@@ -50,14 +60,16 @@ export default function PlanningPage() {
     try {
       if (mode === 'rolling') {
         // Rolling re-plan: the latest APPROVED plan's first days stay frozen; the baseline is kept.
-        const optPlan = await generateOptimized({ horizon, objective_profile: profile, rolling: true, freeze_days: freezeDays });
+        const optPlan = await generateOptimized({
+          horizon, objective_profile: profile, rolling: true, freeze_days: freezeDays, work_slack_pct: workSlack,
+        });
         setOptimized(optPlan);
         setComparison(await fetchPlanComparison());
         return;
       }
       const [basePlan, optPlan] = await Promise.all([
         generateBaseline(horizon),
-        generateOptimized({ horizon, objective_profile: profile }),
+        generateOptimized({ horizon, objective_profile: profile, work_slack_pct: workSlack }),
       ]);
       const compare = await fetchPlanComparison();
       setBaseline(basePlan);
@@ -133,6 +145,15 @@ export default function PlanningPage() {
               ]}
               onChange={setProfile}
             />
+            <Select
+              label="Work Slack (work IBPS may give up to save track time)"
+              value={String(workSlack)}
+              options={WORK_SLACK_CHOICES.map((pct) => ({
+                label: pct === 0 ? '0% (give up nothing, default)' : `${pct}%`,
+                value: String(pct),
+              }))}
+              onChange={(value) => setWorkSlack(Number(value))}
+            />
             <button
               className="primary-action"
               type="button"
@@ -144,7 +165,8 @@ export default function PlanningPage() {
               {mode === 'rolling' ? 'Roll Approved Plan' : 'Generate Plan'}
             </button>
           </div>
-          <p className="dim" style={{ marginTop: 10 }}>
+          <p className="dim" style={{ marginTop: 10 }} data-testid="work-slack-hint">{workSlackHint(workSlack)}</p>
+          <p className="dim" style={{ marginTop: 6 }}>
             {mode === 'rolling'
               ? `Blocks starting in the first ${freezeDays} day(s) of the latest approved plan stay exactly as approved; the rest of the ${HORIZON_DAYS[horizon]}-day horizon is re-optimised into a new draft.`
               : `Only blocks inside the ${HORIZON_DAYS[horizon]}-day horizon from the plan start are used; tasks that cannot start before it ends wait for a later plan.`}
@@ -207,6 +229,7 @@ function PlanCard({ title, plan, rollingBlockProgramme = false }: { title: strin
       tone: plan.status === 'APPROVED' ? ('success' as const) : plan.status === 'REJECTED' ? ('danger' as const) : ('default' as const),
     },
     { label: 'Objective Score', value: plan.objective_value?.toFixed(0) ?? 'NA' },
+    ...(plan.plan_type === 'optimized' ? [{ label: 'Work Slack', value: `${plan.work_slack_pct ?? 0}%` }] : []),
     { label: 'Scheduled Tasks', value: plan.scheduled_tasks_count },
     { label: 'Unscheduled Tasks', value: plan.unscheduled_tasks_count },
     ...(plan.optimality_gap_pct != null ? [{ label: 'Optimality Gap', value: `${plan.optimality_gap_pct.toFixed(2)}%` }] : []),

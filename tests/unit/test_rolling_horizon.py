@@ -8,7 +8,8 @@ Rolling horizon (task P12, issue #11).
   days (same tasks, same task times, same possession; unused ones stay unused) and
   re-optimises the rest.
 
-The dataset is the demo fixture (day 0-1) plus copies of its blocks, trains and goods
+The dataset is the demo fixture's first two days (its blocks, trains and goods forecasts
+starting on day 0-1; all of its tasks) plus copies of its blocks, trains and goods
 forecasts shifted by +3 days ("-D3") and +10 days ("-D10"), task deadlines pushed out
 by 20 days, and one extra task that can only start on day 9. Solver time limits are
 cut to 1 s per pass to keep the tests quick; the assertions do not need optimality.
@@ -43,6 +44,12 @@ def _shift(items, days, suffix="", id_field=None):
 
 def _dataset():
     tasks, blocks, trains, goods, _ = get_demo_fixture_data()
+    # Keep the fixture's first two days, so the +3-day copies start after them.
+    first_day = min(b.start_time for b in blocks).replace(hour=0, minute=0, second=0, microsecond=0)
+    two_days = first_day + timedelta(days=2)
+    blocks = [b for b in blocks if b.start_time < two_days]
+    trains = [t for t in trains if t.start_time < two_days]
+    goods = [g for g in goods if g.start_time < two_days]
     tasks = [t.model_copy(update={"deadline": t.deadline + timedelta(days=20)}) for t in tasks]
     tasks.append(tasks[0].model_copy(update={
         "task_id": LATE_TASK,
@@ -199,8 +206,8 @@ def test_frozen_blocks_unchanged_after_rolling_replan(state, profile):
     source = state.get_plan_by_id(approved.plan_id)
 
     # New urgent work arrives after approval; it can only start on day 2, after the frozen
-    # period. It is CRITICAL so the possession pass (which may drop low-value work within
-    # its 97% objective retention) cannot leave it out.
+    # period. It is CRITICAL so the possession pass (which may drop low-value work when the
+    # planner allows work slack) cannot leave it out.
     template = next(t for t in state.tasks if t.task_id == "TASK-ENG-006")
     state.tasks.append(template.model_copy(update={
         "task_id": NEW_TASK,

@@ -14,7 +14,8 @@ ibps.db
 frontend
 docs
 deliverables
-results
+results/*
+!results/tradeoff.json
 tests
 tools
 .pipeline

@@ -16,7 +16,13 @@ from datetime import datetime, timedelta
 from app.core.clock import now_ist, to_ist_optional
 from app.domain.models import BlockPlan, BlockWindow, GoodsForecast, MaintenanceTask, PlanAuditEntry, TrainMovement
 from app.domain.enums import PlanHorizon, PlanStatus
-from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE, AppConfig, OptimizationObjectiveWeights
+from app.config import (
+    BLOCK_TIMING_FIXED,
+    BLOCK_TIMING_FLEXIBLE,
+    AppConfig,
+    OptimizationObjectiveWeights,
+    retention_ratio_for_slack,
+)
 from app.schemas.plans import (
     PlanGenerateRequest,
     PlanResponse,
@@ -112,6 +118,7 @@ class PlanService:
             metrics=plan.metrics,
             block_timing=plan.block_timing,
             block_windows=dict(plan.block_windows),
+            work_slack_pct=plan.work_slack_pct,
             objective_breakdown=plan.objective_breakdown,
             warnings=plan.warnings,
             wall_time_seconds=plan.wall_time_seconds,
@@ -156,9 +163,22 @@ class PlanService:
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
             block_timing=block_timing,
+            objective_retention_ratio=retention_ratio_for_slack(request.work_slack_pct),
         )
         _stamp_horizon(plan, scope)
+        plan.work_slack_pct = request.work_slack_pct
         MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
+        plan.audit_log.append(PlanAuditEntry(
+            timestamp=now_ist(), actor=actor, action="CREATED",
+            after={
+                "plan_id": plan.plan_id,
+                "objective_profile": request.objective_profile,
+                "horizon": request.horizon.value,
+                "work_slack_pct": request.work_slack_pct,
+                "scheduled_tasks_count": len(plan.scheduled_tasks),
+                "total_block_hours": round(plan.metrics.total_block_hours, 2),
+            },
+        ))
         state.register_plan(plan, tasks=scope.tasks, make_active=True)
         return PlanService._to_plan_response(plan, "optimized")
 
@@ -182,6 +202,7 @@ class PlanService:
         minimize_possession: Optional[bool] = None,
         hard_pins: Optional[Dict[str, str]] = None,
         solution_hint: Optional[Dict[str, str]] = None,
+        work_slack_pct: float = 0.0,
     ) -> BlockPlan:
         """Solve `tasks` over `blocks` with the frozen blocks taken as they are in `frozen_source`.
 
@@ -231,7 +252,9 @@ class PlanService:
                 t: b for t, b in (solution_hint or {}).items() if t in rest_ids and b in rest_block_ids
             } or None,
             block_timing=block_timing,
+            objective_retention_ratio=retention_ratio_for_slack(work_slack_pct),
         )
+        plan.work_slack_pct = work_slack_pct
         plan.scheduled_tasks = frozen_scheduled + plan.scheduled_tasks
         plan.block_windows = {**frozen_windows, **plan.block_windows}
         plan.frozen_block_ids = sorted(frozen)
@@ -306,6 +329,7 @@ class PlanService:
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
             solution_hint=hint,
+            work_slack_pct=request.work_slack_pct,
         )
         _stamp_horizon(plan, scope)
         plan.rolled_from_plan_id = source_snapshot.plan_id
@@ -329,6 +353,7 @@ class PlanService:
                 "frozen_until": frozen_until.isoformat(),
                 "frozen_blocks": len(frozen_ids),
                 "frozen_tasks": sum(1 for b in placed.values() if b in frozen_set),
+                "work_slack_pct": request.work_slack_pct,
                 "scheduled_tasks_count": len(plan.scheduled_tasks),
                 "total_block_hours": round(plan.metrics.total_block_hours, 2),
                 "tasks_changed": sorted(t for t, b in placed.items() if hint.get(t) != b),

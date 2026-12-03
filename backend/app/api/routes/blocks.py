@@ -18,7 +18,7 @@ router = APIRouter(tags=["Block Windows"])
     description="Lists available track possession windows across corridors with utilization rates, scheduled tasks, and train impact.",
 )
 def list_blocks(
-    corridor: Optional[str] = Query(None, description="Filter by corridor ID (e.g. CSTM-KYN, KYN-PUN, NDLS-GZB)"),
+    corridor: Optional[str] = Query(None, description="Filter by corridor ID (e.g. CSTM-KYN, KYN-PUN)"),
 ):
     return BlockService.get_blocks(corridor=corridor)
 

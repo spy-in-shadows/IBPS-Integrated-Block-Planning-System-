@@ -68,7 +68,7 @@ def test_cross_department_clubbing_incentive():
     assert plan.scheduled_tasks[1].block_id == "B-SHARED"
 
 
-def _evaluated_plans(demo_fixture, **solve_kwargs):
+def _evaluated_plans(demo_fixture, config=None, **solve_kwargs):
     from app.metrics.evaluator import MetricsEvaluator
     from app.optimization.baseline import BaselineScheduler
 
@@ -76,7 +76,7 @@ def _evaluated_plans(demo_fixture, **solve_kwargs):
     evaluator = MetricsEvaluator(*args)
     baseline = BaselineScheduler(*args).solve()
     evaluator.evaluate_plan(baseline)
-    optimized = BlockPlanOptimizer(*args).solve(enable_objective=True, **solve_kwargs)
+    optimized = BlockPlanOptimizer(*args, config=config).solve(enable_objective=True, **solve_kwargs)
     evaluator.evaluate_plan(optimized)
     return baseline, optimized
 
@@ -85,11 +85,11 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
     """
     The lexicographic second pass must not use more possession time than the first-fit
     baseline on the demo fixture, nor clear fewer critical tasks or less priority, and must club more departments
-    in the same section (5 blocks vs the baseline's 2).
+    in the same section.
 
-    Since tasks are timed inside blocks (crew limit over time, not a per-block crew sum),
-    the baseline also runs crews one after another and fills the same five night blocks
-    (16 h) as the optimiser, so the fixture no longer shows a strict block-hour saving.
+    On the one-week fixture the siloed baseline books each department's request into its
+    earliest free night, so work on the same section is spread over several possessions;
+    the optimiser serves it from one shared possession and uses fewer block-hours.
     """
     baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
 
@@ -106,6 +106,14 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
         optimized.metrics.priority_score_completion_pct
         >= baseline.metrics.priority_score_completion_pct
     )
+
+
+def test_default_slack_does_more_work_on_fixture(demo_fixture):
+    """At 0% work slack the optimiser gives up no work: more critical tasks and priority than the baseline."""
+    baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
+    assert optimized.metrics.scheduled_tasks_count >= baseline.metrics.scheduled_tasks_count
+    assert optimized.metrics.critical_tasks_completed > baseline.metrics.critical_tasks_completed
+    assert optimized.metrics.priority_score_completion_pct >= baseline.metrics.priority_score_completion_pct
 
 
 def test_possession_pass_respects_objective_floor_and_critical_count(demo_fixture):

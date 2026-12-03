@@ -31,9 +31,9 @@ def test_api_dashboard(client):
     assert response.status_code == 200
     data = response.json()
     assert "SYNTHETIC" in data["data_badge"]
-    assert data["tasks"]["total"] == 21
-    assert data["tasks"]["critical"] == 4
-    assert data["blocks"]["available"] == 7
+    assert data["tasks"]["total"] == 29
+    assert data["tasks"]["critical"] == 6  # CRITICAL priority band
+    assert data["blocks"]["available"] == 17
     assert len(data["metrics_summary"]) >= 5
     assert "ENGINEERING" in data["departments"]
     assert "KYN-PUN" in data["corridors"]
@@ -44,7 +44,7 @@ def test_api_tasks_list_and_filters(client):
     res_all = client.get("/api/tasks")
     assert res_all.status_code == 200
     tasks = res_all.json()
-    assert len(tasks) == 21
+    assert len(tasks) == 29
 
     # 2. Filter by department
     res_eng = client.get("/api/tasks?department=ENGINEERING")
@@ -55,7 +55,7 @@ def test_api_tasks_list_and_filters(client):
     # 3. Filter by priority band
     res_crit = client.get("/api/tasks?priority_band=CRITICAL")
     assert res_crit.status_code == 200
-    assert len(res_crit.json()) == 4
+    assert len(res_crit.json()) == 6
     for t in res_crit.json():
         assert t["priority_band"] == "CRITICAL"
 
@@ -74,7 +74,7 @@ def test_api_task_detail_valid_and_invalid(client):
     assert data["task"]["task_id"] == "TASK-ENG-001"
     assert data["task"]["priority_band"] == "CRITICAL"
     assert data["feasible_blocks_count"] >= 1
-    assert len(data["candidate_evaluations"]) == 7
+    assert len(data["candidate_evaluations"]) == 17
 
     # Invalid task ID (404)
     res_invalid = client.get("/api/tasks/TASK-DOES-NOT-EXIST")
@@ -89,7 +89,7 @@ def test_api_blocks_list_and_detail(client):
     res_blocks = client.get("/api/blocks")
     assert res_blocks.status_code == 200
     blocks = res_blocks.json()
-    assert len(blocks) == 7
+    assert len(blocks) == 17
 
     # Filter by corridor
     res_kp = client.get("/api/blocks?corridor=KYN-PUN")
@@ -98,10 +98,11 @@ def test_api_blocks_list_and_detail(client):
         assert b["corridor_id"] == "KYN-PUN"
 
     # Block detail
-    res_detail = client.get("/api/blocks/BLK-KP-NIGHT-01")
+    # The demo's clubbed block: Engineering, S&T and TRD work on KYN-PUN KM 100-110.
+    res_detail = client.get("/api/blocks/BLK-KP-NIGHT-05")
     assert res_detail.status_code == 200
     detail = res_detail.json()
-    assert detail["block"]["block_id"] == "BLK-KP-NIGHT-01"
+    assert detail["block"]["block_id"] == "BLK-KP-NIGHT-05"
     assert len(detail["assigned_tasks"]) >= 2
     assert "Coordinated" in detail["clubbing_status_description"]
 
@@ -173,7 +174,7 @@ def test_api_plan_comparison_reports_measured_availability_and_time_utilization(
     for side in ("baseline_metrics", "optimized_metrics"):
         metrics = data[side]
         assert "simulated_asset_availability_pct" not in metrics
-        assert set(metrics["track_availability_pct_by_corridor"]) == {"KYN-PUN", "CSTM-KYN", "NDLS-GZB"}
+        assert set(metrics["track_availability_pct_by_corridor"]) == {"KYN-PUN", "CSTM-KYN"}
         assert len(metrics["time_utilization_pct_by_block"]) == metrics["blocks_used_count"]
         assert all(0.0 <= v <= 100.0 for v in metrics["time_utilization_pct_by_block"].values())
 
@@ -182,7 +183,7 @@ def test_api_plans_diagnostics(client):
     response = client.get("/api/plans/diagnostics")
     assert response.status_code == 200
     data = response.json()
-    assert data["total_candidate_pairs"] == 147
+    assert data["total_candidate_pairs"] == 29 * 17
     assert data["feasible_pairs_count"] > 0
     assert data["rejected_pairs_count"] > 0
     assert "CORRIDOR_MISMATCH" in data["rejected_reasons_tally"]
@@ -245,6 +246,8 @@ def test_api_dataset_switching(client):
     assert data["active_dataset"] == "full_dataset"
     assert data["task_count"] == 200
     assert data["corridor_count"] == 12
+    # Only the demo fixture's plan uses fixed windows; the full dataset keeps the default profile.
+    assert client.get("/api/plans/latest").json()["block_timing"] == "flexible"
 
     # 2. Check tasks list on full dataset
     res_tasks = client.get("/api/tasks")
@@ -255,14 +258,14 @@ def test_api_dataset_switching(client):
     res_demo = client.post("/api/datasets/switch", json={"dataset_type": "demo_fixture"})
     assert res_demo.status_code == 200
     assert res_demo.json()["active_dataset"] == "demo_fixture"
-    assert res_demo.json()["task_count"] == 21
+    assert res_demo.json()["task_count"] == 29
 
 
 def test_api_plan_comparison_reports_possession_hours_saved(client):
     """The balanced profile runs the possession-minimising pass and uses no more block-hours than the baseline.
 
-    With tasks timed inside blocks, the baseline also fills the fixture's five night blocks,
-    so the saving on the demo fixture is 0 h (the full dataset still saves hours).
+    On the one-week fixture the greedy baselines open a separate night possession per
+    department for work on the same section, so the optimiser saves block-hours.
     """
     client.post("/api/plans/baseline?horizon=WEEKLY")
     opt = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "balanced"}).json()
@@ -273,7 +276,7 @@ def test_api_plan_comparison_reports_possession_hours_saved(client):
     fewest = min(b["total_block_hours"] for b in data["baselines"])
     saved = fewest - data["optimized_metrics"]["total_block_hours"]
     assert data["possession_hours_saved"] == pytest.approx(saved)
-    assert data["possession_hours_saved"] >= 0
+    assert data["possession_hours_saved"] > 0
     assert data["optimized_metrics"]["critical_tasks_completed"] >= data["baseline_metrics"]["critical_tasks_completed"]
 
 

@@ -56,7 +56,7 @@ def test_upload_in_workspace_a_does_not_change_dashboard_in_b(anon):
     a, b = _client(_ws("ws-a")), _client(_ws("ws-b"))
     before_b = b.get("/api/dashboard").json()
     before_default = anon.get("/api/dashboard").json()
-    assert before_b["tasks"]["total"] == 21
+    assert before_b["tasks"]["total"] == 29
 
     res = a.post("/api/ingest/csv", json={"tasks_csv": TASKS_CSV})
     assert res.status_code == 200, res.text
@@ -74,7 +74,7 @@ def test_reset_and_dataset_switch_stay_in_their_workspace():
     full_total = b.get("/api/dashboard").json()["tasks"]["total"]
 
     assert a.post("/api/ingest/reset-demo").status_code == 200
-    assert a.get("/api/dashboard").json()["tasks"]["total"] == 21
+    assert a.get("/api/dashboard").json()["tasks"]["total"] == 29
     assert b.get("/api/dashboard").json()["tasks"]["total"] == full_total
     assert b.get("/api/datasets").json()["active_dataset"] == "full_dataset"
 
@@ -124,7 +124,7 @@ def test_default_workspace_rejects_multipart_upload(anon):
 
 def test_default_workspace_is_readable(anon):
     assert anon.get("/api/health").status_code == 200
-    assert anon.get("/api/dashboard").json()["tasks"]["total"] == 21
+    assert anon.get("/api/dashboard").json()["tasks"]["total"] == 29
     assert anon.get("/api/plans/comparison").status_code == 200
 
 

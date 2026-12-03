@@ -161,7 +161,7 @@ export default function IngestionPage() {
               className="secondary-action"
               onClick={handleResetDemo}
               disabled={resetting || ingesting || !canEdit}
-              title={canEdit ? 'Reset system back to standard 21-task Central Railway demo fixture' : PLANNER_ONLY_HINT}
+              title={canEdit ? 'Reset system back to standard 29-task Central Railway demo fixture' : PLANNER_ONLY_HINT}
             >
               {resetting ? <RefreshCcw size={14} className="spin" /> : <RefreshCcw size={14} />}
               Reset to Demo Fixture

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clock import ISTDatetime
 
+from app.config import MAX_WORK_SLACK_PCT
 from app.domain.enums import PlanHorizon, PlanStatus, SolverStatus
 from app.domain.models import ChosenBlockWindow, ScheduledTask, PlanMetrics, PlanAuditEntry
 from app.schemas.common import MetricDetail
@@ -23,7 +24,7 @@ class PlanGenerateRequest(BaseModel):
             "solver chooses when each used block starts and how long it is (15-min grid, at least 1 h, inside a "
             "gap with no priority-1 train). 'fixed_windows' (balanced weights) and 'pure_csp' possess every used "
             "block for its whole window. All profiles except 'pure_csp' run a second CP-SAT pass that minimises "
-            "possession (block) hours while keeping the first-pass objective within the configured retention ratio."
+            "possession (block) hours while keeping the first-pass objective within work_slack_pct of its value."
         ),
     )
     plan_start: Optional[ISTDatetime] = Field(
@@ -51,6 +52,15 @@ class PlanGenerateRequest(BaseModel):
         default=None,
         description="Rolling re-plans: approved plan to roll. Default: the most recently approved plan",
     )
+    work_slack_pct: float = Field(
+        default=0.0, ge=0.0, le=MAX_WORK_SLACK_PCT,
+        description=(
+            "Work the planner may give up to save track time, in percent (0 to 10, default 0): the possession-hour "
+            "pass may lower the first-pass objective by at most this share to free whole blocks "
+            "(objective_retention_ratio = 1 - work_slack_pct / 100). Recorded on the plan and in its audit log. "
+            "Ignored by 'pure_csp', which has no objective."
+        ),
+    )
 
 
 class PlanResponse(BaseModel):
@@ -75,6 +85,9 @@ class PlanResponse(BaseModel):
     block_windows: Dict[str, ChosenBlockWindow] = Field(
         default_factory=dict,
         description="block_id -> chosen possession (start_time, end_time) for flexible plans",
+    )
+    work_slack_pct: float = Field(
+        default=0.0, description="Work slack (%) the plan was optimised with; 0 = gave up no work to save track time",
     )
     objective_breakdown: Optional[Dict[str, float]] = None
     warnings: List[str] = Field(default_factory=list)

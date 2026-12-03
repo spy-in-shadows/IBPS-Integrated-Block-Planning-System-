@@ -206,7 +206,7 @@ class PlanAuditEntry(BaseModel):
     """One planner action on a plan: who did what, when, and the state before/after."""
     timestamp: ISTDatetime
     actor: str
-    action: str = Field(..., description="PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE, CREATED_BY_REOPTIMIZE, ROLLING_REPLAN or CREATED_BY_ROLLING_REPLAN")
+    action: str = Field(..., description="CREATED, PIN, UNPIN, MOVE, STATUS_CHANGE, REOPTIMIZE, CREATED_BY_REOPTIMIZE, ROLLING_REPLAN or CREATED_BY_ROLLING_REPLAN")
     task_id: Optional[str] = None
     before: Dict[str, Any] = Field(default_factory=dict)
     after: Dict[str, Any] = Field(default_factory=dict)
@@ -242,6 +242,11 @@ class BlockPlan(BaseModel):
         default_factory=dict,
         description="block_id -> possession chosen inside that block window (flexible plans only). "
         "A used block without an entry is possessed for its whole window",
+    )
+    work_slack_pct: float = Field(
+        default=0.0,
+        description="Work slack the plan was optimised with: the share of the first-pass objective (in %) the "
+        "possession-hour pass could give up to free whole blocks. 0 = give up nothing",
     )
     warnings: List[str] = Field(default_factory=list)
     solver_status: SolverStatus

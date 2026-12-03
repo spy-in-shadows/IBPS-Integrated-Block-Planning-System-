@@ -210,7 +210,7 @@ def reset_to_demo():
     state.load_dataset("demo_fixture")  # also clears the cleaning report, under the state lock
     return {
         "status": "success",
-        "message": "Reset active state to standard demo fixture (21 tasks, Central Railway CSTM-KYN-PUN).",
+        "message": "Reset active state to standard demo fixture (29 tasks, Central Railway CSTM-KYN-PUN).",
         "baseline_plan_id": state.baseline_plan.plan_id if state.baseline_plan else None,
         "optimized_plan_id": state.optimized_plan.plan_id if state.optimized_plan else None,
     }

@@ -277,6 +277,8 @@ export interface PlanResponse {
   block_timing?: 'fixed' | 'flexible' | string;
   /** block_id -> chosen possession (flexible plans only). */
   block_windows?: Record<string, { block_id: string } & TimeWindow>;
+  /** Work slack (%) the plan was optimised with: share of the objective IBPS could give up to free whole blocks. */
+  work_slack_pct?: number;
   objective_breakdown: Record<string, number> | null;
   warnings: string[];
   /** End-to-end optimizer time (model build + all CP-SAT passes); null for baseline plans. */
@@ -299,6 +301,37 @@ export interface PlanResponse {
   rolled_from_plan_id?: string | null;
   frozen_until?: string | null;
   frozen_block_ids?: string[];
+}
+
+/** One point of the work-slack trade-off (results/tradeoff.json, means per synthetic scenario). */
+export interface TradeoffPoint {
+  key: string;
+  label: string;
+  kind: 'ibps' | 'baseline';
+  work_slack_pct?: number;
+  objective_retention_ratio?: number;
+  block_hours: number;
+  tasks_scheduled: number;
+  priority_fulfilled_pct: number;
+  deferred_risk_pct: number;
+  clubbed_blocks: number;
+  block_hours_freed?: number;
+  priority_given_up_pts?: number;
+  optimal_runs?: number;
+}
+
+/** GET /api/benchmark/tradeoff: synthetic benchmark results, read-only. */
+export interface TradeoffResponse {
+  description: string;
+  synthetic: boolean;
+  command: string;
+  source: string;
+  scenarios: number;
+  seed: number;
+  tasks_per_scenario: number;
+  work_slack_pct: number[];
+  block_hours_non_increasing_scenarios: number;
+  points: TradeoffPoint[];
 }
 
 export type PlanStatus = 'DRAFT' | 'REVIEWED' | 'APPROVED' | 'REJECTED';

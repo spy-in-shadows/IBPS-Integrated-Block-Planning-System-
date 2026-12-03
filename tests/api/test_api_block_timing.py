@@ -31,12 +31,12 @@ def _optimize(client, profile):
 def test_balanced_profile_chooses_block_timing_and_saves_hours_vs_fixed_windows(client):
     fixed = _optimize(client, "fixed_windows")
     assert fixed["block_timing"] == "fixed" and fixed["block_windows"] == {}
-    assert fixed["metrics"]["total_block_hours"] == 16.0
+    assert fixed["metrics"]["total_block_hours"] == 36.0
 
     flexible = _optimize(client, "balanced")
     assert flexible["block_timing"] == "flexible"
     assert set(flexible["block_windows"]) == set(flexible["blocks_used"])
-    assert flexible["metrics"]["total_block_hours"] == 12.25
+    assert flexible["metrics"]["total_block_hours"] == 20.5
     assert flexible["metrics"]["total_block_hours"] < fixed["metrics"]["total_block_hours"]
 
     # pure_csp has no objective to size blocks by: whole windows.
@@ -56,9 +56,9 @@ def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
     unused = [b for b in blocks.values() if b["block_id"] not in plan["blocks_used"]]
     assert all(b["possession_start_time"] is None and b["possession_hours"] == 0.0 for b in unused)
 
-    # The day-peak window has a Vande Bharat 11:30-12:15; only 12:15-13:30 is a usable gap.
+    # The day-2 peak window (11:00-13:30) has a Vande Bharat 11:30-12:15; only 12:15-13:30 is a usable gap.
     peak = blocks["BLK-KP-DAY-PEAK"]
-    assert peak["traffic_gaps"] == [{"start_time": "2026-09-01T12:15:00+05:30", "end_time": "2026-09-01T13:30:00+05:30"}]
+    assert peak["traffic_gaps"] == [{"start_time": "2026-09-02T12:15:00+05:30", "end_time": "2026-09-02T13:30:00+05:30"}]
     detail = client.get("/api/blocks/BLK-KP-NIGHT-01").json()["block"]
     assert detail["traffic_gaps"] == blocks["BLK-KP-NIGHT-01"]["traffic_gaps"]
 
@@ -71,11 +71,14 @@ def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
 
 def test_trains_endpoint_lists_train_paths(client):
     trains = client.get("/api/trains").json()
-    assert len(trains) == 4
+    # One week on two corridors: 49 trains on CSTM-KYN and 42 on KYN-PUN, both directions daily.
+    assert len(trains) == 91
     assert [t["start_time"] for t in trains] == sorted(t["start_time"] for t in trains)
     kp = client.get("/api/trains", params={"corridor": "kyn-pun"}).json()
-    assert {t["train_id"] for t in kp} == {"TRN-VB-22225", "TRN-SUB-97011"}
-    assert next(t for t in kp if t["train_id"] == "TRN-VB-22225")["operational_priority"] == 1
+    assert len(kp) == 42 and {t["corridor_id"] for t in kp} == {"KYN-PUN"}
+    for day in range(1, 8):
+        assert {t["direction"] for t in kp if t["start_time"].startswith(f"2026-09-0{day}")} == {"UP", "DOWN"}
+    assert next(t for t in kp if t["train_id"] == "TRN-VB-22225-D2")["operational_priority"] == 1
 
 
 def test_reoptimize_keeps_the_plans_block_timing(client):

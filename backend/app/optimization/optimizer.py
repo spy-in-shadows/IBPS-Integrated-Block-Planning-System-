@@ -230,6 +230,7 @@ class BlockPlanOptimizer:
         hard_pins: Optional[Dict[str, str]] = None,
         solution_hint: Optional[Dict[str, str]] = None,
         block_timing: Optional[str] = None,
+        objective_retention_ratio: Optional[float] = None,
     ) -> BlockPlan:
         """
         Builds and solves the CP-SAT model.
@@ -246,6 +247,8 @@ class BlockPlanOptimizer:
         - block_timing: "flexible" (the solver chooses each used block's start and length
           inside a traffic gap of its window) or "fixed" (a used block is possessed for its
           whole window). None uses `config.block_timing.mode`.
+        - objective_retention_ratio: pass-2 floor on the pass-1 objective, in (0, 1]
+          (1 - work slack). None uses `config.possession_pass.objective_retention_ratio`.
         """
         solve_started = time.perf_counter()
         model = cp_model.CpModel()
@@ -713,7 +716,13 @@ class BlockPlanOptimizer:
         ):
             primary_best = int(round(solver.ObjectiveValue()))
             primary_bound = int(round(solver.BestObjectiveBound()))
-            ratio = possession_settings.objective_retention_ratio
+            ratio = (
+                objective_retention_ratio
+                if objective_retention_ratio is not None
+                else possession_settings.objective_retention_ratio
+            )
+            if not 0.0 < ratio <= 1.0:
+                raise ValueError(f"objective_retention_ratio must be in (0, 1], got {ratio}")
             allowed_loss = int(math.floor(abs(primary_best) * (1.0 - ratio)))
             objective_floor = primary_best - allowed_loss
 

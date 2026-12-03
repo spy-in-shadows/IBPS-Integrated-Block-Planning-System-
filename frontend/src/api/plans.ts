@@ -13,6 +13,8 @@ export interface GenerateOptimizedRequest {
   rolling?: boolean;
   freeze_days?: number;
   source_plan_id?: string | null;
+  /** Work the planner may give up to save track time, in percent (0 to 10, default 0). */
+  work_slack_pct?: number;
 }
 
 export const generateOptimized = (body: GenerateOptimizedRequest) =>

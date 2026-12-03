@@ -117,7 +117,7 @@
     }
   ],
   "departments": ["ENGINEERING", "S&T", "TRD"],
-  "corridors": ["CSTM-KYN", "KYN-PUN", "NDLS-GZB"],
+  "corridors": ["CSTM-KYN", "KYN-PUN"],
   "last_plan_generated_at": "2026-08-27T01:10:00"
 }
 ```
@@ -327,12 +327,13 @@
 ```json
 {
   "horizon": "WEEKLY",
-  "objective_profile": "balanced"
+  "objective_profile": "balanced",
+  "work_slack_pct": 0
 }
 ```
-*(Options for `objective_profile`: `"balanced"`, `"high_safety"`, `"high_traffic_penalty"`, `"pure_csp"`)*
+*(Options for `objective_profile`: `"balanced"`, `"high_safety"`, `"high_traffic_penalty"`, `"fixed_windows"`, `"pure_csp"`. `"fixed_windows"` uses whole block windows, as the benchmark does; it is the profile of the plan generated when the demo fixture loads.)*
 
-*(All profiles except `"pure_csp"` run a second CP-SAT pass that minimises possession (block) hours while keeping the first-pass objective at or above `possession_pass.objective_retention_ratio` (default 0.97) of its value. `possession_hours_saved` in the comparison response is baseline minus optimized total block hours.)*
+*(All profiles except `"pure_csp"` run a second CP-SAT pass that minimises possession (block) hours while keeping the first-pass objective at or above (1 − `work_slack_pct`/100) of its value. `work_slack_pct` (optional, 0 to 10, default 0) is the work the planner may give up to save track time; it is stored on the plan (`work_slack_pct` in the response) and in its `CREATED` audit entry, and values outside 0–10 return 422. `GET /api/benchmark/tradeoff` returns `results/tradeoff.json` (synthetic benchmark trade-off points; read-only, no solving). `possession_hours_saved` in the comparison response is baseline minus optimized total block hours.)*
 - **Response (`200 OK`):**
 ```json
 {

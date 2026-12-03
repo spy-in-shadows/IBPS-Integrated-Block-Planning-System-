@@ -17,11 +17,11 @@ def test_end_to_end_demo_story(demo_fixture):
     goods = demo_fixture["goods"]
     emergency = demo_fixture["emergency_task"]
 
-    # 1, 2, 3, 4: Tasks across 3 depts & multiple corridors
+    # 1, 2, 3, 4: Tasks across 3 depts on the fixture's two corridors
     depts = {t.department for t in tasks}
     corridors = {t.corridor_id for t in tasks}
     assert depts == {Department.ENGINEERING, Department.S_AND_T, Department.TRD}
-    assert len(corridors) >= 3
+    assert corridors == {"CSTM-KYN", "KYN-PUN"}
 
     # Instantiate Optimizer
     optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods)
@@ -37,26 +37,38 @@ def test_end_to_end_demo_story(demo_fixture):
     # 5. Cross-department clubbing occurred
     assert metrics.multi_department_clubbed_blocks_count >= 1
 
-    # Check that BLK-KP-NIGHT-01 has clubbed tasks from Engg, S&T, or TRD
-    kp_tasks = [st for st in opt_plan.scheduled_tasks if st.block_id == "BLK-KP-NIGHT-01"]
+    # KYN-PUN KM 100-110: Engineering, S&T and TRD work served by one shared possession.
+    kp_tasks = [st for st in opt_plan.scheduled_tasks if st.block_id == "BLK-KP-NIGHT-05"]
     kp_depts = {optimizer.task_map[st.task_id].department for st in kp_tasks}
-    assert len(kp_depts) >= 2, "Expected cross-department clubbing in BLK-KP-NIGHT-01"
+    assert kp_depts == {Department.ENGINEERING, Department.S_AND_T, Department.TRD}
+    for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
+        assert scheduled_map[task_id].block_id == "BLK-KP-NIGHT-05"
+
+    # The narrow-window critical point machine: the siloed baseline gives night 4 to the
+    # rail renewal and misses it; the optimiser does it on night 4.
+    siloed = BaselineScheduler(tasks, blocks, trains, goods).solve()
+    assert "TASK-SNT-009" in siloed.unscheduled_tasks
+    assert scheduled_map["TASK-SNT-009"].block_id == "BLK-CK-NIGHT-04"
 
     # 6. Safety critical defect (TASK-ENG-001) is scheduled
     assert "TASK-ENG-001" in scheduled_map
 
-    # 7. Train conflict avoided: BLK-KP-DAY-PEAK (overlapping Vande Bharat) should NOT be used
-    assert "BLK-KP-DAY-PEAK" not in opt_plan.blocks_used
+    # 7. Train conflict avoided: BLK-KP-DAY-PEAK has a Vande Bharat running through it. The
+    # solver may use the window only in the traffic gap after the train, never over it.
+    if "BLK-KP-DAY-PEAK" in opt_plan.blocks_used:
+        possession = opt_plan.block_windows["BLK-KP-DAY-PEAK"]
+        for train in trains:
+            if train.corridor_id == "KYN-PUN":
+                assert possession.end_time <= train.start_time or possession.start_time >= train.end_time
 
-    # 8. Resource bottleneck enforced: BLK-CK-NIGHT-01 has max 8 crew working at a time.
-    # Tasks may run one after another, so check the crew in use at every task start.
-    ck_night_tasks = [st for st in opt_plan.scheduled_tasks if st.block_id == "BLK-CK-NIGHT-01"]
-    for st in ck_night_tasks:
-        working = [
-            o for o in ck_night_tasks
-            if o.scheduled_start <= st.scheduled_start < o.scheduled_end
-        ]
-        assert sum(optimizer.task_map[o.task_id].crew_required for o in working) <= 8  # Bottleneck capacity limit
+    # 8. Resource bottleneck enforced in every used block: crew working at a time <= the
+    # block's crew capacity. Tasks may run one after another, so check at every task start.
+    for b_id in opt_plan.blocks_used:
+        in_block = [st for st in opt_plan.scheduled_tasks if st.block_id == b_id]
+        for st in in_block:
+            working = [o for o in in_block if o.scheduled_start <= st.scheduled_start < o.scheduled_end]
+            crew = sum(optimizer.task_map[o.task_id].crew_required for o in working)
+            assert crew <= optimizer.block_map[b_id].resource_capacity, b_id
 
     # 9. Precedence preserved: TASK-ENG-004 depends on TASK-TRD-002
     if "TASK-ENG-004" in scheduled_map:

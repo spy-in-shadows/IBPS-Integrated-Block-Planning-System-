@@ -29,9 +29,9 @@ def export_demo_fixture() -> None:
     payload = {
         "metadata": {
             "name": "IBPS SIH-26027 Deterministic Demo Fixture",
-            "version": "1.0",
+            "version": "2.0",
             "created_at": now_ist().isoformat(),
-            "description": "Deterministic 20-40 task fixture with 12 explicit demo story scenarios.",
+            "description": "Deterministic one-week synthetic demo fixture: 2 corridors, 3 departments, same-section work, a narrow-window critical task, crew limits, precedence, incompatible tasks and an emergency task.",
         },
         "tasks": serialize_model_list(tasks),
         "block_windows": serialize_model_list(blocks),
@@ -52,7 +52,7 @@ def export_full_dataset() -> None:
     payload = {
         "metadata": {
             "name": "IBPS SIH-26027 Scaled Synthetic Dataset",
-            "version": "1.0",
+            "version": "2.0",
             "task_count": len(tasks),
             "block_count": len(blocks),
             "seed": 42,

@@ -12,6 +12,13 @@ and writes
 
     results/benchmark.json  - settings, per-scenario KPIs and summary statistics
     results/benchmark.md    - the markdown tables that README.md's Key Results section embeds
+    results/tradeoff.json   - the work-slack trade-off points (GET /api/benchmark/tradeoff serves it)
+
+Work-slack trade-off: IBPS runs once per work slack in --slack (default 0,1,3,5 %). Work
+slack is the share of the pass-1 objective the possession-hour pass may give up to free
+track time (objective_retention_ratio = 1 - slack/100). The 0 % run is the default IBPS
+that the "IBPS vs strongest baseline" tables report; the others only feed the trade-off
+table. Every slack level solves the same scenarios (same seeds).
 
 The optimiser is compared with the *strongest* baseline per KPI: in every scenario, for every
 KPI, the "baseline" value is the best of the three baselines' values on that KPI (highest, or
@@ -46,7 +53,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from app.config import BLOCK_TIMING_FIXED, AppConfig, BlockTimingSettings, PossessionPassSettings, SolverSettings
+from app.config import (
+    BLOCK_TIMING_FIXED,
+    MAX_WORK_SLACK_PCT,
+    WORK_SLACK_CHOICES_PCT,
+    AppConfig,
+    BlockTimingSettings,
+    PossessionPassSettings,
+    SolverSettings,
+    retention_ratio_for_slack,
+)
 from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data, SYNTHETIC_CORRIDORS
 from app.domain.models import BlockPlan, PlanMetrics
 from app.metrics.evaluator import MetricsEvaluator
@@ -66,6 +82,8 @@ DEFAULT_TASKS = 60
 DEFAULT_CORRIDORS = 6
 DEFAULT_WORKERS = 8
 DEFAULT_TIME_LIMIT_SECONDS = 120.0
+DEFAULT_SLACKS: Tuple[float, ...] = WORK_SLACK_CHOICES_PCT
+TRADEOFF_FILE = "tradeoff.json"
 
 # Keys whose values are wall-clock measurements and therefore differ between runs.
 TIMING_KEYS = frozenset({"solve_time_s", "total_runtime_s"})
@@ -182,11 +200,44 @@ def strongest(kpi: Kpi, values: Dict[str, float]) -> Tuple[str, float]:
     return best_name, values[best_name]
 
 
-def run_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Dict[str, Any]:
+def slack_key(slack_pct: float) -> str:
+    """JSON key of a work slack level: 0 -> '0', 2.5 -> '2.5'."""
+    return f"{slack_pct:g}"
+
+
+def normalise_slacks(slacks: Iterable[float]) -> Tuple[float, ...]:
+    """Sorted, de-duplicated slack levels, always including the 0 % default."""
+    values = sorted({float(v) for v in slacks} | {0.0})
+    for v in values:
+        if not 0.0 <= v <= MAX_WORK_SLACK_PCT:
+            raise ValueError(f"work slack must be between 0 and {MAX_WORK_SLACK_PCT:g} %, got {v:g}")
+    return tuple(values)
+
+
+def _optimiser_run(scored, blocks, trains, goods, evaluator, config: AppConfig, slack_pct: float) -> Dict[str, Any]:
+    started = time.perf_counter()
+    plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve(
+        objective_retention_ratio=retention_ratio_for_slack(slack_pct)
+    )
+    elapsed = time.perf_counter() - started
+    m = evaluator.evaluate_plan(plan)
+    return {
+        **_kpi_values(m, elapsed),
+        "tasks_scheduled": m.scheduled_tasks_count,
+        "blocks_used": m.blocks_used_count,
+        "solver_status": plan.solver_status.value,
+        "optimality_gap_pct": plan.optimality_gap_pct,
+    }
+
+
+def run_scenario(
+    tasks, blocks, trains, goods, config: AppConfig, slacks: Sequence[float] = (0.0,)
+) -> Dict[str, Any]:
     """Run the three baselines and the optimiser on one scenario and return their KPIs.
 
     "baseline" holds, per KPI, the strongest of the three baselines' values and
-    "strongest_baseline" names which baseline that was.
+    "strongest_baseline" names which baseline that was. "optimiser" is IBPS at 0 % work
+    slack (the default); "ibps_slack" holds IBPS at every level in `slacks` (0 included).
     """
     scored = [t.model_copy(deep=True) for t in tasks]
     PriorityEngine(weights=config.priority_weights, thresholds=config.priority_thresholds).score_all(scored)
@@ -204,10 +255,11 @@ def run_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Dict[str, A
             "blocks_used": m.blocks_used_count,
         }
 
-    started = time.perf_counter()
-    optimised_plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve()
-    optimiser_time = time.perf_counter() - started
-    om = evaluator.evaluate_plan(optimised_plan)
+    by_slack = {
+        slack_key(slack): _optimiser_run(scored, blocks, trains, goods, evaluator, config, slack)
+        for slack in normalise_slacks(slacks)
+    }
+    default_run = by_slack[slack_key(0.0)]
 
     best: Dict[str, float] = {}
     best_by: Dict[str, str] = {}
@@ -219,17 +271,12 @@ def run_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Dict[str, A
     return {
         "tasks": len(tasks),
         "blocks": len(blocks),
-        "critical_tasks_total": om.total_critical_tasks,
+        "critical_tasks_total": m.total_critical_tasks,  # same for every plan of this scenario
         "baselines": baselines,
         "baseline": best,
         "strongest_baseline": best_by,
-        "optimiser": {
-            **_kpi_values(om, optimiser_time),
-            "tasks_scheduled": om.scheduled_tasks_count,
-            "blocks_used": om.blocks_used_count,
-            "solver_status": optimised_plan.solver_status.value,
-            "optimality_gap_pct": optimised_plan.optimality_gap_pct,
-        },
+        "optimiser": default_run,
+        "ibps_slack": by_slack,
     }
 
 
@@ -257,23 +304,29 @@ def run_benchmark(
     workers: int = DEFAULT_WORKERS,
     time_limit_seconds: float = DEFAULT_TIME_LIMIT_SECONDS,
     progress: Optional[Callable[[str], None]] = None,
+    slacks: Sequence[float] = DEFAULT_SLACKS,
 ) -> Dict[str, Any]:
     """Run the whole benchmark and return the result dict that benchmark.json stores."""
     if scenarios < 1:
         raise ValueError(f"scenarios must be at least 1, got {scenarios}")
+    slacks = normalise_slacks(slacks)
     run_started = time.perf_counter()
     config = benchmark_config(workers, time_limit_seconds)
 
     per_scenario: List[Dict[str, Any]] = []
     for i, scenario_seed in enumerate(scenario_seeds(seed, scenarios), start=1):
         data = generate_synthetic_scenario(scenario_seed, n_tasks=n_tasks, n_corridors=n_corridors)
-        result = {"index": i, "seed": scenario_seed, **run_scenario(*data, config=config)}
+        result = {"index": i, "seed": scenario_seed, **run_scenario(*data, config=config, slacks=slacks)}
         per_scenario.append(result)
         if progress:
             o = result["optimiser"]
+            by_slack = ", ".join(
+                f"{key}%: {run['block_hours']:g} h" for key, run in result["ibps_slack"].items()
+            )
             progress(
                 f"[{i}/{scenarios}] seed {scenario_seed}: {o['solver_status']}, "
-                f"{o['solve_time_s']:.2f}s, block-hours {result['baseline']['block_hours']:g} -> {o['block_hours']:g}"
+                f"{o['solve_time_s']:.2f}s, block-hours {result['baseline']['block_hours']:g} -> {o['block_hours']:g} "
+                f"(IBPS by work slack {by_slack})"
             )
 
     summary: Dict[str, Any] = {}
@@ -311,7 +364,7 @@ def run_benchmark(
 
     statuses = Counter(s["optimiser"]["solver_status"] for s in per_scenario)
     return {
-        "command": _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds),
+        "command": _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks),
         "settings": {
             "scenarios": scenarios,
             "seed": seed,
@@ -321,12 +374,14 @@ def run_benchmark(
             "solver_workers": workers,
             "deterministic_search": True,
             "time_limit_seconds_per_pass": time_limit_seconds,
+            "work_slack_pct": list(slacks),
             "interval": "95% interval = 2.5th to 97.5th percentile across scenarios (linear interpolation)",
             "ortools_version": _ortools_version(),
             "python_version": platform.python_version(),
         },
         "optimiser_status_counts": dict(sorted(statuses.items())),
         "summary": summary,
+        "tradeoff": summarise_tradeoff(per_scenario, slacks),
         "illustrative_scenario": illustrative,
         "scenarios": per_scenario,
         "total_runtime_s": round(time.perf_counter() - run_started, 2),
@@ -342,7 +397,90 @@ def _ortools_version() -> str:
         return "unknown"
 
 
-def _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds) -> str:
+# KPIs of the work-slack trade-off: (key in a run's values, label, unit, decimals).
+TRADEOFF_METRICS: Tuple[Tuple[str, str, str, int], ...] = (
+    ("block_hours", "Block-hours", "h", 1),
+    ("tasks_scheduled", "Tasks scheduled", "tasks", 1),
+    ("priority_fulfilled_pct", "Priority fulfilled", "%", 1),
+    ("deferred_risk_pct", "Deferred maintenance risk", "%", 1),
+    ("clubbed_blocks", "Clubbed blocks", "blocks", 1),
+)
+
+
+def _mean(values: Sequence[float]) -> float:
+    return round(sum(values) / len(values), 4)
+
+
+def summarise_tradeoff(per_scenario: List[Dict[str, Any]], slacks: Sequence[float]) -> Dict[str, Any]:
+    """Mean KPIs per IBPS work-slack level and per baseline, over the same scenarios.
+
+    For each IBPS level it also reports the mean per-scenario change against IBPS at 0 %
+    ("block_hours_freed": 0 % block-hours minus this level's; "priority_given_up_pts":
+    0 % priority-fulfilled minus this level's).
+    """
+    default = slack_key(0.0)
+    points: List[Dict[str, Any]] = []
+    for slack in slacks:
+        key = slack_key(slack)
+        runs = [s["ibps_slack"][key] for s in per_scenario]
+        base = [s["ibps_slack"][default] for s in per_scenario]
+        point: Dict[str, Any] = {
+            "key": f"ibps_{key}",
+            "label": f"IBPS, {key}% work slack",
+            "kind": "ibps",
+            "work_slack_pct": slack,
+            "objective_retention_ratio": retention_ratio_for_slack(slack),
+        }
+        for metric, *_ in TRADEOFF_METRICS:
+            point[metric] = _mean([r[metric] for r in runs])
+        point["block_hours_freed"] = _mean([b["block_hours"] - r["block_hours"] for b, r in zip(base, runs)])
+        point["priority_given_up_pts"] = _mean(
+            [b["priority_fulfilled_pct"] - r["priority_fulfilled_pct"] for b, r in zip(base, runs)]
+        )
+        point["optimal_runs"] = sum(1 for r in runs if r["solver_status"] == "OPTIMAL")
+        points.append(point)
+    for name in BASELINE_STRATEGIES:
+        runs = [s["baselines"][name] for s in per_scenario]
+        point = {"key": name, "label": BASELINE_NAMES[name], "kind": "baseline"}
+        for metric, *_ in TRADEOFF_METRICS:
+            point[metric] = _mean([r[metric] for r in runs])
+        points.append(point)
+
+    keys = [slack_key(v) for v in slacks]
+    non_increasing = sum(
+        1 for s in per_scenario
+        if all(s["ibps_slack"][a]["block_hours"] >= s["ibps_slack"][b]["block_hours"] for a, b in zip(keys, keys[1:]))
+    )
+    return {
+        "work_slack_pct": list(slacks),
+        "scenarios": len(per_scenario),
+        "block_hours_non_increasing_scenarios": non_increasing,
+        "points": points,
+    }
+
+
+def tradeoff_file(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Content of results/tradeoff.json: the trade-off points plus where they came from."""
+    s = result["settings"]
+    return {
+        "description": (
+            "Synthetic benchmark results (seeded generated scenarios, not live railway data): mean block-hours "
+            "against priority fulfilled for IBPS at each work slack and for the three greedy baselines."
+        ),
+        "synthetic": True,
+        "command": result["command"],
+        "source": "results/benchmark.json (python -m app.benchmark)",
+        "scenarios": s["scenarios"],
+        "seed": s["seed"],
+        "tasks_per_scenario": s["tasks_per_scenario"],
+        "metrics": [
+            {"key": key, "label": label, "unit": unit} for key, label, unit, _ in TRADEOFF_METRICS
+        ],
+        **result["tradeoff"],
+    }
+
+
+def _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks=DEFAULT_SLACKS) -> str:
     parts = [f"python -m app.benchmark --scenarios {scenarios} --seed {seed}"]
     if n_tasks != DEFAULT_TASKS:
         parts.append(f"--tasks {n_tasks}")
@@ -352,6 +490,8 @@ def _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_sec
         parts.append(f"--workers {workers}")
     if time_limit_seconds != DEFAULT_TIME_LIMIT_SECONDS:
         parts.append(f"--time-limit {time_limit_seconds:g}")
+    if tuple(slacks) != normalise_slacks(DEFAULT_SLACKS):
+        parts.append("--slack " + ",".join(slack_key(v) for v in slacks))
     return " ".join(parts)
 
 
@@ -399,7 +539,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"Each scenario has {s['tasks_per_scenario']} random maintenance tasks on {s['corridors_per_scenario']} corridors "
         f"({blocks} block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py` "
         f"with a per-scenario seed drawn from master seed {s['seed']}. "
-        f"IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass), "
+        f"IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), "
         f"{s['solver_workers']} workers in deterministic interleaved mode, {s['time_limit_seconds_per_pass']:g} s limit per pass. "
         f"Optimiser status: {status_text}."
     )
@@ -450,6 +590,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed."
     )
     add("")
+    render_tradeoff(result, add)
     add("##### All three baselines")
     add("")
     add(
@@ -504,6 +645,37 @@ def render_markdown(result: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_tradeoff(result: Dict[str, Any], add: Callable[[str], None]) -> None:
+    """The "Trade-off: work slack against track time" section."""
+    t = result["tradeoff"]
+    add("##### Trade-off: work slack against track time")
+    add("")
+    add(
+        "Work slack is the work the planner may give up to save track time: the possession-hour pass may lower the "
+        "first-pass objective by at most this share ((1 − objective_retention_ratio) × 100%). IBPS runs once per "
+        f"level on the same {t['scenarios']} scenarios; 0% is the default and the IBPS column of the tables above. "
+        "Means per scenario. \"Freed vs 0%\" and \"Priority given up vs 0%\" are mean per-scenario changes against "
+        f"IBPS at 0%. Block-hours did not increase as slack grew in {t['block_hours_non_increasing_scenarios']} of "
+        f"{t['scenarios']} scenarios."
+    )
+    add("")
+    add("| Planner | Block-hours (h) | Freed vs 0% (h) | Tasks scheduled | Priority fulfilled (%) "
+        "| Priority given up vs 0% (pts) | Deferred maintenance risk (%) | Clubbed blocks | Optimal runs |")
+    add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for p in t["points"]:
+        ibps = p["kind"] == "ibps"
+        name = f"**{p['label']}**" if ibps and p["work_slack_pct"] == 0 else p["label"]
+        freed = _fmt(p["block_hours_freed"], 1) if ibps else "–"
+        given = _fmt(p["priority_given_up_pts"], 1) if ibps else "–"
+        optimal = f"{p['optimal_runs']} / {t['scenarios']}" if ibps else "–"
+        add(
+            f"| {name} | {_fmt(p['block_hours'], 1)} | {freed} | {_fmt(p['tasks_scheduled'], 1)} "
+            f"| {_fmt(p['priority_fulfilled_pct'], 1)} | {given} | {_fmt(p['deferred_risk_pct'], 1)} "
+            f"| {_fmt(p['clubbed_blocks'], 1)} | {optimal} |"
+        )
+    add("")
+
+
 def _direction(kpi: Kpi) -> str:
     return "higher is better" if kpi.higher_is_better else "lower is better"
 
@@ -518,6 +690,7 @@ def write_outputs(result: Dict[str, Any], output_dir: Path) -> Tuple[Path, Path]
     md_path = output_dir / "benchmark.md"
     json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     md_path.write_text(render_markdown(result), encoding="utf-8")
+    (output_dir / TRADEOFF_FILE).write_text(json.dumps(tradeoff_file(result), indent=2) + "\n", encoding="utf-8")
     return json_path, md_path
 
 
@@ -539,6 +712,13 @@ def update_readme(markdown: str, readme_path: Path = README_PATH) -> None:
     readme_path.write_text(replace_readme_block(text, markdown), encoding="utf-8")
 
 
+def _slack_list(text: str) -> Tuple[float, ...]:
+    try:
+        return normalise_slacks(float(part) for part in text.split(",") if part.strip())
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def main(argv: Optional[Iterable[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.benchmark",
@@ -552,6 +732,10 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="CP-SAT search workers")
     parser.add_argument("--time-limit", type=float, default=DEFAULT_TIME_LIMIT_SECONDS,
                         help="CP-SAT time limit per pass in seconds (results are reproducible only below it)")
+    parser.add_argument("--slack", type=_slack_list, default=DEFAULT_SLACKS,
+                        help="comma-separated IBPS work slack levels in %% for the trade-off table "
+                             f"(0 to {MAX_WORK_SLACK_PCT:g}; 0 is always included; default "
+                             + ",".join(slack_key(v) for v in DEFAULT_SLACKS) + ")")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="where to write benchmark.json and benchmark.md (default: <repo>/results)")
     parser.add_argument("--update-readme", action="store_true",
@@ -575,10 +759,13 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         workers=args.workers,
         time_limit_seconds=args.time_limit,
         progress=progress,
+        slacks=args.slack,
     )
     json_path, md_path = write_outputs(result, args.output_dir)
     print(f"Wrote {json_path}")
     print(f"Wrote {md_path}")
+    print(f"Wrote {md_path.parent / TRADEOFF_FILE}")
+    print(f"Total run time: {result['total_runtime_s']:.0f} s")
 
     not_optimal = {k: v for k, v in result["optimiser_status_counts"].items() if k != "OPTIMAL"}
     if not_optimal:

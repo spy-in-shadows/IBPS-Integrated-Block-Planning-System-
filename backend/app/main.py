@@ -28,6 +28,7 @@ from app.api.routes import (
     diagnostics_router,
     datasets_router,
     ingestion_router,
+    benchmark_router,
 )
 from app.services.state_service import StateService
 from app.api.workspace import resolve_workspace
@@ -112,6 +113,7 @@ def create_app() -> FastAPI:
         diagnostics_router,
         datasets_router,
         ingestion_router,
+        benchmark_router,
     ):
         app.include_router(router, prefix=prefix, dependencies=readers)
 

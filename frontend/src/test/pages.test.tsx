@@ -1,18 +1,21 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ComparisonPage from '../pages/ComparisonPage';
 import DashboardPage from '../pages/DashboardPage';
 import IngestionPage from '../pages/IngestionPage';
 import PlanningPage from '../pages/PlanningPage';
+import * as benchmarkApi from '../api/benchmark';
 import * as dashboardApi from '../api/dashboard';
 import * as ingestionApi from '../api/ingestion';
 import * as plansApi from '../api/plans';
 import type { DashboardSummaryResponse } from '../api/types';
-import { COMPARISON, plan } from './fixtures';
+import { COMPARISON, plan, TRADEOFF } from './fixtures';
 import { renderPage } from './renderPage';
 
 // No test talks to the backend: every API module the pages use is mocked.
 vi.mock('../api/dashboard', () => ({ fetchDashboard: vi.fn(), fetchHealth: vi.fn() }));
+vi.mock('../api/benchmark', () => ({ fetchTradeoff: vi.fn() }));
 vi.mock('../api/tasks', () => ({ fetchTasks: vi.fn().mockResolvedValue([]), fetchTaskDetail: vi.fn() }));
 vi.mock('../api/blocks', () => ({
   fetchBlocks: vi.fn().mockResolvedValue([]),
@@ -114,6 +117,53 @@ describe('PlanningPage', () => {
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
 
+  it('sends the chosen work slack with the plan request and shows it on the plan', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockRejectedValue(new Error('none yet'));
+    vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }));
+    vi.mocked(plansApi.generateOptimized).mockResolvedValue(plan({ work_slack_pct: 3 }));
+
+    renderPage(<PlanningPage />);
+
+    expect(screen.getByTestId('work-slack-hint')).toHaveTextContent(
+      'Allow IBPS to skip up to 0% of priority value to free whole blocks.',
+    );
+    await userEvent.selectOptions(screen.getByLabelText(/Work Slack/), '3');
+    expect(screen.getByTestId('work-slack-hint')).toHaveTextContent(
+      'Allow IBPS to skip up to 3% of priority value to free whole blocks.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
+
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'balanced', work_slack_pct: 3 });
+    const slackLabel = await screen.findByText('Work Slack');
+    expect(slackLabel.parentElement).toHaveTextContent('Work Slack3%');
+  });
+
+  it('starts on the profile of the loaded plan, so the demo fixture plan is regenerated with Fixed Windows', async () => {
+    // The plan made when the demo fixture loads uses whole-window possessions (benchmark settings).
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan({ block_timing: 'fixed' }),
+    );
+    vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-2', plan_type: 'baseline' }));
+    vi.mocked(plansApi.generateOptimized).mockResolvedValue(plan({ plan_id: 'PLAN-OPT-2', block_timing: 'fixed' }));
+
+    renderPage(<PlanningPage />);
+
+    await waitFor(() => expect(screen.getByLabelText('Objective Profile')).toHaveValue('fixed_windows'));
+    await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0 });
+  });
+
+  it('keeps a profile recorded in the plan audit log', async () => {
+    const created = { timestamp: '2026-12-01T06:00:00Z', actor: 'planner', action: 'CREATED', task_id: null, before: {}, note: null };
+    vi.mocked(plansApi.fetchLatestPlan).mockResolvedValue(
+      plan({ block_timing: 'fixed', audit_log: [{ ...created, after: { objective_profile: 'pure_csp' } }] }),
+    );
+
+    renderPage(<PlanningPage />);
+
+    await waitFor(() => expect(screen.getByLabelText('Objective Profile')).toHaveValue('pure_csp'));
+  });
+
   it('offers the Rolling Block Programme as CSV and PDF for the optimised plan only', async () => {
     vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
       type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan(),
@@ -128,6 +178,37 @@ describe('PlanningPage', () => {
     // The baseline card has the ordinary exports but no programme.
     expect(screen.getAllByRole('link', { name: /Rolling Block Programme/ })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: /Download Schedule \(CSV\)/ })).toHaveLength(2);
+  });
+});
+
+describe('ComparisonPage', () => {
+  it('renders the work-slack trade-off chart from the benchmark endpoint', async () => {
+    vi.mocked(benchmarkApi.fetchTradeoff).mockResolvedValue(TRADEOFF);
+
+    renderPage(<ComparisonPage />);
+
+    expect(await screen.findByText(/Track time against work done \(synthetic benchmark results\)/)).toBeInTheDocument();
+    const chart = await screen.findByRole('img', { name: /Block-hours against priority fulfilled/ });
+    // One point per IBPS slack level and one per baseline.
+    for (const key of ['ibps_0', 'ibps_1', 'ibps_3', 'ibps_5', 'siloed', 'priority_first', 'round_robin']) {
+      expect(within(chart).getByTestId(`tradeoff-point-${key}`)).toBeInTheDocument();
+    }
+    // IBPS points are joined by one line, ordered by slack (block-hours fall as slack grows).
+    const path = chart.querySelector('path')?.getAttribute('d') ?? '';
+    expect(path.match(/[ML]/g)).toHaveLength(4);
+    expect(within(chart).getByText('Department round-robin')).toBeInTheDocument();
+    expect(screen.getByText(/not live railway data/)).toBeInTheDocument();
+    expect(within(chart).getByTestId('tradeoff-point-ibps_3').querySelector('title')?.textContent)
+      .toBe('IBPS, 3% work slack: 53.0 h, 93.2% priority fulfilled, 52.0 tasks, 4.5 clubbed blocks, 2.9% deferred risk');
+  });
+
+  it('keeps the page usable when the trade-off results are missing', async () => {
+    vi.mocked(benchmarkApi.fetchTradeoff).mockRejectedValue(new Error('No benchmark trade-off results'));
+
+    renderPage(<ComparisonPage />);
+
+    expect(await screen.findByText('Benchmark trade-off unavailable.')).toBeInTheDocument();
+    expect(screen.getByText('Full KPI comparison')).toBeInTheDocument();
   });
 });
 

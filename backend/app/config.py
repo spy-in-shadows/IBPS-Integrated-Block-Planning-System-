@@ -179,11 +179,19 @@ class PossessionPassSettings(BaseModel):
     Pass 1 maximises the weighted objective. Pass 2 keeps that objective at or above
     `objective_retention_ratio` of the pass-1 value, keeps at least as many critical
     tasks scheduled as pass 1, and minimises the total duration of the blocks used.
+
+    Planners see the same setting as "work slack": the work the planner may give up to
+    save track time, (1 - objective_retention_ratio) x 100 % (see work_slack_pct and
+    retention_ratio_for_slack). The default 1.0 (0 % slack) gives up nothing: pass 2 only
+    picks, among the best pass-1 plans, the one with the fewest block-hours.
     """
     enabled: bool = Field(default=True, description="Run the possession-minimising second pass by default")
     objective_retention_ratio: float = Field(
-        default=0.97, gt=0.0, le=1.0,
-        description="Pass-2 floor on the pass-1 objective, as a fraction of the pass-1 value (0.97 = may give up at most 3%)",
+        default=1.0, gt=0.0, le=1.0,
+        description=(
+            "Pass-2 floor on the pass-1 objective, as a fraction of the pass-1 value. 1.0 = give up nothing "
+            "(default); 0.97 = may give up at most 3% (work slack 3%)"
+        ),
     )
     time_limit_seconds: float = Field(
         default_factory=lambda: _env_number(ENV_POSSESSION_TIME_LIMIT, DEFAULT_POSSESSION_TIME_LIMIT_SECONDS, float),
@@ -191,6 +199,24 @@ class PossessionPassSettings(BaseModel):
         gt=0.0,
         description=f"CP-SAT time limit for the second pass. Env: {ENV_POSSESSION_TIME_LIMIT}",
     )
+
+
+# Work slack: "work the planner may give up to save track time", in percent of the pass-1
+# objective. Planners choose it per plan (PlanGenerateRequest.work_slack_pct).
+MAX_WORK_SLACK_PCT = 10.0
+WORK_SLACK_CHOICES_PCT = (0.0, 1.0, 3.0, 5.0)
+
+
+def retention_ratio_for_slack(work_slack_pct: float) -> float:
+    """objective_retention_ratio for a work slack in percent: 0 -> 1.0, 3 -> 0.97."""
+    if not 0.0 <= work_slack_pct <= MAX_WORK_SLACK_PCT:
+        raise ValueError(f"work_slack_pct must be between 0 and {MAX_WORK_SLACK_PCT:g}, got {work_slack_pct}")
+    return round(1.0 - work_slack_pct / 100.0, 6)
+
+
+def work_slack_pct(objective_retention_ratio: float) -> float:
+    """Work slack in percent for a retention ratio: (1 - ratio) x 100."""
+    return round((1.0 - objective_retention_ratio) * 100.0, 6)
 
 
 BLOCK_TIMING_FIXED = "fixed"
