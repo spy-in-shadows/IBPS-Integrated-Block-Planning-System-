@@ -67,6 +67,8 @@ def test_upload_in_workspace_a_does_not_change_dashboard_in_b(anon):
     assert b.get("/api/ingest/cleaning-report").json()["report"] is None
 
 
+# slow: switching workspace B to the full dataset solves it (both CP-SAT passes run to their limits, about 60 s).
+@pytest.mark.slow
 def test_reset_and_dataset_switch_stay_in_their_workspace():
     a, b = _client(_ws("ws-a")), _client(_ws("ws-b"))
     assert a.post("/api/ingest/csv", json={"tasks_csv": TASKS_CSV}).status_code == 200

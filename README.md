@@ -257,10 +257,10 @@ IBPS-Integrated-Block-Planning-System/
 ├── Dockerfile                      # Portable Docker image for the API (non-root, HEALTHCHECK)
 ├── docker-compose.yml              # Local development: API + PostgreSQL 16
 ├── render.yaml                     # Render Blueprint for the API
-├── .github/workflows/ci.yml        # CI: pytest + frontend tsc/oxlint/vitest/build on every push and PR
+├── .github/workflows/ci.yml        # CI: fast checks on PRs; full pytest suite on main, nightly and manual runs
 ├── .github/workflows/keep-alive.yml # Pings the Render API every 10 min
 ├── requirements.txt                # Runtime Python dependencies (pinned)
-├── requirements-dev.txt            # Runtime + test dependencies (pytest, httpx)
+├── requirements-dev.txt            # Runtime + test dependencies (pytest, pytest-xdist, httpx)
 └── pytest.ini                      # Test configuration
 ```
 
@@ -321,11 +321,17 @@ App available at **http://localhost:5173**. See [frontend/README.md](frontend/RE
 ## Running Tests
 
 ```bash
-# Run all unit tests from project root
+# Run every backend test (unit, API, integration; slow ones included) from project root
 .venv/bin/pytest
 
-# Verbose output
-.venv/bin/pytest -v
+# What a pull request runs: everything except the slow full-dataset checks, in parallel
+# (pytest-xdist, one worker per CPU), then the wall-clock tests without xdist
+.venv/bin/pytest -n auto -m "not slow and not serial"
+.venv/bin/pytest -m "serial and not slow"
+
+# What main, the nightly run and manual runs add: the slow tests
+.venv/bin/pytest -n auto -m "not serial"
+.venv/bin/pytest -m serial
 
 # Frontend smoke tests (Vitest + React Testing Library, API mocked; no backend needed)
 cd frontend && npm test
@@ -359,7 +365,25 @@ pip install -r requirements-tools.txt
 python tools/build_sih_project_report.py   # writes deliverables/*.docx
 ```
 
-The test suite (unit, integration and API) covers the items below. The [CI workflow](.github/workflows/ci.yml) runs it on every push and pull request, together with the frontend checks (`npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22) and the Playwright end-to-end tests against a local API and Vite server (`e2e` job; the HTML report is uploaded when it fails); the CI badge at the top shows the latest result.
+### Testing: what runs where
+
+Two pytest markers (`pytest.ini`) split the backend suite:
+
+- `slow`: tests that solve the full 200-task synthetic dataset, where both CP-SAT passes run to their time limits. They keep their limits and assertions; they only move out of the pull-request run. Today: `tests/integration/test_full_dataset_possession.py`, `tests/integration/test_full_dataset_solver_reporting.py`, `test_full_dataset_flexible_solves_within_time_limit` (`tests/unit/test_flexible_block_timing.py`), `test_api_dataset_switching` (`tests/api/test_api_endpoints.py`), `test_reset_and_dataset_switch_stay_in_their_workspace` (`tests/api/test_api_workspaces.py`) and `test_health_answers_within_1s_while_full_dataset_ingest_runs` (`tests/api/test_api_ingest_limits_and_responsiveness.py`).
+- `serial`: tests that assert wall-clock time (model build time, solve budget, `/api/health` latency). They never run under pytest-xdist, so other workers cannot slow them down; CI runs them in a separate step after the parallel run.
+
+Every other test is independent (each xdist worker gets its own temporary SQLite database from `tests/conftest.py`, and API tests use their own workspace ids), so it runs in parallel.
+
+The [CI workflow](.github/workflows/ci.yml) runs these jobs in parallel, with pip and npm caches:
+
+| Trigger | Backend | Frontend | End-to-end |
+|---|---|---|---|
+| Pull request | `pytest -m "not slow"` (xdist, then serial), split over two runners: `tests/unit` and `tests/api tests/integration` | `npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22 | Playwright against a local API and Vite server (HTML report uploaded when it fails) |
+| Push to `main`, nightly (02:00 IST), manual (`workflow_dispatch`, any branch) | Full suite, slow tests included (xdist, then serial), 30-minute timeout | same | same |
+
+So every test runs on `main`; a slow test that breaks on a pull request is caught by the push to `main` or by a manual run of the workflow on the branch (Actions → CI → Run workflow). `tests/unit/test_ci_config.py` checks the triggers, that the pull-request shards cover every test directory, and that the full-suite job deselects nothing. The CI badge at the top shows the latest result.
+
+The test suite (unit, integration and API) covers the items below.
 
 The suite covers:
 
@@ -726,7 +750,7 @@ Leave `VITE_API_BASE_URL` **unset** in Vercel's environment variables: the app t
 | **Styling** | Tailwind CSS v4 |
 | **Charts** | Recharts |
 | **Routing** | React Router v7 |
-| **Testing** | pytest 9 · httpx (pinned in `requirements-dev.txt`) |
+| **Testing** | pytest 9 · pytest-xdist · httpx (pinned in `requirements-dev.txt`) |
 | **Backend Hosting** | Render (free web service) |
 | **Frontend Hosting** | Vercel (Edge CDN) |
 

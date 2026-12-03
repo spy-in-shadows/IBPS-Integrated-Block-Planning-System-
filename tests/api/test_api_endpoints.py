@@ -238,6 +238,8 @@ def test_api_deterministic_optimization_runs(client):
     assert res1.json()["scheduled_tasks_count"] == res2.json()["scheduled_tasks_count"]
 
 
+# slow: switching to the full dataset solves it (both CP-SAT passes run to their limits, about 60 s).
+@pytest.mark.slow
 def test_api_dataset_switching(client):
     # 1. Switch to full dataset
     res_switch = client.post("/api/datasets/switch", json={"dataset_type": "full_dataset"})

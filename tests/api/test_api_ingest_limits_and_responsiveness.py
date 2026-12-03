@@ -53,6 +53,10 @@ def full_dataset_payload():
     }
 
 
+# slow: the ingest solves the full dataset (both CP-SAT passes run to their limits, about 60 s).
+# serial: asserts wall-clock time, so it must not share the CPU with xdist workers.
+@pytest.mark.slow
+@pytest.mark.serial
 def test_health_answers_within_1s_while_full_dataset_ingest_runs(full_dataset_payload):
     ws = _ws()
     state = workspace_registry.get(ws)  # the instance the ingest request will use

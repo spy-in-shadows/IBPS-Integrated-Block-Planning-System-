@@ -22,7 +22,9 @@ from app.optimization.baseline import BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 
 
+# serial: asserts wall-clock time, so it must not share the CPU with xdist workers.
 @pytest.mark.slow
+@pytest.mark.serial
 def test_full_dataset_saves_possession_hours_vs_baseline():
     tasks, blocks, trains, goods = generate_full_synthetic_dataset(seed=42)
     evaluator = MetricsEvaluator(tasks, blocks, trains, goods)

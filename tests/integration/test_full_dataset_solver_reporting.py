@@ -14,7 +14,9 @@ from app.domain.enums import SolverStatus
 from app.optimization.optimizer import BlockPlanOptimizer
 
 
+# serial: asserts wall-clock time, so it must not share the CPU with xdist workers.
 @pytest.mark.slow
+@pytest.mark.serial
 def test_full_dataset_reports_consistent_status_gap_and_timing():
     tasks, blocks, trains, goods = generate_full_synthetic_dataset(seed=42)
     optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods)

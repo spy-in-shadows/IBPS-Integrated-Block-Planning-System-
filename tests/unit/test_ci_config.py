@@ -43,32 +43,76 @@ def test_every_requirement_is_pinned_exactly(path):
 def test_runtime_requirements_exclude_test_tools():
     names = _names(_requirement_lines(RUNTIME))
     assert {"fastapi", "uvicorn", "ortools", "pydantic", "python-multipart"} <= names
-    assert not names & {"pytest", "httpx"}
+    assert not names & {"pytest", "pytest-xdist", "httpx"}
 
 
 def test_dev_requirements_include_runtime_and_test_tools():
     lines = _requirement_lines(DEV)
     assert "-r requirements.txt" in lines
-    assert {"pytest", "httpx"} <= _names(lines)
+    assert {"pytest", "pytest-xdist", "httpx"} <= _names(lines)
+    # CI selects tests by these markers (P23).
+    ini = (ROOT / "pytest.ini").read_text()
+    for marker in ("slow:", "serial:"):
+        assert re.search(rf"^\s+{marker}", ini, re.M), marker
+
+
+def _job(text: str, name: str) -> str:
+    """The text of one top-level job in ci.yml (up to the next job)."""
+    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", text, re.M | re.S)
+    assert match, f"job {name!r} missing from ci.yml"
+    return match.group(1)
 
 
 def test_ci_workflow_runs_backend_and_frontend_checks():
     text = CI.read_text()
-    # Triggers: every push and every PR.
-    assert re.search(r"^on:\s*\n(\s+.*\n)*?\s+push:", text, re.M)
+    # Triggers (P23): every PR, pushes to main, nightly, and manual runs.
+    assert re.search(r"^on:\s*\n(\s+.*\n)*?\s+push:\n\s+branches: \[main\]", text, re.M)
     assert re.search(r"^\s+pull_request:", text, re.M)
-    # Backend job.
-    assert re.search(r"^  backend:", text, re.M)
-    assert 'python-version: "3.11"' in text
-    assert "cache: pip" in text
-    assert "pip install -r requirements-dev.txt" in text
-    assert "python -m pytest -q" in text
+    assert re.search(r"^\s+schedule:\n\s+- cron: ", text, re.M)
+    assert re.search(r"^\s+workflow_dispatch:", text, re.M)
+    # Backend jobs.
+    for name in ("backend", "backend-full"):
+        job = _job(text, name)
+        assert 'python-version: "3.11"' in job
+        assert "cache: pip" in job
+        assert "pip install -r requirements-dev.txt" in job
     # Frontend job.
-    assert re.search(r"^  frontend:", text, re.M)
-    assert 'node-version: "22"' in text
-    assert "working-directory: frontend" in text
-    for step in ("npm ci", "npx tsc -b", "npx oxlint", "npx vite build"):
-        assert f"run: {step}" in text, step
+    frontend = _job(text, "frontend")
+    assert 'node-version: "22"' in frontend
+    assert "cache: npm" in frontend
+    assert "working-directory: frontend" in frontend
+    for step in ("npm ci", "npx tsc -b", "npx oxlint", "npx vitest run", "npx vite build"):
+        assert f"run: {step}" in frontend, step
+    # Backend, frontend and e2e run in parallel: no job waits for another.
+    assert "needs:" not in text
+    _check_pull_request_job(text)
+    _check_full_suite_job(text)
+
+
+def _check_pull_request_job(text: str) -> None:
+    """P23: PRs run pytest -m "not slow" (xdist, then the serial tests) over shards that cover tests/."""
+    job = _job(text, "backend")
+    assert "if: github.event_name == 'pull_request'" in job
+    assert 'python -m pytest -q -n auto -m "not slow and not serial" ${{ matrix.paths }}' in job
+    assert 'python -m pytest -q -m "serial and not slow" ${{ matrix.paths }}' in job
+    shard_paths = [p for line in re.findall(r"^\s+paths: (.+)$", job, re.M) for p in line.split()]
+    assert len(shard_paths) == len(set(shard_paths)), "a test directory is in two shards"
+    test_dirs = {
+        str(path.parent.relative_to(ROOT))
+        for path in (ROOT / "tests").rglob("test_*.py")
+        if "node_modules" not in path.parts and "e2e" not in path.parts
+    }
+    assert set(shard_paths) == test_dirs
+
+
+def _check_full_suite_job(text: str) -> None:
+    """P23: every test still runs on main, nightly and on manual runs, within 30 minutes."""
+    job = _job(text, "backend-full")
+    assert "if: github.event_name != 'pull_request'" in job
+    assert "timeout-minutes: 30" in job
+    assert 'python -m pytest -q -n auto -m "not serial"' in job
+    assert "python -m pytest -q -m serial\n" in job
+    assert "slow" not in re.sub(r"#.*|name: .*", "", job), "the full-suite job must not deselect slow tests"
 
 
 def test_ci_workflow_runs_the_playwright_e2e_suite():
