@@ -26,6 +26,10 @@ from app.config import (
 )
 from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 SLACKS = (0.0, 1.0, 3.0, 5.0)
 CONFIG = benchmark.benchmark_config(workers=8, time_limit_seconds=120.0)
 

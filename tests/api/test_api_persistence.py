@@ -15,11 +15,17 @@ import textwrap
 import uuid
 from pathlib import Path
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.db.store import get_store, reset_store
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER, workspace_registry
+
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
 
 BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
 

@@ -26,6 +26,10 @@ from app.metrics.evaluator import (
 from app.optimization.baseline import BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 
 def test_metrics_evaluator_live_computation(demo_fixture):
     tasks = demo_fixture["tasks"]

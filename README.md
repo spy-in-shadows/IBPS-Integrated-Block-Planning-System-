@@ -324,12 +324,13 @@ App available at **http://localhost:5173**. See [frontend/README.md](frontend/RE
 # Run every backend test (unit, API, integration; slow ones included) from project root
 .venv/bin/pytest
 
-# What a pull request runs: everything except the slow full-dataset checks, in parallel
-# (pytest-xdist, one worker per CPU), then the wall-clock tests without xdist
+# What a pull request runs: everything except the slow full-dataset checks. Independent
+# tests under pytest-xdist (one worker per CPU), then the serial ones (CP-SAT solves,
+# wall-clock checks) without xdist
 .venv/bin/pytest -n auto -m "not slow and not serial"
 .venv/bin/pytest -m "serial and not slow"
 
-# What main, the nightly run and manual runs add: the slow tests
+# What main, the nightly run and manual runs run: the same two steps, slow tests included
 .venv/bin/pytest -n auto -m "not serial"
 .venv/bin/pytest -m serial
 
@@ -370,16 +371,16 @@ python tools/build_sih_project_report.py   # writes deliverables/*.docx
 Two pytest markers (`pytest.ini`) split the backend suite:
 
 - `slow`: tests that solve the full 200-task synthetic dataset, where both CP-SAT passes run to their time limits. They keep their limits and assertions; they only move out of the pull-request run. Today: `tests/integration/test_full_dataset_possession.py`, `tests/integration/test_full_dataset_solver_reporting.py`, `test_full_dataset_flexible_solves_within_time_limit` (`tests/unit/test_flexible_block_timing.py`), `test_api_dataset_switching` (`tests/api/test_api_endpoints.py`), `test_reset_and_dataset_switch_stay_in_their_workspace` (`tests/api/test_api_workspaces.py`) and `test_health_answers_within_1s_while_full_dataset_ingest_runs` (`tests/api/test_api_ingest_limits_and_responsiveness.py`).
-- `serial`: tests that assert wall-clock time (model build time, solve budget, `/api/health` latency). They never run under pytest-xdist, so other workers cannot slow them down; CI runs them in a separate step after the parallel run.
+- `serial`: tests that must not share the CPU with other tests. That is every module that runs CP-SAT solves (`pytestmark = pytest.mark.serial` at the top of the file): a solve has a wall-clock time limit, so under pytest-xdist on a 4-vCPU runner it can stop at its limit with a worse or empty plan, and the test fails for a reason that is not a bug (seen on the first CI run of P23). The same goes for tests that assert wall-clock time (model build time, solve budget, `/api/health` latency). Serial tests never run under xdist; CI runs them in a separate step.
 
-Every other test is independent (each xdist worker gets its own temporary SQLite database from `tests/conftest.py`, and API tests use their own workspace ids), so it runs in parallel.
+The remaining tests are independent (each xdist worker gets its own temporary SQLite database from `tests/conftest.py`) and run under xdist. Since most of the suite solves, the pull-request speed-up comes from splitting it over several runners, not from xdist.
 
 The [CI workflow](.github/workflows/ci.yml) runs these jobs in parallel, with pip and npm caches:
 
 | Trigger | Backend | Frontend | End-to-end |
 |---|---|---|---|
-| Pull request | `pytest -m "not slow"` (xdist, then serial), split over four runners (unit: work slack + benchmark; unit: the rest; four API files; the other API files + integration) | `npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22 | Playwright against a local API and Vite server (HTML report uploaded when it fails) |
-| Push to `main`, nightly (02:00 IST), manual (`workflow_dispatch`, any branch) | Full suite, slow tests included (xdist, then serial), 30-minute timeout | same | same |
+| Pull request | `pytest -m "not slow"` (independent tests under xdist, then serial tests), split over four runners (unit: work slack + benchmark; unit: the rest; four API files; the other API files + integration) | `npx tsc -b`, `npx oxlint`, `npx vitest run`, `npx vite build` on Node 22 | Playwright against a local API and Vite server (HTML report uploaded when it fails) |
+| Push to `main`, nightly (02:00 IST), manual (`workflow_dispatch`, any branch) | Full suite, slow tests included (independent tests under xdist, then serial tests), one runner, 30-minute timeout | same | same |
 
 So every test runs on `main`; a slow test that breaks on a pull request is caught by the push to `main` or by a manual run of the workflow on the branch (Actions → CI → Run workflow). `tests/unit/test_ci_config.py` checks the triggers, that the pull-request shards run every test file exactly once, and that the full-suite job deselects nothing. The CI badge at the top shows the latest result.
 

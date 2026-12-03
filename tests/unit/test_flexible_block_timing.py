@@ -28,6 +28,10 @@ from app.optimization.traffic_gaps import (
 )
 from app.services.plan_review_service import _apply_assignment, check_assignment
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 BASE_T = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
 
@@ -349,9 +353,7 @@ def test_review_checks_use_traffic_gaps_for_flexible_plans():
 
 # ---------------------------------------------------------------- acceptance: full dataset
 
-# serial: asserts wall-clock time, so it must not share the CPU with xdist workers.
 @pytest.mark.slow
-@pytest.mark.serial
 def test_full_dataset_flexible_solves_within_time_limit():
     tasks, blocks, trains, goods = generate_full_synthetic_dataset(seed=42)
     optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods)

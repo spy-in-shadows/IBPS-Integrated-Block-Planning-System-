@@ -21,10 +21,12 @@ from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
 
-# serial: asserts wall-clock time, so it must not share the CPU with xdist workers.
+
 @pytest.mark.slow
-@pytest.mark.serial
 def test_full_dataset_saves_possession_hours_vs_baseline():
     tasks, blocks, trains, goods = generate_full_synthetic_dataset(seed=42)
     evaluator = MetricsEvaluator(tasks, blocks, trains, goods)

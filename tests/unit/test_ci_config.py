@@ -94,8 +94,9 @@ def _check_pull_request_job(text: str) -> None:
     together run every pytest file under tests/ exactly once."""
     job = _job(text, "backend")
     assert "if: github.event_name == 'pull_request'" in job
-    assert 'python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }}' in job
-    assert 'python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }}' in job
+    # The two marker selections together are every non-slow test.
+    assert 'python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }} || test $? -eq 5' in job
+    assert 'python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5' in job
     shards = [line.split() for line in re.findall(r"^\s+paths: (.+)$", job, re.M)]
     assert len(shards) >= 2
     for args in shards:

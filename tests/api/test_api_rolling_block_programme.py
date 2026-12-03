@@ -15,7 +15,9 @@ from app.main import app
 from app.services.export_service import RBP_COLUMNS
 from app.services.state_service import WORKSPACE_HEADER
 
-pytestmark = pytest.mark.real_auth
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = [pytest.mark.real_auth, pytest.mark.serial]
 
 _TOKENS: dict = {}
 

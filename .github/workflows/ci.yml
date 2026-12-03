@@ -28,8 +28,9 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # Four runners: CP-SAT already uses several threads per solve, so xdist alone on one
-      # 4-vCPU runner is CPU-bound. Shards are balanced by serial run time per file. Every
+      # Four runners: almost every test module runs CP-SAT solves (marked serial, since
+      # under xdist they share the CPU with wall-clock time limits), so the speed-up comes
+      # from sharding. Shards are balanced by serial run time per file. Every
       # pytest file under tests/ is in exactly one shard (tests/unit/test_ci_config.py
       # checks this), so a new test file must be added to one of them (or fall into a
       # directory shard).
@@ -61,12 +62,12 @@ jobs:
           pip install --no-deps -e backend
           pip check
 
-      # pytest-xdist: one worker per CPU. Tests that assert wall-clock time are marked
-      # serial and run in the next step without xdist.
-      - name: Run tests in parallel
-        run: python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }}
+      # pytest-xdist (one worker per CPU) for independent tests; tests marked serial (CP-SAT
+      # solves, wall-clock checks) run in the next step without xdist. Exit code 5 means the
+      # shard has no test of that kind; together the two steps run every non-slow test.
+      - name: Run independent tests in parallel
+        run: python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }} || test $? -eq 5
 
-      # Exit code 5 means no test was selected (today every serial test is also slow).
       - name: Run serial tests
         run: python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5
 
@@ -95,7 +96,7 @@ jobs:
           pip install --no-deps -e backend
           pip check
 
-      - name: Run tests in parallel (slow included)
+      - name: Run independent tests in parallel
         run: python -m pytest -q --durations=15 -n auto -m "not serial"
 
       - name: Run serial tests (slow included)
