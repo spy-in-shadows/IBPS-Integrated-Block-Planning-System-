@@ -10,6 +10,10 @@ from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, Goods
 from app.domain.enums import Department, Severity, SolverStatus, TrainType, Direction
 from app.optimization.optimizer import BlockPlanOptimizer
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 
 def test_hard_constraint_at_most_once():
     """Prove a task is scheduled AT MOST ONCE even when multiple attractive blocks exist."""

@@ -28,6 +28,10 @@ from app.services.plan_review_service import PlanReviewError, PlanReviewService
 from app.services.plan_service import PlanService, PlanServiceError
 from app.services.state_service import StateService, bind_state
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 LATE_TASK = "TASK-LATE-001"
 NEW_TASK = "TASK-NEW-D3"
 

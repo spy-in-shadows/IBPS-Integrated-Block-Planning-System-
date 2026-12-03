@@ -21,6 +21,10 @@ from app.data.generator import generate_full_synthetic_dataset
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER, workspace_registry
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 TASK_HEADER = (
     "task_id,department,asset_id,asset_type,corridor_id,location,defect_type,severity,"
     "criticality,safety_risk,overdue_days,estimated_duration_min,crew_required\n"
@@ -53,6 +57,8 @@ def full_dataset_payload():
     }
 
 
+# slow: the ingest solves the full dataset (both CP-SAT passes run to their limits, about 60 s).
+@pytest.mark.slow
 def test_health_answers_within_1s_while_full_dataset_ingest_runs(full_dataset_payload):
     ws = _ws()
     state = workspace_registry.get(ws)  # the instance the ingest request will use

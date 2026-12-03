@@ -29,6 +29,10 @@ from app.services.data_ingestion_service import DataIngestionService
 from app.services.export_service import ExportService
 from app.services.plan_review_service import _apply_assignment, check_assignment
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 BASE_T = datetime(2026, 9, 1, 0, 0, tzinfo=IST)
 
 

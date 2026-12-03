@@ -8,6 +8,11 @@ from app.domain.enums import Department, PriorityBand, Severity, SolverStatus
 from app.optimization.baseline import BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.metrics.evaluator import MetricsEvaluator
+import pytest
+
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
 
 
 def test_end_to_end_demo_story(demo_fixture):

@@ -13,6 +13,10 @@ from app.data.generator import generate_full_synthetic_dataset
 from app.domain.enums import SolverStatus
 from app.optimization.optimizer import BlockPlanOptimizer
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 
 @pytest.mark.slow
 def test_full_dataset_reports_consistent_status_gap_and_timing():

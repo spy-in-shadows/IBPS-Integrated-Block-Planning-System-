@@ -18,6 +18,10 @@ from app.schemas.what_if import EmergencyTaskInput, WhatIfReplanRequest
 from app.services.state_service import WORKSPACE_HEADER, StateService, bind_state
 from app.services.what_if_service import WhatIfService
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 
 @pytest.fixture(scope="module")
 def client():

@@ -19,6 +19,10 @@ from app.data.generator import (
 )
 from app.data.loader import GENERATED_PATH, serialize_model_list
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 BASELINES = ["siloed", "priority_first", "round_robin"]
 
 KPI_KEYS = [

@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER
 
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = pytest.mark.serial
+
 
 @pytest.fixture(scope="module")
 def client():
@@ -238,6 +242,8 @@ def test_api_deterministic_optimization_runs(client):
     assert res1.json()["scheduled_tasks_count"] == res2.json()["scheduled_tasks_count"]
 
 
+# slow: switching to the full dataset solves it (both CP-SAT passes run to their limits, about 60 s).
+@pytest.mark.slow
 def test_api_dataset_switching(client):
     # 1. Switch to full dataset
     res_switch = client.post("/api/datasets/switch", json={"dataset_type": "full_dataset"})

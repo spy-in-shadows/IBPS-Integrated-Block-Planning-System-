@@ -29,7 +29,9 @@ FREE_BLOCK = "BLK-KP-ENG-EARLY"
 MOVABLE_TASK = "TASK-ENG-002"
 UNSCHEDULED_TASK = "TASK-ENG-006"
 
-pytestmark = pytest.mark.real_auth
+# serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
+# share the CPU and a solve can stop at its limit, so this module never runs under xdist.
+pytestmark = [pytest.mark.real_auth, pytest.mark.serial]
 
 # Auth headers per planner name, so each name logs in (bcrypt) only once per run.
 _TOKENS: dict = {}
