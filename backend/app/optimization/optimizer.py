@@ -46,6 +46,7 @@ from app.config import (
     PossessionPassSettings,
     SolverSettings,
     settings,
+    solve_time_cap_seconds,
 )
 from app.domain.location import clubbing_key
 from app.optimization.block_timing import left_shift
@@ -686,7 +687,13 @@ class BlockPlanOptimizer:
                 s.parameters.interleave_search = True
             return s
 
-        solver = make_solver(solver_settings.time_limit_seconds)
+        # A per-request cap (guest solves, see app/auth/guest.py) bounds both passes
+        # together: pass 1 gets at most the cap, pass 2 what is left of it.
+        time_cap = solve_time_cap_seconds()
+        primary_time_limit = solver_settings.time_limit_seconds
+        if time_cap is not None:
+            primary_time_limit = min(primary_time_limit, time_cap)
+        solver = make_solver(primary_time_limit)
         status_code = solver.Solve(model)
         primary_wall_time = float(solver.WallTime())
         total_wall_time = primary_wall_time
@@ -768,7 +775,10 @@ class BlockPlanOptimizer:
             tie_break_weight = max(1, primary_bound - objective_floor + 1)
             model.Minimize(total_block_minutes_expr * tie_break_weight - objective_expr)
 
-            solver2 = make_solver(possession_settings.time_limit_seconds)
+            possession_time_limit = possession_settings.time_limit_seconds
+            if time_cap is not None:
+                possession_time_limit = min(possession_time_limit, max(time_cap - primary_wall_time, 0.01))
+            solver2 = make_solver(possession_time_limit)
             status2 = solver2.Solve(model)
             total_wall_time += float(solver2.WallTime())
             if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -802,7 +812,7 @@ class BlockPlanOptimizer:
         elif status_code == cp_model.MODEL_INVALID:
             solver_status = SolverStatus.MODEL_INVALID
         elif status_code == cp_model.UNKNOWN:
-            solver_status = SolverStatus.TIMEOUT if solver.WallTime() >= solver_settings.time_limit_seconds * 0.95 else SolverStatus.UNKNOWN
+            solver_status = SolverStatus.TIMEOUT if solver.WallTime() >= primary_time_limit * 0.95 else SolverStatus.UNKNOWN
 
         # -------------------------------------------------------------
         # 6. EXTRACT SOLUTION
@@ -962,7 +972,7 @@ class BlockPlanOptimizer:
             model_build_seconds=model_build_seconds,
             wall_time_seconds=wall_time_seconds,
             num_search_workers=solver_settings.num_search_workers,
-            time_limit_seconds=solver_settings.time_limit_seconds,
+            time_limit_seconds=primary_time_limit,
         )
 
         dummy_metrics = PlanMetrics(

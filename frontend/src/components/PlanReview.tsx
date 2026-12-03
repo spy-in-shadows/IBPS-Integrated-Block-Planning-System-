@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Lock, Move, Pin, PinOff, RefreshCcw, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
 import { ApiError } from '../api/client';
-import { useAuth } from '../auth/context';
+import { APPROVE_NEEDS_PLANNER_HINT, useAuth } from '../auth/context';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
 import { RAILWAY_TIME_ZONE } from '../lib/format';
 import { fetchFeasibleBlocks, moveTask, pinTask, reoptimizePlan, setPlanStatus, unpinTask } from '../api/plans';
@@ -121,7 +121,20 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
           </div>
         )}
 
-        {status !== 'APPROVED' && !canEdit && <ReadOnlyNotice what="review, edit or approve plans" />}
+        {status !== 'APPROVED' && !canEdit && (
+          <>
+            <ReadOnlyNotice what="review, edit or approve plans" />
+            {/* Approval stays visible but locked: the span carries the tooltip, since some
+                browsers show no tooltip on a disabled button. */}
+            <div className="action-row" style={{ marginTop: 12 }}>
+              <span title={APPROVE_NEEDS_PLANNER_HINT} data-testid="approve-locked">
+                <button className="primary-action" type="button" disabled aria-label={`Approve (${APPROVE_NEEDS_PLANNER_HINT})`}>
+                  <CheckCircle2 size={13} /> Approve
+                </button>
+              </span>
+            </div>
+          </>
+        )}
 
         {status !== 'APPROVED' && canEdit && (
           <>

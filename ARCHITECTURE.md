@@ -90,13 +90,21 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
 1. `backend/app/main.py` builds the app. On startup (`lifespan`) it opens the database
    (`backend/app/db/store.py`, migrating with Alembic unless `IBPS_DB_AUTO_MIGRATE=0`),
    deletes idle workspaces, seeds demo users (`backend/app/auth/users.py`) and solves the
-   shared demo workspace.
+   shared demo workspace. After a cold start the frontend calls `POST /api/health/warm`,
+   which runs one tiny background solve once per process
+   (`backend/app/services/warmup_service.py`).
 2. Every request goes through `resolve_workspace` (`backend/app/api/workspace.py`). The
    `X-Workspace-Id` header picks the visitor's private `StateService`; no header means the
-   shared, read-only demo workspace. `WorkspaceRegistry` keeps recent workspaces in memory
+   shared, read-only demo workspace. An anonymous visitor in public demo mode (a guest,
+   `backend/app/auth/guest.py`) gets a guest workspace for that id instead: in memory only,
+   never written to the database. `WorkspaceRegistry` keeps recent workspaces in memory
    and rebuilds others from the database.
 3. Data routers require `require_reader`; routes that change data also require a PLANNER
    login (`backend/app/auth/dependencies.py`, JWT from `backend/app/auth/security.py`).
+   Generating plans, what-if re-plans and resetting to the demo fixture accept a guest too
+   (`require_planner_or_guest`); for guests, `require_solve_workspace` in
+   `backend/app/api/workspace.py` applies the solve rate limit (`429`) and caps the CP-SAT
+   time through a per-request context variable in `backend/app/config.py`.
 4. Route handlers call a service. Services read and change the bound `StateService`, run
    the planning engine in memory and call `StateService.save_plan` / dataset writes, which
    persist through `WorkspaceStore`.

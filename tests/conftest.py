@@ -20,7 +20,7 @@ def pytest_sessionfinish(session, exitstatus):
     reset_store()
     shutil.rmtree(TEST_DB_DIR, ignore_errors=True)
 
-from app.auth.dependencies import require_planner
+from app.auth.dependencies import Actor, is_guest_request, require_planner, require_planner_or_guest
 from app.auth.users import Role, User
 from app.data.generator import get_demo_fixture_data
 from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
@@ -42,7 +42,9 @@ def demo_fixture():
 # Most API tests are about planning, not login. They run as this stand-in planner:
 # endpoints that change data see a PLANNER login without a token. Tests marked
 # ``@pytest.mark.real_auth`` (tests/api/test_api_auth.py, test_api_plan_review.py)
-# get no stand-in and log in for real with the ``login`` fixture.
+# get no stand-in and log in for real with the ``login`` fixture. The stand-in also
+# covers the endpoints a guest may use (``require_planner_or_guest``), and a request
+# without a token is not treated as a guest, so it reaches its saved workspace.
 TEST_PLANNER = User(username="planner", role=Role.PLANNER)
 
 
@@ -53,11 +55,27 @@ def _stand_in_planner(request):
         return
     from app.main import app
 
-    app.dependency_overrides[require_planner] = lambda: TEST_PLANNER
+    overrides = {
+        require_planner: lambda: TEST_PLANNER,
+        require_planner_or_guest: lambda: Actor(user=TEST_PLANNER, guest=False),
+        is_guest_request: lambda: False,
+    }
+    app.dependency_overrides.update(overrides)
     try:
         yield
     finally:
-        app.dependency_overrides.pop(require_planner, None)
+        for dependency in overrides:
+            app.dependency_overrides.pop(dependency, None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_guest_solve_limits():
+    """Every test starts with no guest solves counted (the limiter is per process)."""
+    from app.auth.guest import guest_solve_limiter
+
+    guest_solve_limiter.reset()
+    yield
+    guest_solve_limiter.reset()
 
 
 @pytest.fixture

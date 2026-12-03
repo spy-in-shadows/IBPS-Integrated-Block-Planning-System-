@@ -17,9 +17,22 @@ describe('ServerWarmup', () => {
     render(<ServerWarmup><p>App ready</p></ServerWarmup>);
 
     expect(await screen.findByText('App ready')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // One health check, then one background solver warm-up.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/health');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/health/warm');
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST' });
     expect(screen.queryByText(/Waking up the planning server/)).not.toBeInTheDocument();
+  });
+
+  it('does not warm the solver when asked not to, or before the server is healthy', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(healthy());
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ServerWarmup warmSolver={false}><p>App ready</p></ServerWarmup>);
+
+    expect(await screen.findByText('App ready')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('explains the cold start and retries until the server is up', async () => {
@@ -42,7 +55,11 @@ describe('ServerWarmup', () => {
     expect(screen.queryByText('App ready')).not.toBeInTheDocument();
 
     expect(await screen.findByText('App ready', {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // Three health checks, then the warm-up once the third answered.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+      '/api/health', '/api/health', '/api/health', '/api/health/warm',
+    ]);
   });
 
   it('"Check now" retries without waiting for the next poll', async () => {
@@ -58,7 +75,7 @@ describe('ServerWarmup', () => {
     await waitFor(() => expect(screen.getByText(/1 check so far/)).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: /Check now/ }));
     expect(await screen.findByText('App ready')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('says so when the wake-up takes longer than usual', async () => {

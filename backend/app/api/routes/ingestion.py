@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from app.services.data_ingestion_service import DataIngestionService
 from app.services.state_service import get_state
-from app.api.workspace import require_writable_workspace
+from app.api.workspace import require_guest_writable_workspace, require_writable_workspace
 
 router = APIRouter(tags=["Data Ingestion"])
 ingestion_service = DataIngestionService()
@@ -202,8 +202,8 @@ def get_cleaning_report():
 @router.post(
     "/ingest/reset-demo",
     summary="Reset to Deterministic Demo Fixture",
-    description="Restores the standard 21-task Central Railway demo fixture.",
-    dependencies=[Depends(require_writable_workspace)],
+    description="Restores the one-week, 29-task Central Railway demo fixture. Planners and guests (public demo mode, own workspace).",
+    dependencies=[Depends(require_guest_writable_workspace)],
 )
 def reset_to_demo():
     state = get_state()

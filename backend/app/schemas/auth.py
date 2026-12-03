@@ -27,3 +27,11 @@ class CurrentUserResponse(BaseModel):
 class AuthConfigResponse(BaseModel):
     public_demo: bool = Field(description="Anonymous visitors may use read endpoints")
     user: Optional[CurrentUserResponse] = Field(default=None, description="The logged-in user, if a valid token was sent")
+    guest_mode: bool = Field(
+        default=False,
+        description="True for an anonymous visitor in public demo mode: may generate plans, run what-if and reset "
+        "to the demo fixture in a guest workspace that is not saved; approving and uploading need a planner",
+    )
+    guest_solve_limit: int = Field(description="Guest solves (optimise, what-if) allowed per window, per IP and per workspace")
+    guest_solve_window_seconds: float = Field(description="Length of the guest rate-limit window")
+    guest_solve_time_limit_seconds: float = Field(description="CP-SAT time cap of one guest solve (both passes)")

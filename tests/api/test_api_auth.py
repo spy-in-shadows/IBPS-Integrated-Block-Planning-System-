@@ -3,7 +3,10 @@ Login and roles (P15).
 
 - POST /api/auth/token (OAuth2 password flow) gives a JWT; users live in the DB with
   bcrypt hashes; the demo planner (and optional viewer) are seeded from env vars.
-- Every endpoint that changes data needs a PLANNER login: 401 anonymous, 403 VIEWER.
+- Every endpoint that changes data needs a PLANNER login: 401 anonymous, 403 VIEWER,
+  except the few a guest may use in public demo mode (GUEST_WRITES; P24, covered in
+  test_api_guest_mode.py): a VIEWER still gets 403 there, and so does anyone in the shared
+  workspace; an anonymous visitor gets 401 there when public demo mode is off.
 - Reads are open to anonymous visitors in public demo mode (IBPS_PUBLIC_DEMO, on by
   default); with it off they need a VIEWER or PLANNER login.
 - approved_by and audit-log actors are the logged-in planner, never a request field.
@@ -46,6 +49,18 @@ EMERGENCY = {
         "duration_minutes": 60,
         "crew_required": 2,
     }
+}
+
+
+# The only writes a guest (anonymous visitor, public demo mode) may make (P24).
+GUEST_WRITES = {
+    "/api/plans/baseline",
+    "/api/plans/optimize",
+    "/api/plans/what-if",
+    "/api/plans/contingency",
+    "/api/plans/what-if/export/csv",
+    "/api/plans/contingency/export/csv",
+    "/api/ingest/reset-demo",
 }
 
 
@@ -154,10 +169,14 @@ def test_viewer_gets_403_on_upload(login):
 
 
 def test_viewer_and_anonymous_cannot_change_anything_but_can_read(login):
+    """A VIEWER can change nothing; an anonymous guest only the GUEST_WRITES (in their own
+    guest workspace, test_api_guest_mode.py), never a plan's review, pins or status."""
     ws = _ws()
     viewer = _client(login(_name("viewer"), "VIEWER"), ws=ws)
     anon = _client(ws=ws)
     plan_id = viewer.get("/api/plans/latest").json()["plan_id"]
+    # The guest has their own workspace (not saved), so their own plan ids.
+    anon_plan_id = anon.get("/api/plans/latest").json()["plan_id"]
     writes = [
         ("/api/ingest/csv", {"tasks_csv": TASKS_CSV}),
         ("/api/ingest/reset-demo", None),
@@ -175,12 +194,14 @@ def test_viewer_and_anonymous_cannot_change_anything_but_can_read(login):
     ]
     for path, body in writes:
         assert viewer.post(path, json=body).status_code == 403, path
-        assert anon.post(path, json=body).status_code == 401, path
+        if path not in GUEST_WRITES:
+            anon_path = path.replace(plan_id, anon_plan_id)
+            assert anon.post(anon_path, json=body).status_code == 401, anon_path
 
     for path in ("/api/dashboard", "/api/tasks", "/api/blocks", "/api/plans/registry",
-                 f"/api/plans/{plan_id}/review", f"/api/plans/{plan_id}/export/csv", "/api/datasets"):
-        assert viewer.get(path).status_code == 200, path
-        assert anon.get(path).status_code == 200, path
+                 "/api/plans/{}/review", "/api/plans/{}/export/csv", "/api/datasets"):
+        assert viewer.get(path.format(plan_id)).status_code == 200, path
+        assert anon.get(path.format(anon_plan_id)).status_code == 200, path
     assert viewer.get(f"/api/plans/{plan_id}/review").json()["status"] == "DRAFT"
 
 
@@ -214,24 +235,41 @@ def test_rolling_replan_is_logged_as_the_planner(login):
     assert rolled.json()["audit_log"][0]["actor"] == "R. Sharma"
 
 
-def test_every_write_endpoint_requires_a_planner(login):
+def test_every_write_endpoint_requires_a_planner(login, monkeypatch):
     """Guard against a new POST/PUT/PATCH/DELETE route forgetting the PLANNER check.
 
-    Every write operation in the OpenAPI schema is called anonymously (401) and as a
-    VIEWER (403); the role check runs before the body is validated or the path looked up.
+    Every write operation in the OpenAPI schema is called as a VIEWER (403) and
+    anonymously (401); the role check runs before the body is validated or the path
+    looked up. The GUEST_WRITES are open to anonymous guests in public demo mode, so they
+    are called anonymously with public demo mode off (401), and the set of guest writes
+    must be exactly GUEST_WRITES: a new route is never open to guests by accident.
     """
     viewer_headers = login(_name("viewer"), "VIEWER")
     anon, viewer = _client(), _client(viewer_headers)
-    open_writes = {"/api/auth/token"}
-    checked = []
+    # Login, and the solver warm-up (one tiny solve per process, P24).
+    open_writes = {"/api/auth/token", "/api/health/warm"}
+    checked, guest_paths = [], set()
+    write_ops = []
     for path, operations in app.openapi()["paths"].items():
         if path in open_writes:
             continue
         url = re.sub(r"\{[^}]+\}", "X", path)
         for method in operations.keys() & {"post", "put", "patch", "delete"}:
+            write_ops.append((method, path, url))
+    for method, path, url in write_ops:
+        assert viewer.request(method, url).status_code == 403, (method, path)
+        if path in GUEST_WRITES:
+            continue
+        status_code = anon.request(method, url).status_code
+        assert status_code == 401, (method, path)
+        checked.append(path)
+    monkeypatch.setenv(auth_settings.ENV_PUBLIC_DEMO, "0")
+    for method, path, url in write_ops:
+        if path in GUEST_WRITES:
             assert anon.request(method, url).status_code == 401, (method, path)
-            assert viewer.request(method, url).status_code == 403, (method, path)
+            guest_paths.add(path)
             checked.append(path)
+    assert guest_paths == GUEST_WRITES
     assert len(checked) >= 15
 
 
@@ -244,7 +282,8 @@ def test_anonymous_read_works_in_public_demo_mode():
     for path in ("/api/dashboard", "/api/tasks", "/api/plans/latest", "/api/plans/comparison", "/api/plans/diagnostics"):
         assert anon.get(path).status_code == 200, path
     config = anon.get("/api/auth/config").json()
-    assert config == {"public_demo": True, "user": None}
+    assert config["public_demo"] is True and config["user"] is None
+    assert config["guest_mode"] is True
 
 
 def test_reads_need_a_login_when_public_demo_is_off(monkeypatch, login):

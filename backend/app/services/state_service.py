@@ -420,6 +420,8 @@ WORKSPACE_HEADER = "X-Workspace-Id"
 WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 MAX_WORKSPACES = 50
 WORKSPACE_IDLE_SECONDS = 2 * 60 * 60
+# Registry key prefix of guest workspaces; ':' never occurs in a workspace id.
+GUEST_KEY_PREFIX = "guest:"
 
 
 def is_valid_workspace_id(workspace_id: str) -> bool:
@@ -459,16 +461,22 @@ class WorkspaceRegistry:
                     self._default = StateService(read_only=True)
         return self._default
 
-    def get(self, workspace_id: str) -> StateService:
-        """Return the workspace's state, creating it (demo fixture) on first use."""
+    def get(self, workspace_id: str, guest: bool = False) -> StateService:
+        """Return the workspace's state, creating it (demo fixture) on first use.
+
+        ``guest=True`` (an anonymous visitor in public demo mode, app/auth/guest.py) gives
+        the visitor's guest workspace instead: kept apart from the saved workspace with the
+        same id, held in memory only and never written to the database.
+        """
         now = self._clock()
+        key = f"{GUEST_KEY_PREFIX}{workspace_id}" if guest else workspace_id
         with self._lock:
             self._evict_idle(now)
-            entry = self._workspaces.pop(workspace_id, None)
+            entry = self._workspaces.pop(key, None)
             state = entry[0] if entry else None
             if state is None:
-                state = self._load_or_create(workspace_id)
-            self._workspaces[workspace_id] = (state, now)
+                state = StateService() if guest else self._load_or_create(workspace_id)
+            self._workspaces[key] = (state, now)
             while len(self._workspaces) > self.max_workspaces:
                 self._workspaces.popitem(last=False)
             return state

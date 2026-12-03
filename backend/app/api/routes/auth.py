@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.auth.dependencies import get_current_user
+from app.auth.guest import guest_solve_limit, guest_solve_time_limit_seconds, guest_solve_window_seconds
 from app.auth.security import create_access_token
 from app.auth.settings import jwt_expire_minutes, public_demo_enabled
 from app.auth.users import User, authenticate
@@ -68,9 +69,18 @@ def me(user: Optional[User] = Depends(get_current_user)):
     "/auth/config",
     response_model=AuthConfigResponse,
     summary="Login Mode",
-    description="Whether anonymous read-only demo access is on, and who is logged in (if a token was sent).",
+    description=(
+        "Whether public demo mode is on, who is logged in (if a token was sent), and whether this visitor is a "
+        "guest (anonymous in public demo mode) with the guest solve limits."
+    ),
 )
 def auth_config(user: Optional[User] = Depends(get_current_user)):
+    public_demo = public_demo_enabled()
     return AuthConfigResponse(
-        public_demo=public_demo_enabled(), user=_user_response(user) if user is not None else None
+        public_demo=public_demo,
+        user=_user_response(user) if user is not None else None,
+        guest_mode=public_demo and user is None,
+        guest_solve_limit=guest_solve_limit(),
+        guest_solve_window_seconds=guest_solve_window_seconds(),
+        guest_solve_time_limit_seconds=guest_solve_time_limit_seconds(),
     )

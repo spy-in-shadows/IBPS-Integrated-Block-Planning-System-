@@ -15,7 +15,10 @@ All data is synthetic: a hand-built fixture and seeded generated scenarios. No l
 - Open the live site a minute or two early. The API runs on a free hosting plan that sleeps when nobody uses it.
   The first visit shows a **"Waking up the planning server"** screen that explains this and keeps checking
   `/api/health`; the app opens by itself when the server answers. Do not reload.
-- Log in with the planner account (sidebar, **Log in**). Anonymous visitors can look but not change anything.
+- Log in with the planner account (sidebar, **Log in**). Without a login you are a guest (**Guest mode: changes are
+  not saved** in the top bar): a guest can generate plans and run what-if re-plans, but cannot approve. The walkthrough
+  approves a plan, so it needs the planner login. A judge trying the live link alone does not; see
+  [HOSTING.md](HOSTING.md).
 - Sidebar: **Data Ingestion & Audit**, then **Reset to Demo Fixture**. Loading the demo fixture also generates its
   plan with **Fixed Windows (benchmark settings)**, so nothing else has to be chosen: the screens now show the
   benchmark's demo-fixture row.
@@ -174,5 +177,8 @@ Questions to expect:
   redeploying. Keep talking through slide 4 while it wakes up.
 - **Comparison numbers differ from the list above**: the plan in this browser's workspace was changed. Click
   **Data Ingestion & Audit**, then **Reset to Demo Fixture**, and open **Plan Comparison** again.
-- **"Log in as a planner"**: you are not logged in, or your login expired. Log in again from the sidebar.
+- **"Log in as a planner"** or **Guest mode** in the top bar: you are not logged in, or your login expired. Log in
+  again from the sidebar.
+- **"Guest limit reached"**: guests can only run a few solves in a row. Log in as the planner, or wait the time the
+  message gives.
 - **Approve is missing**: the plan is still a draft. Click **Mark Reviewed** first.

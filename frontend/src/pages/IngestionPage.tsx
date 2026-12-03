@@ -11,7 +11,7 @@ import { Card, CardHeader, MetricStrip } from '../components/ui';
 import { TRACK_AVAILABILITY_FORMULA } from '../lib/metrics';
 
 export default function IngestionPage() {
-  const { canEdit } = useAuth();
+  const { canEdit, canSolve } = useAuth();
   const navigate = useNavigate();
   const [tasksCsv, setTasksCsv] = useState('');
   const [blocksCsv, setBlocksCsv] = useState('');
@@ -160,8 +160,8 @@ export default function IngestionPage() {
               type="button"
               className="secondary-action"
               onClick={handleResetDemo}
-              disabled={resetting || ingesting || !canEdit}
-              title={canEdit ? 'Reset system back to standard 29-task Central Railway demo fixture' : PLANNER_ONLY_HINT}
+              disabled={resetting || ingesting || !canSolve}
+              title={canSolve ? 'Reset system back to standard 29-task Central Railway demo fixture' : PLANNER_ONLY_HINT}
             >
               {resetting ? <RefreshCcw size={14} className="spin" /> : <RefreshCcw size={14} />}
               Reset to Demo Fixture
@@ -170,7 +170,7 @@ export default function IngestionPage() {
         }
       />
 
-      <ReadOnlyNotice what="upload data or reset the workspace" />
+      <ReadOnlyNotice what={canSolve ? 'upload data' : 'upload data or reset the workspace'} />
 
       <div className="ingestion-flow" aria-label="Data to plan workflow">
         <div className={`flow-step ${!loading && !generatedPlan ? 'active' : ''}`}><span>1</span><div><strong>Upload data</strong><small>Tasks, blocks, timetable</small></div></div>

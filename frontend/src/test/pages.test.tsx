@@ -111,10 +111,53 @@ describe('PlanningPage', () => {
   it('disables Approve-style controls for a viewer', async () => {
     vi.mocked(plansApi.fetchLatestPlan).mockResolvedValue(plan({ status: 'REVIEWED' }));
 
-    renderPage(<PlanningPage />, { user: null, canEdit: false, publicDemo: true });
+    renderPage(<PlanningPage />, {
+      user: { username: 'viewer', display_name: 'Viewer', role: 'VIEWER', can_edit: false },
+      canEdit: false,
+      canSolve: false,
+      publicDemo: true,
+    });
 
     expect(await screen.findByText(/review, edit or approve plans/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
+    // Approve is shown but locked, with the reason as its tooltip; no other review control.
+    expect(screen.getByRole('button', { name: /Approve/ })).toBeDisabled();
+    expect(screen.getByTestId('approve-locked')).toHaveAttribute('title', 'A planner login is needed to review or approve plans');
+    expect(screen.queryByRole('button', { name: /Mark Reviewed|Reject|Re-optimise/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generate Plan/ })).toBeDisabled();
+  });
+
+  it('lets a guest generate a plan (Fixed Windows) but not approve it', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan({ status: 'DRAFT' }),
+    );
+    vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-2', plan_type: 'baseline' }));
+    vi.mocked(plansApi.generateOptimized).mockResolvedValue(plan({ plan_id: 'PLAN-OPT-2', block_timing: 'fixed' }));
+
+    renderPage(<PlanningPage />, {
+      user: null,
+      canEdit: false,
+      isGuest: true,
+      canSolve: true,
+      publicDemo: true,
+      guestLimits: { guest_solve_limit: 6, guest_solve_window_seconds: 600, guest_solve_time_limit_seconds: 20 },
+    });
+
+    expect(screen.getByTestId('guest-planning-note')).toHaveTextContent(
+      "Guest mode: plans use the Fixed Windows profile (the benchmark's setting), each solve is capped at 20 s and you can run 6 solves every 10 minutes. Your plans are not saved; approving needs a planner login.",
+    );
+    const profile = screen.getByLabelText('Objective Profile');
+    expect(profile).toHaveValue('fixed_windows');
+    expect(profile).toBeDisabled();
+    expect(screen.queryByRole('option', { name: /Rolling Re-plan/ })).not.toBeInTheDocument();
+
+    const generate = screen.getByRole('button', { name: /Generate Plan/ });
+    expect(generate).toBeEnabled();
+    await userEvent.click(generate);
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0 });
+
+    expect(await screen.findByText(/Guest mode: you can generate plans/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Approve/ })).toBeDisabled();
+    expect(screen.getByTestId('approve-locked')).toHaveAttribute('title', 'A planner login is needed to review or approve plans');
   });
 
   it('sends the chosen work slack with the plan request and shows it on the plan', async () => {
