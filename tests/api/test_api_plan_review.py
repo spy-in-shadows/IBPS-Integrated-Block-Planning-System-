@@ -6,7 +6,8 @@ pin, unpin and move tasks; moves are checked against candidate feasibility and b
 capacity. Re-optimising keeps every pin as a hard constraint. Every action is logged.
 
 Demo-fixture facts used below hold for the fixed-window plan (objective_profile
-"fixed_windows"), which each test client generates first: the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
+"fixed_windows") at 3% work slack, which each test client generates first (at the default
+0% slack the optimiser fills BLK-KP-ENG-EARLY too, leaving no free block to move into): the optimizer leaves BLK-KP-ENG-EARLY (2 slots, 6 crew)
 empty, and TASK-ENG-002 (scheduled in BLK-KP-NIGHT-02) and the unscheduled TASK-ENG-006
 both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
 
@@ -46,7 +47,10 @@ def client(login):
 
     test_client.login_as = login_as
     login_as("planner")
-    res = test_client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "fixed_windows"})
+    res = test_client.post(
+        "/api/plans/optimize",
+        json={"horizon": "WEEKLY", "objective_profile": "fixed_windows", "work_slack_pct": 3.0},
+    )
     assert res.status_code == 200, res.text
     return test_client
 
@@ -64,6 +68,13 @@ def _block_of(plan, task_id):
     return None
 
 
+def _after_created(audit):
+    """Every generated plan's log starts with one CREATED entry; return the entries after it."""
+    assert audit[0]["action"] == "CREATED" and audit[0]["after"]["work_slack_pct"] == 3.0
+    assert [e["action"] for e in audit].count("CREATED") == 1
+    return audit[1:]
+
+
 def _status(client, plan_id, status, actor=None, note=None):
     """Change the plan status, logged in as ``actor`` (default: whoever is logged in)."""
     if actor is not None:
@@ -77,7 +88,7 @@ def test_new_plan_is_draft_without_approver(client):
     plan = _plan(client)
     assert plan["status"] == "DRAFT"
     assert plan["approved_by"] is None and plan["approved_at"] is None
-    assert plan["pinned_assignments"] == {} and plan["audit_log"] == []
+    assert plan["pinned_assignments"] == {} and _after_created(plan["audit_log"]) == []
     registry = client.get("/api/plans/registry").json()
     assert {item["status"] for item in registry} == {"DRAFT"}
 
@@ -99,7 +110,7 @@ def test_draft_to_reviewed_to_approved_records_approver_and_audit(client):
     assert body["status_note"] == "Approved for week 49"
 
     audit = client.get(f"/api/plans/{plan_id}/audit").json()
-    assert [(e["action"], e["actor"], e["before"], e["after"]) for e in audit] == [
+    assert [(e["action"], e["actor"], e["before"], e["after"]) for e in _after_created(audit)] == [
         ("STATUS_CHANGE", "R. Sharma", {"status": "DRAFT"}, {"status": "REVIEWED"}),
         ("STATUS_CHANGE", "Sr. DEN Pune", {"status": "REVIEWED"}, {"status": "APPROVED"}),
     ]
@@ -132,7 +143,7 @@ def test_reject_and_reopen_transitions(client):
     assert _status(client, plan_id, "DRAFT").json()["status"] == "DRAFT"
     assert _status(client, plan_id, "REVIEWED").status_code == 200
     assert _status(client, plan_id, "REJECTED").json()["status"] == "REJECTED"
-    assert len(client.get(f"/api/plans/{plan_id}/audit").json()) == 6
+    assert len(_after_created(client.get(f"/api/plans/{plan_id}/audit").json())) == 6
 
 
 def test_approved_and_reviewed_plans_are_read_only(client):
@@ -170,7 +181,7 @@ def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
 
     after = client.get(f"/api/plans/{plan_id}/review").json()
     assert after["scheduled_tasks"] == plan["scheduled_tasks"]
-    assert after["audit_log"] == []
+    assert _after_created(after["audit_log"]) == []
 
 
 def test_move_into_full_block_reports_capacity(client):
@@ -219,7 +230,7 @@ def test_feasible_move_updates_plan_metrics_and_audit(client):
     assert body["metrics"]["total_block_hours"] > plan["metrics"]["total_block_hours"]
     assert any("Adjusted by the planner" in w for w in body["warnings"])
 
-    (entry,) = body["audit_log"]
+    (entry,) = _after_created(body["audit_log"])
     assert entry["action"] == "MOVE" and entry["actor"] == "A. Patil" and entry["task_id"] == MOVABLE_TASK
     assert entry["before"] == {"block_id": old_block} and entry["after"] == {"block_id": FREE_BLOCK}
     assert entry["note"] == "Free night block"
@@ -254,7 +265,7 @@ def test_pin_unpin_and_pinned_task_cannot_move(client):
     assert res.status_code == 200 and res.json()["pinned_assignments"] == {}
     assert client.post(f"/api/plans/{plan_id}/unpin", json={"task_id": MOVABLE_TASK}).status_code == 422
 
-    actions = [(e["action"], e["before"], e["after"]) for e in client.get(f"/api/plans/{plan_id}/audit").json()]
+    actions = [(e["action"], e["before"], e["after"]) for e in _after_created(client.get(f"/api/plans/{plan_id}/audit").json())]
     assert actions == [
         ("PIN", {"block_id": current, "pinned_block_id": None}, {"block_id": current, "pinned_block_id": current}),
         ("UNPIN", {"pinned_block_id": current}, {"pinned_block_id": None}),
@@ -317,7 +328,7 @@ def test_hard_pin_is_respected_after_reoptimize(client):
     (created,) = new_plan["audit_log"]
     assert created["action"] == "CREATED_BY_REOPTIMIZE" and created["actor"] == "R. Sharma"
     assert created["before"]["plan_id"] == plan_id and created["after"]["hard_pins"] == 1
-    source_actions = [e["action"] for e in client.get(f"/api/plans/{plan_id}/audit").json()]
+    source_actions = [e["action"] for e in _after_created(client.get(f"/api/plans/{plan_id}/audit").json())]
     assert source_actions == ["MOVE", "REOPTIMIZE", "PIN", "REOPTIMIZE"]
 
     # Re-optimising the new version keeps the plan-id root short.
@@ -350,7 +361,7 @@ def test_exports_include_status_and_approver(client):
     assert payload["approved_by"] == "Sr. DEN Pune"
     assert payload["approved_at"]
     assert payload["pinned_assignments"] == {MOVABLE_TASK: _block_of(_plan(client), MOVABLE_TASK)}
-    assert [e["action"] for e in payload["audit_log"]] == ["PIN", "STATUS_CHANGE", "STATUS_CHANGE"]
+    assert [e["action"] for e in _after_created(payload["audit_log"])] == ["PIN", "STATUS_CHANGE", "STATUS_CHANGE"]
 
     latest = json.loads(client.get("/api/plans/export/json").text)
     assert latest["status"] == "APPROVED"

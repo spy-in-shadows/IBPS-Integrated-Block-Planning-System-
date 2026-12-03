@@ -1,8 +1,10 @@
 import React from 'react';
 import { CheckCircle2, Info as InfoIcon, TrendingDown, TrendingUp } from 'lucide-react';
+import { fetchTradeoff } from '../api/benchmark';
 import { fetchPlanComparison } from '../api/plans';
 import type { MetricDetail } from '../api/types';
 import { Page, PageHeader } from '../components/layout';
+import TradeoffChart from '../components/TradeoffChart';
 import { Card, CardHeader, EmptyState, ErrorState, Loader, SystemIndicators } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
 import { formatMetric, formatRelative } from '../lib/format';
@@ -10,6 +12,7 @@ import { BASELINE_SHORT_NAMES, baselineValuesTitle } from '../lib/metrics';
 
 export default function ComparisonPage() {
   const state = useAsync(fetchPlanComparison);
+  const tradeoff = useAsync(fetchTradeoff);
 
   if (state.loading) return <Loader label="Loading plan comparison evidence..." />;
   if (state.error || !state.data) return <ErrorState message={state.error ?? 'Plan comparison unavailable'} />;
@@ -110,6 +113,20 @@ export default function ComparisonPage() {
             </tbody>
           </table>
         </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Track time against work done (synthetic benchmark results)"
+          sub="Each IBPS point is one work-slack level: how much priority value IBPS may give up to free whole blocks. Squares are the three greedy baselines. From the committed benchmark, not the active dataset."
+        />
+        {tradeoff.loading ? (
+          <Loader label="Loading benchmark trade-off..." />
+        ) : tradeoff.data ? (
+          <TradeoffChart data={tradeoff.data} />
+        ) : (
+          <EmptyState label="Benchmark trade-off unavailable." detail={tradeoff.error ?? undefined} />
+        )}
       </Card>
 
       <div className="comparison-lower-grid">

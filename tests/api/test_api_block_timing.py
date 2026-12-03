@@ -31,12 +31,12 @@ def _optimize(client, profile):
 def test_balanced_profile_chooses_block_timing_and_saves_hours_vs_fixed_windows(client):
     fixed = _optimize(client, "fixed_windows")
     assert fixed["block_timing"] == "fixed" and fixed["block_windows"] == {}
-    assert fixed["metrics"]["total_block_hours"] == 16.0
+    assert fixed["metrics"]["total_block_hours"] == 18.0
 
     flexible = _optimize(client, "balanced")
     assert flexible["block_timing"] == "flexible"
     assert set(flexible["block_windows"]) == set(flexible["blocks_used"])
-    assert flexible["metrics"]["total_block_hours"] == 12.25
+    assert flexible["metrics"]["total_block_hours"] == 14.0
     assert flexible["metrics"]["total_block_hours"] < fixed["metrics"]["total_block_hours"]
 
     # pure_csp has no objective to size blocks by: whole windows.

@@ -1,7 +1,8 @@
 """
 Tests for the benchmark script (app.benchmark) and the seeded scenario generator it uses.
 
-The smoke run uses 2 scenarios so the whole file stays fast (about 10 s).
+The smoke run uses 2 scenarios and two work-slack levels (0% and 3%) so the whole file stays
+fast (about 20 s).
 """
 
 import json
@@ -36,7 +37,9 @@ KPI_KEYS = [
 def smoke_run(tmp_path_factory):
     """Run the CLI once with 2 scenarios into a temp dir; return (result dict, markdown, output dir)."""
     out = tmp_path_factory.mktemp("benchmark")
-    exit_code = benchmark.main(["--scenarios", "2", "--seed", "42", "--output-dir", str(out), "--quiet"])
+    exit_code = benchmark.main(
+        ["--scenarios", "2", "--seed", "42", "--slack", "3", "--output-dir", str(out), "--quiet"]
+    )
     assert exit_code == 0
     result = json.loads((out / "benchmark.json").read_text())
     markdown = (out / "benchmark.md").read_text()
@@ -53,7 +56,8 @@ def test_smoke_run_writes_json_and_markdown(smoke_run):
     assert result["settings"]["scenarios"] == 2
     assert result["settings"]["seed"] == 42
     assert len(result["scenarios"]) == 2
-    assert result["command"] == "python -m app.benchmark --scenarios 2 --seed 42"
+    assert result["command"] == "python -m app.benchmark --scenarios 2 --seed 42 --slack 0,3"
+    assert result["settings"]["work_slack_pct"] == [0.0, 3.0]
     # The markdown file is exactly what render_markdown produces from the JSON.
     assert markdown == benchmark.render_markdown(result)
     assert "#### 2 seeded synthetic scenarios" in markdown
@@ -129,8 +133,33 @@ def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):
     first, _, _ = smoke_run
-    second = benchmark.run_benchmark(scenarios=2, seed=42)
+    second = benchmark.run_benchmark(scenarios=2, seed=42, slacks=(0, 3))
     assert benchmark.strip_timings(first) == benchmark.strip_timings(second)
+
+
+def test_smoke_run_writes_the_tradeoff(smoke_run):
+    result, markdown, out = smoke_run
+    tradeoff = json.loads((out / benchmark.TRADEOFF_FILE).read_text())
+    assert tradeoff == benchmark.tradeoff_file(result)
+    assert tradeoff["synthetic"] is True
+    assert [p["key"] for p in tradeoff["points"]] == ["ibps_0", "ibps_3", *BASELINES]
+    for scenario in result["scenarios"]:
+        # The default IBPS run is the 0% one; more slack never costs block-hours.
+        assert scenario["optimiser"] == scenario["ibps_slack"]["0"]
+        assert scenario["ibps_slack"]["3"]["block_hours"] <= scenario["ibps_slack"]["0"]["block_hours"]
+    ibps0, ibps3 = tradeoff["points"][:2]
+    assert ibps0["block_hours_freed"] == 0 and ibps0["objective_retention_ratio"] == 1.0
+    assert ibps3["objective_retention_ratio"] == 0.97
+    assert ibps3["block_hours_freed"] == pytest.approx(ibps0["block_hours"] - ibps3["block_hours"], abs=1e-3)
+    assert "##### Trade-off: work slack against track time" in markdown
+    assert "| **IBPS, 0% work slack** |" in markdown and "| IBPS, 3% work slack |" in markdown
+
+
+def test_slack_flag_parses_and_validates():
+    assert benchmark._slack_list("5,1,3") == (0.0, 1.0, 3.0, 5.0)
+    assert benchmark.normalise_slacks(()) == (0.0,)
+    with pytest.raises(ValueError):
+        benchmark.normalise_slacks([11])
 
 
 # ---------------------------------------------------------------------------
@@ -178,6 +207,8 @@ def test_cli_rejects_bad_arguments(tmp_path):
         benchmark.main(["--scenarios", "0", "--output-dir", str(tmp_path)])
     with pytest.raises(SystemExit):
         benchmark.main(["--corridors", str(len(SYNTHETIC_CORRIDORS) + 1), "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        benchmark.main(["--slack", "0,12", "--output-dir", str(tmp_path)])
 
 
 def test_update_readme_replaces_only_the_generated_block(tmp_path):
@@ -197,6 +228,13 @@ def test_committed_markdown_is_generated_from_committed_json():
     results = benchmark.DEFAULT_OUTPUT_DIR
     result = json.loads((results / "benchmark.json").read_text())
     assert (results / "benchmark.md").read_text() == benchmark.render_markdown(result)
+
+
+def test_committed_tradeoff_is_generated_from_committed_json():
+    results = benchmark.DEFAULT_OUTPUT_DIR
+    result = json.loads((results / "benchmark.json").read_text())
+    assert json.loads((results / benchmark.TRADEOFF_FILE).read_text()) == benchmark.tradeoff_file(result)
+    assert result["settings"]["work_slack_pct"] == [0.0, 1.0, 3.0, 5.0]
 
 
 def test_readme_numbers_match_results_markdown_exactly():

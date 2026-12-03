@@ -199,8 +199,8 @@ def test_frozen_blocks_unchanged_after_rolling_replan(state, profile):
     source = state.get_plan_by_id(approved.plan_id)
 
     # New urgent work arrives after approval; it can only start on day 2, after the frozen
-    # period. It is CRITICAL so the possession pass (which may drop low-value work within
-    # its 97% objective retention) cannot leave it out.
+    # period. It is CRITICAL so the possession pass (which may drop low-value work when the
+    # planner allows work slack) cannot leave it out.
     template = next(t for t in state.tasks if t.task_id == "TASK-ENG-006")
     state.tasks.append(template.model_copy(update={
         "task_id": NEW_TASK,

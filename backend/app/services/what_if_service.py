@@ -6,7 +6,7 @@ from typing import List, Dict, Optional, Any
 from datetime import datetime, timedelta
 
 from app.core.clock import ist_datetime, now_ist
-from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
+from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE, retention_ratio_for_slack
 from app.domain.location import section_from_location
 from app.domain.models import MaintenanceTask, BlockPlan
 from app.domain.enums import TaskStatus, PlanHorizon
@@ -82,7 +82,10 @@ class WhatIfService:
             enable_objective=True,
             pinned_assignments=pinned_map,
             block_timing=base_plan.block_timing if base_plan.block_timing in (BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE) else None,
+            # Keep the work slack the planner chose for the base plan.
+            objective_retention_ratio=retention_ratio_for_slack(base_plan.work_slack_pct),
         )
+        replan_plan.work_slack_pct = base_plan.work_slack_pct
 
         # Evaluate re-planned metrics
         evaluator_replan = MetricsEvaluator(tasks_with_emergency, state.blocks, state.trains, state.goods)

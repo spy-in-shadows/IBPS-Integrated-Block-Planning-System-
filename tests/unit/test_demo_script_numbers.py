@@ -113,20 +113,20 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     """The fixture figures the presenter reads off the screen are the benchmark's demo-fixture row."""
     bench = BENCHMARK.read_text(encoding="utf-8").split("#### Illustrative scenario: demo fixture", 1)[1]
     assert "21 tasks, 7 block windows, 4 critical tasks" in bench
-    assert "IBPS schedules 17 tasks in 5 blocks" in bench
+    assert "IBPS schedules 19 tasks in 6 blocks" in bench
     rows = {row[0]: row for row in _table_rows(bench, "KPI")}
     # Columns: KPI, three baselines, strongest baseline, IBPS, change.
-    assert rows["Block-hours (track possession)"][5] == "16.0 h"
-    assert rows["Track availability"][5] == "72.17%"
-    assert rows["Cross-department clubbed blocks"][5] == "5 blocks"
-    assert rows["Block time utilisation"][4:6] == ["52.5%", "51.1%"]
-    assert rows["Priority score fulfilled"][4:6] == ["92.9%", "90.8%"]
-    assert rows["Deferred maintenance risk"][4:6] == ["3.1%", "2.4%"]
-    assert rows["Solve time"][5] == "0.794 s"
+    assert rows["Block-hours (track possession)"][4:6] == ["16.0 h", "18.0 h"]
+    assert rows["Track availability"][4:6] == ["72.17%", "68.70%"]
+    assert rows["Cross-department clubbed blocks"][4:6] == ["5 blocks", "4 blocks"]
+    assert rows["Block time utilisation"][4:6] == ["52.5%", "53.2%"]
+    assert rows["Priority score fulfilled"][4:6] == ["92.9%", "95.9%"]
+    assert rows["Deferred maintenance risk"][4:6] == ["3.1%", "0.8%"]
+    assert rows["Solve time"][5] == "0.956 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
-    for phrase in ("21 tasks", "7 block windows", "4 critical tasks", "17 tasks", "5 blocks", "16.0 h",
-                   "72.17%", "2.4% against 3.1%", "51.1% against 52.5%", "90.8% against 92.9%", "0.794 s"):
+    for phrase in ("21 tasks", "7 block windows", "4 critical tasks", "19 tasks", "6 blocks", "18.0 h",
+                   "68.70%", "0.8% against 3.1%", "53.2% against 52.5%", "95.9%", "0.956 s"):
         assert phrase in script, phrase
 
 

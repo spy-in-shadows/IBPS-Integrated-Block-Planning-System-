@@ -45,8 +45,13 @@ def test_end_to_end_demo_story(demo_fixture):
     # 6. Safety critical defect (TASK-ENG-001) is scheduled
     assert "TASK-ENG-001" in scheduled_map
 
-    # 7. Train conflict avoided: BLK-KP-DAY-PEAK (overlapping Vande Bharat) should NOT be used
-    assert "BLK-KP-DAY-PEAK" not in opt_plan.blocks_used
+    # 7. Train conflict avoided: BLK-KP-DAY-PEAK has a Vande Bharat running through it. The
+    # solver may use the window only in the traffic gap after the train, never over it.
+    if "BLK-KP-DAY-PEAK" in opt_plan.blocks_used:
+        possession = opt_plan.block_windows["BLK-KP-DAY-PEAK"]
+        for train in trains:
+            if train.corridor_id == "KYN-PUN":
+                assert possession.end_time <= train.start_time or possession.start_time >= train.end_time
 
     # 8. Resource bottleneck enforced: BLK-CK-NIGHT-01 has max 8 crew working at a time.
     # Tasks may run one after another, so check the crew in use at every task start.

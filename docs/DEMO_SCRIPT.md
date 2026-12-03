@@ -26,19 +26,23 @@ From the table "IBPS vs the strongest baseline" in `results/benchmark.md`: 100 s
 | KPI | Strongest baseline mean | IBPS mean | Change: mean | IBPS better / equal / worse |
 |---|---:|---:|---:|---:|
 | Critical tasks done (tasks; higher is better) | 9.1 | 9.1 | 0.0 tasks | 0 / 100 / 0 |
-| Cross-department clubbed blocks (blocks; higher is better) | 2.7 | 5.8 | +3.1 blocks | 97 / 3 / 0 |
-| Block-hours (track possession) (h; lower is better) | 63.1 | 55.4 | -7.7 h | 100 / 0 / 0 |
-| Track availability (%; higher is better) | 82.75 | 84.86 | +2.11 pts | 100 / 0 / 0 |
-| Deferred maintenance risk (%; lower is better) | 1.8 | 2.4 | +0.6 pts | 20 / 0 / 80 |
-| Block time utilisation (%; higher is better) | 32.5 | 35.7 | +3.2 pts | 99 / 0 / 1 |
-| Priority score fulfilled (%; higher is better) | 96.3 | 94.7 | -1.6 pts | 19 / 0 / 81 |
-| Solve time (s; lower is better) | 0.003 | 3.910 | +3.907 s | n/a (timing) |
+| Cross-department clubbed blocks (blocks; higher is better) | 2.7 | 5.9 | +3.2 blocks | 97 / 2 / 1 |
+| Block-hours (track possession) (h; lower is better) | 63.1 | 64.5 | +1.4 h | 3 / 64 / 33 |
+| Track availability (%; higher is better) | 82.75 | 82.38 | -0.37 pts | 3 / 64 / 33 |
+| Deferred maintenance risk (%; lower is better) | 1.8 | 0.9 | -0.9 pts | 86 / 5 / 9 |
+| Block time utilisation (%; higher is better) | 32.5 | 33.0 | +0.4 pts | 68 / 3 / 29 |
+| Priority score fulfilled (%; higher is better) | 96.3 | 98.1 | +1.8 pts | 88 / 5 / 7 |
+| Solve time (s; lower is better) | 0.003 | 3.468 | +3.465 s | n/a (timing) |
+
+These are IBPS at the default **0% work slack**: it gives up no work to save track time. From the table "Trade-off:
+work slack against track time": at 3% work slack IBPS frees 9.1 h of possession on average (55.4 h) for 3.4 pts of
+priority score (94.7%); at 5% it frees 12.1 h (52.4 h) for 5.6 pts (92.5%).
 
 Demo fixture (the data the app loads, "Illustrative scenario: demo fixture" in `results/benchmark.md`): 21 tasks,
-7 block windows, 4 critical tasks. IBPS schedules 17 tasks in 5 blocks; 16.0 h of possession; 72.17% track
-availability; deferred maintenance risk 2.4% against 3.1% for the strongest baseline; 5 cross-department clubbed
-blocks; block time utilisation 51.1% against 52.5% for the strongest baseline; priority score fulfilled 90.8% against
-92.9%; solve time 0.794 s on the benchmark machine.
+7 block windows, 4 critical tasks. IBPS schedules 19 tasks in 6 blocks; 18.0 h of possession against 16.0 h for the
+strongest baseline; 68.70% track availability against 72.17%; deferred maintenance risk 0.8% against 3.1%; 4
+cross-department clubbed blocks against 5; block time utilisation 53.2% against 52.5%; priority score fulfilled 95.9%
+against 92.9%; solve time 0.956 s on the benchmark machine.
 
 ## Walkthrough
 
@@ -56,20 +60,19 @@ always approves the final plan.
 > "We did not test against a weak opponent. On 100 seeded scenarios we ran three greedy baselines and took the best
 > of the three on every KPI separately."
 
-- Track possession drops from **63.1 h to 55.4 h** on average (**-7.7 h**), and IBPS is better in **all 100** scenarios.
-- Track availability rises from **82.75% to 84.86%** (**+2.11 pts**), better in **100 of 100**.
-- Cross-department clubbed blocks rise from **2.7 to 5.8** (**+3.1**), better in **97**, equal in **3**, never worse.
-- Block time utilisation rises from **32.5% to 35.7%** (**+3.2 pts**), better in **99 of 100**.
+- Priority score fulfilled rises from **96.3% to 98.1%** (**+1.8 pts**), better in **88** of 100.
+- Deferred maintenance risk falls from **1.8% to 0.9%** (**-0.9 pts**), better in **86** of 100.
+- Cross-department clubbed blocks rise from **2.7 to 5.9** (**+3.2**), better in **97**, equal in **2**.
 - Critical tasks: **9.1** for both. IBPS completes as many critical tasks as the best baseline in every scenario
   (**0 / 100 / 0**: never better, never worse).
 
 Say the trade-off out loud. Judges trust it more:
 
-> "The price is priority score: **94.7%** against **96.3%** for the best baseline (**-1.6 pts**), worse in **81** of
-> the 100 scenarios, because IBPS gives up some low-priority work to free whole blocks. The work it leaves undone
-> shows up as deferred maintenance risk: **2.4%** against **1.8%** (**+0.6 pts**), worse in **80** of the 100. And it
-> takes seconds, not milliseconds: **3.910 s** on average against **0.003 s** for a greedy pass. That is still
-> interactive."
+> "At the default setting IBPS gives up no work, so it does more work in about the same track time: **64.5 h**
+> against **63.1 h** for the best baseline (**+1.4 h**), equal in **64** scenarios and worse in **33**. If the
+> planner allows **3%** work slack, IBPS frees **9.1 h** of possession per scenario (**55.4 h**) for **3.4 pts** of
+> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.468 s** on average
+> against **0.003 s** for a greedy pass. That is still interactive."
 
 ### [1:40–2:20] Load the demo data
 
@@ -88,18 +91,18 @@ Say the trade-off out loud. Judges trust it more:
 
 Read from the **IBPS Optimized Plan** card:
 
-- **17 tasks** scheduled in **5 blocks**, solver status **OPTIMAL**.
+- **19 tasks** scheduled in **6 blocks**, solver status **OPTIMAL**.
 - All **4 critical tasks** done.
-- **5 cross-department clubbed blocks**: one possession, several departments.
-- **16.0 h** of possession and **72.17%** track availability (shown rounded to one decimal).
+- Priority score fulfilled **95.9%** against **92.9%** for the best baseline; deferred maintenance risk **0.8%**
+  against **3.1%**.
 
 Be honest about the fixture:
 
-> "On this small fixture the best greedy plan already reaches 16.0 h and 5 clubbed blocks, so IBPS ties on those.
-> It gives up a little utilisation, 51.1% against 52.5%, and priority score, 90.8% against 92.9%. The gains show
-> across the 100 larger scenarios, not on one small example."
+> "On this small fixture IBPS keeps two more tasks than the siloed plan, so it needs one more block: **18.0 h** of
+> possession against **16.0 h**, and **4** clubbed blocks against **5**. The track-time gains show across the 100
+> larger scenarios when the planner allows some work slack, not on one small example."
 
-The solve time on screen is measured live; the benchmark machine needed **0.794 s** for this fixture.
+The solve time on screen is measured live; the benchmark machine needed **0.956 s** for this fixture.
 
 ### [3:20–4:20] Review, approve and export
 
@@ -114,18 +117,19 @@ The solve time on screen is measured live; the benchmark machine needed **0.794 
 
 ### [4:20–5:00] Close
 
-> "Three departments, one plan. Across 100 scenarios: **7.7 fewer possession hours** on average, **better in every
-> one**, as many critical tasks done as the best baseline, and a planner signs off every plan."
+> "Three departments, one plan. Across 100 scenarios: **1.8 pts** more priority score and half the deferred
+> maintenance risk of the best greedy planner, as many critical tasks done, and a planner who can trade a little
+> work for **9.1 h** less track time. A planner signs off every plan."
 
 Questions to expect:
 
 - *Is this real railway data?* No: synthetic data and a hand-built fixture. Adapters for real feeds are future work.
-- *Why does priority score go down?* IBPS frees whole blocks and so drops some low-priority tasks; on average
-  **-1.6 pts** against the best baseline. The weights can favour priority instead.
+- *Why doesn't track time go down by default?* At 0% work slack IBPS keeps every piece of work it can and only then
+  saves possession time. With **3%** slack it frees **9.1 h** per scenario; with **5%**, **12.1 h**.
 - *Doesn't track availability go up just by skipping work?* That is why deferred maintenance risk sits beside it:
-  the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **2.4%** against **1.8%** for the best
-  baseline (worse in **80** of 100); on the demo fixture it leaves **2.4%** against **3.1%**.
-- *How fast is it?* **3.910 s** mean per scenario on the benchmark machine; **0.794 s** for the demo fixture.
+  the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **0.9%** against **1.8%** for the best
+  baseline (better in **86** of 100); on the demo fixture it leaves **0.8%** against **3.1%**.
+- *How fast is it?* **3.468 s** mean per scenario on the benchmark machine; **0.956 s** for the demo fixture.
 
 ## If something goes wrong
 

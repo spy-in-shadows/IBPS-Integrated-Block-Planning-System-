@@ -17,6 +17,8 @@ RUN pip install -r requirements.txt
 # Backend code, migrations and the synthetic datasets.
 COPY backend ./backend
 COPY data ./data
+# Committed benchmark results, served read-only by GET /api/benchmark/tradeoff.
+COPY results/tradeoff.json ./results/tradeoff.json
 
 # Run as an unprivileged user. It owns /app so the default SQLite file (/app/ibps.db,
 # used when DATABASE_URL is unset) can be created.

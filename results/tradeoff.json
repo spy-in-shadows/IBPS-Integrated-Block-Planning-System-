@@ -1,0 +1,135 @@
+{
+  "description": "Synthetic benchmark results (seeded generated scenarios, not live railway data): mean block-hours against priority fulfilled for IBPS at each work slack and for the three greedy baselines.",
+  "synthetic": true,
+  "command": "python -m app.benchmark --scenarios 100 --seed 42",
+  "source": "results/benchmark.json (python -m app.benchmark)",
+  "scenarios": 100,
+  "seed": 42,
+  "tasks_per_scenario": 60,
+  "metrics": [
+    {
+      "key": "block_hours",
+      "label": "Block-hours",
+      "unit": "h"
+    },
+    {
+      "key": "tasks_scheduled",
+      "label": "Tasks scheduled",
+      "unit": "tasks"
+    },
+    {
+      "key": "priority_fulfilled_pct",
+      "label": "Priority fulfilled",
+      "unit": "%"
+    },
+    {
+      "key": "deferred_risk_pct",
+      "label": "Deferred maintenance risk",
+      "unit": "%"
+    },
+    {
+      "key": "clubbed_blocks",
+      "label": "Clubbed blocks",
+      "unit": "blocks"
+    }
+  ],
+  "work_slack_pct": [
+    0.0,
+    1.0,
+    3.0,
+    5.0
+  ],
+  "block_hours_non_increasing_scenarios": 100,
+  "points": [
+    {
+      "key": "ibps_0",
+      "label": "IBPS, 0% work slack",
+      "kind": "ibps",
+      "work_slack_pct": 0.0,
+      "objective_retention_ratio": 1.0,
+      "block_hours": 64.48,
+      "tasks_scheduled": 57.9,
+      "priority_fulfilled_pct": 98.1094,
+      "deferred_risk_pct": 0.8779,
+      "clubbed_blocks": 5.92,
+      "block_hours_freed": 0.0,
+      "priority_given_up_pts": 0.0,
+      "optimal_runs": 100
+    },
+    {
+      "key": "ibps_1",
+      "label": "IBPS, 1% work slack",
+      "kind": "ibps",
+      "work_slack_pct": 1.0,
+      "objective_retention_ratio": 0.99,
+      "block_hours": 59.72,
+      "tasks_scheduled": 56.38,
+      "priority_fulfilled_pct": 96.8803,
+      "deferred_risk_pct": 1.3957,
+      "clubbed_blocks": 5.91,
+      "block_hours_freed": 4.76,
+      "priority_given_up_pts": 1.2291,
+      "optimal_runs": 100
+    },
+    {
+      "key": "ibps_3",
+      "label": "IBPS, 3% work slack",
+      "kind": "ibps",
+      "work_slack_pct": 3.0,
+      "objective_retention_ratio": 0.97,
+      "block_hours": 55.4,
+      "tasks_scheduled": 53.9,
+      "priority_fulfilled_pct": 94.6827,
+      "deferred_risk_pct": 2.3743,
+      "clubbed_blocks": 5.85,
+      "block_hours_freed": 9.08,
+      "priority_given_up_pts": 3.4267,
+      "optimal_runs": 100
+    },
+    {
+      "key": "ibps_5",
+      "label": "IBPS, 5% work slack",
+      "kind": "ibps",
+      "work_slack_pct": 5.0,
+      "objective_retention_ratio": 0.95,
+      "block_hours": 52.4,
+      "tasks_scheduled": 51.62,
+      "priority_fulfilled_pct": 92.4781,
+      "deferred_risk_pct": 3.4347,
+      "clubbed_blocks": 5.75,
+      "block_hours_freed": 12.08,
+      "priority_given_up_pts": 5.6313,
+      "optimal_runs": 100
+    },
+    {
+      "key": "siloed",
+      "label": "Siloed departments",
+      "kind": "baseline",
+      "block_hours": 63.96,
+      "tasks_scheduled": 55.85,
+      "priority_fulfilled_pct": 94.2628,
+      "deferred_risk_pct": 4.8381,
+      "clubbed_blocks": 1.37
+    },
+    {
+      "key": "priority_first",
+      "label": "Global priority-first",
+      "kind": "baseline",
+      "block_hours": 64.0,
+      "tasks_scheduled": 55.6,
+      "priority_fulfilled_pct": 95.7585,
+      "deferred_risk_pct": 2.0211,
+      "clubbed_blocks": 2.0
+    },
+    {
+      "key": "round_robin",
+      "label": "Department round-robin",
+      "kind": "baseline",
+      "block_hours": 63.84,
+      "tasks_scheduled": 55.55,
+      "priority_fulfilled_pct": 95.3918,
+      "deferred_risk_pct": 2.3304,
+      "clubbed_blocks": 2.3
+    }
+  ]
+}
