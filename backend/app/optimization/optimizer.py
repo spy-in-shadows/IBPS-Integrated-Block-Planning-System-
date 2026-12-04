@@ -40,6 +40,9 @@ from app.domain.enums import (
 from app.config import (
     BLOCK_TIMING_FIXED,
     BLOCK_TIMING_FLEXIBLE,
+    WORK_FLOOR_BEST_BASELINE,
+    WORK_FLOOR_CHOICES,
+    WORK_FLOOR_NONE,
     AppConfig,
     OptimizationObjectiveWeights,
     PossessionPassSettings,
@@ -48,9 +51,11 @@ from app.config import (
     solve_time_cap_seconds,
 )
 from app.domain.location import clubbing_key
+from app.optimization.baseline import solve_all_baselines
 from app.optimization.block_timing import left_shift
 from app.optimization.candidate_model import CandidateModel
 from app.optimization.traffic_gaps import BlockSlotGrid, build_block_slot_grid, corridor_traffic_gaps
+from app.optimization.work_floor import WorkFloor, best_baseline_work_floor, priority_points
 from app.scoring.priority_engine import PriorityEngine
 
 
@@ -86,6 +91,16 @@ class BlockPlanOptimizer:
         self._slot_grids: Optional[Dict[str, BlockSlotGrid]] = None
         self._gap_candidate_model: Optional[CandidateModel] = None
         self.block_intervals: Dict[str, cp_model.IntervalVar] = {}
+        # Same-work mode: the floors of the last solve with work_floor="best_baseline".
+        self.last_work_floor: Optional[WorkFloor] = None
+
+    def best_baseline_floor(self, horizon: PlanHorizon = PlanHorizon.WEEKLY) -> WorkFloor:
+        """Run the three greedy baselines on this optimiser's tasks and blocks and return the
+        work floor of the best of them (see app.optimization.work_floor)."""
+        plans = solve_all_baselines(self.tasks, self.blocks, self.trains, self.goods, horizon=horizon)
+        return best_baseline_work_floor(
+            self.task_map, self.block_map, plans, self.config.objective_weights.priority_completion_multiplier
+        )
 
     # -----------------------------------------------------------------
     # Flexible block timing helpers
@@ -231,6 +246,7 @@ class BlockPlanOptimizer:
         solution_hint: Optional[Dict[str, str]] = None,
         block_timing: Optional[str] = None,
         objective_retention_ratio: Optional[float] = None,
+        work_floor: Optional[str] = None,
     ) -> BlockPlan:
         """
         Builds and solves the CP-SAT model.
@@ -249,6 +265,13 @@ class BlockPlanOptimizer:
           whole window). None uses `config.block_timing.mode`.
         - objective_retention_ratio: pass-2 floor on the pass-1 objective, in (0, 1]
           (1 - work slack). None uses `config.possession_pass.objective_retention_ratio`.
+        - work_floor: "none" (default) or "best_baseline" (same-work mode). With
+          "best_baseline" the three greedy baselines run first, and both passes get hard
+          floors: critical tasks done, integer-scaled priority fulfilled and the critical
+          tasks all three baselines schedule (app.optimization.work_floor). Pass 2 then
+          minimises block-hours under those floors with no floor on the pass-1 objective
+          (objective_retention_ratio is ignored). Needs enable_objective; forces the
+          possession pass on. The floors are kept in `self.last_work_floor`.
         """
         solve_started = time.perf_counter()
         model = cp_model.CpModel()
@@ -257,6 +280,17 @@ class BlockPlanOptimizer:
         possession_settings: PossessionPassSettings = self.config.possession_pass
         if minimize_possession is None:
             minimize_possession = possession_settings.enabled
+        work_floor = work_floor or WORK_FLOOR_NONE
+        if work_floor not in WORK_FLOOR_CHOICES:
+            raise ValueError(f"work_floor must be one of {WORK_FLOOR_CHOICES}, got {work_floor!r}")
+        floor: Optional[WorkFloor] = None
+        self.last_work_floor = None
+        if work_floor == WORK_FLOOR_BEST_BASELINE:
+            if not enable_objective:
+                raise ValueError("work_floor='best_baseline' needs the objective (enable_objective=True)")
+            minimize_possession = True
+            floor = self.best_baseline_floor(horizon)
+            self.last_work_floor = floor
         timing_mode = block_timing or self.config.block_timing.mode
         if timing_mode not in (BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE):
             raise ValueError(f"block_timing must be 'fixed' or 'flexible', got {timing_mode!r}")
@@ -518,6 +552,20 @@ class BlockPlanOptimizer:
                 else:
                     model.Add(pin_var == 1)
 
+        # Constraint 7: Same-work floors (work_floor="best_baseline"). At least the best
+        # baseline's critical tasks and priority points, and every critical task that all
+        # three baselines schedule. A floor nothing can meet makes the model infeasible.
+        if floor is not None:
+            pmult = obj_weights.priority_completion_multiplier
+            critical_all = [t for t in self.task_map if is_critical(self.task_map[t])]
+            model.Add(sum(is_scheduled[t] for t in critical_all) >= floor.min_critical)
+            model.Add(
+                sum(is_scheduled[t] * priority_points(self.task_map[t], pmult) for t in self.task_map)
+                >= floor.min_priority_points
+            )
+            for t_id in floor.keep_scheduled:
+                model.Add(is_scheduled[t_id] == 1)
+
         if solution_hint:
             for (t_id, b_id), var in x.items():
                 model.AddHint(var, 1 if solution_hint.get(t_id) == b_id else 0)
@@ -570,6 +618,9 @@ class BlockPlanOptimizer:
         train_terms = []
         goods_terms = []
         block_minutes_terms = []
+        # Largest total the three penalty terms can reach (all coefficients, each at its
+        # maximum). Same-work pass 2 uses it to bound the objective's range.
+        penalty_span = 0
         if flexible:
             per_slot_hour_cost = int(round(obj_weights.block_usage_penalty_per_hour * slot_min / 60.0))
             for b_id in self.block_map:
@@ -578,6 +629,7 @@ class BlockPlanOptimizer:
                     continue
                 block_minutes_terms.append(blk_len[b_id] * slot_min)
                 block_hours_terms.append(blk_len[b_id] * per_slot_hour_cost)
+                penalty_span += grid.max_gap_slots * per_slot_hour_cost
                 for trn_idx, trn_slots in grid.train_slots.items():
                     trn = self.trains[trn_idx]
                     cost = int(round(trn.disruption_penalty * obj_weights.train_disruption_penalty_multiplier / 10.0))
@@ -590,21 +642,28 @@ class BlockPlanOptimizer:
                     model.Add(hit <= sum(hit_slots))
                     timing_vars.append(hit)
                     train_terms.append(hit * cost)
+                    penalty_span += cost
                 for k, a in active[b_id].items():
                     cost = self._slot_goods_cost(grid, k, obj_weights)
                     if cost > 0:
                         goods_terms.append(a * cost)
+                        penalty_span += cost
         else:
             for b_id, block in self.block_map.items():
                 used = block_used[b_id]
                 block_minutes_terms.append(used * int(round(block.duration_minutes)))
-                block_hours_terms.append(used * int(round(block.duration_hours * obj_weights.block_usage_penalty_per_hour)))
+                hour_cost = int(round(block.duration_hours * obj_weights.block_usage_penalty_per_hour))
+                block_hours_terms.append(used * hour_cost)
+                penalty_span += abs(hour_cost)
                 disruption = self._compute_block_train_disruption(block)
                 if disruption > 0:
-                    train_terms.append(used * int(round(disruption * obj_weights.train_disruption_penalty_multiplier / 10.0)))
+                    train_cost = int(round(disruption * obj_weights.train_disruption_penalty_multiplier / 10.0))
+                    train_terms.append(used * train_cost)
+                    penalty_span += abs(train_cost)
                 goods_cost = self._compute_block_goods_traffic_cost(block)
                 if goods_cost > 0:
                     goods_terms.append(used * (goods_cost * obj_weights.goods_traffic_penalty_multiplier))
+                    penalty_span += abs(goods_cost * obj_weights.goods_traffic_penalty_multiplier)
         block_hours_expr = sum(block_hours_terms) if block_hours_terms else None
         train_expr = sum(train_terms) if train_terms else None
         goods_expr = sum(goods_terms) if goods_terms else None
@@ -671,6 +730,21 @@ class BlockPlanOptimizer:
                 objective_expr = sum(objective_terms)
                 model.Maximize(objective_expr)
 
+            # Upper bound on (largest - smallest) objective value over all assignments:
+            # the sum of every term's absolute coefficient at its largest value.
+            n_critical = sum(1 for t in self.task_map.values() if is_critical(t))
+            objective_span = (
+                sum(
+                    abs(int(round((self.task_map[t].priority_score or 50.0) * obj_weights.priority_completion_multiplier)))
+                    for t in self.task_map if x_by_task[t]
+                )
+                + n_critical * (abs(obj_weights.critical_completion_bonus) + abs(obj_weights.unscheduled_critical_penalty))
+                # extra departments per section group: at most 2 (three departments)
+                + abs(obj_weights.clubbing_bonus_per_extra_dept) * 2 * len(extra_depts_list)
+                + penalty_span
+                + 250 * len(pinned_assignments or {})
+            )
+
         # -------------------------------------------------------------
         # 5. SOLVE
         # -------------------------------------------------------------
@@ -713,6 +787,9 @@ class BlockPlanOptimizer:
         # critical tasks scheduled, then minimise the total duration of the blocks used.
         # The pass-1 solution is passed as a hint, so pass 2 starts from a feasible point.
         # If pass 2 finds nothing, the pass-1 solution is kept.
+        # Same-work mode (work_floor="best_baseline"): the work floors (already in the
+        # model) are the only work constraint; there is no floor on the pass-1 objective
+        # and no "at least pass 1's critical tasks" constraint.
         possession_pass_applied = False
         if (
             enable_objective
@@ -729,8 +806,13 @@ class BlockPlanOptimizer:
             )
             if not 0.0 < ratio <= 1.0:
                 raise ValueError(f"objective_retention_ratio must be in (0, 1], got {ratio}")
-            allowed_loss = int(math.floor(abs(primary_best) * (1.0 - ratio)))
-            objective_floor = primary_best - allowed_loss
+            if floor is None:
+                allowed_loss = int(math.floor(abs(primary_best) * (1.0 - ratio)))
+                objective_floor = primary_best - allowed_loss
+            else:
+                # Not a constraint: a lower bound on the objective of any assignment, used
+                # only to size the tie-break weight below.
+                objective_floor = primary_bound - objective_span
 
             pass1_block_minutes = self._value(solver, total_block_minutes_expr)
             critical_ids = [
@@ -751,9 +833,10 @@ class BlockPlanOptimizer:
             for var in timing_vars:
                 model.AddHint(var, solver.Value(var))
 
-            model.Add(objective_expr >= objective_floor)
-            if critical_ids:
-                model.Add(sum(is_scheduled[t] for t in critical_ids) >= pass1_critical)
+            if floor is None:
+                model.Add(objective_expr >= objective_floor)
+                if critical_ids:
+                    model.Add(sum(is_scheduled[t] for t in critical_ids) >= pass1_critical)
 
             # What-if stability: every pinned assignment that pass 1 kept stays in place.
             # Pass 1 decides which commitments an emergency must break; pass 2 may not
@@ -787,7 +870,8 @@ class BlockPlanOptimizer:
                 )
 
             obj_breakdown["primary_pass_objective_value"] = float(primary_best)
-            obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
+            if floor is None:
+                obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
             obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0
             obj_breakdown["primary_pass_wall_time_seconds"] = primary_wall_time
             obj_breakdown["primary_pass_gap_pct"] = optimality_gap_pct if optimality_gap_pct is not None else 0.0
@@ -1003,6 +1087,14 @@ class BlockPlanOptimizer:
             warnings.append("CP-SAT did not finish with a proven solution; the returned assignments are provisional and should be reviewed.")
         if self.tasks and not feasible_pairs:
             warnings.append("No task-block candidate pairs passed feasibility checks for this corridor dataset.")
+        if floor is not None:
+            obj_breakdown.update(floor.as_breakdown())
+            if solver_status == SolverStatus.INFEASIBLE:
+                warnings.append(
+                    "Same-work mode: no plan does at least the best greedy baseline's work "
+                    f"({floor.min_critical} critical tasks, {floor.min_priority_points} priority points, "
+                    f"{len(floor.keep_scheduled)} critical tasks every baseline schedules) under the hard rules."
+                )
 
         return BlockPlan(
             plan_id=f"PLAN-OPT-{uuid.uuid4().hex[:6].upper()}",
@@ -1013,6 +1105,7 @@ class BlockPlanOptimizer:
             blocks_used=blocks_used,
             metrics=dummy_metrics,
             block_timing=timing_mode,
+            work_floor=work_floor,
             block_windows=chosen_windows,
             warnings=warnings,
             solver_status=solver_status,

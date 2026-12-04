@@ -21,12 +21,14 @@ all 100 solved OPTIMAL
 | Block time utilisation | 32.5% | **33.0%** | +0.4 pts | 68 / 3 / 29 |
 | Block-hours (track possession) | 63.1 h | 64.5 h | +1.4 h | 3 / 64 / 33 |
 | Track availability | 82.75% | 82.38% | -0.37 pts | 3 / 64 / 33 |
-| Solve time | 0.003 s | 3.187 s | +3.184 s | n/a |
+| Solve time | 0.003 s | 3.172 s | +3.169 s | n/a |
 
 **Footnote:** Deferred maintenance risk: lower is better. "Best baseline" = the best of siloed departments, global priority-first and department round-robin,
 taken separately for each KPI in each scenario. IBPS runs at the default 0% work slack: it gives up no work to save
 track time. With 3% work slack it frees 9.1 h of possession per scenario (55.4 h) for 3.4 pts of priority score.
 Source: `results/benchmark.md` (`python -m app.benchmark --scenarios 100 --seed 42`).
+
+**Same work, less track (one line, under the table):** With at least the best greedy plan's work (as many critical tasks, at least as much priority score), IBPS needs 60.2 h of possession per scenario against 63.1 h for the best greedy planner: 3.0 h handed back, fewer hours in 57 of 100 scenarios, the same in 36, more in 7 (where that work needs more track than the cheapest greedy plan).
 
 **Demo fixture line (optional, under the table):** On the one-week demo week (29 tasks, 17 block windows, synthetic):
 7 critical tasks done against 6, 5 clubbed blocks against 1, 36.0 h of possession against 42.0 h, with the same

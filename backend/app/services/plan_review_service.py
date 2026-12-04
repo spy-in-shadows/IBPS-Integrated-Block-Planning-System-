@@ -615,6 +615,8 @@ class PlanReviewService:
             solution_hint=hint,
             # Keep the work slack the planner chose for the plan being re-optimised.
             work_slack_pct=source_snapshot.work_slack_pct,
+            # ... and same-work mode, if the plan was made with it.
+            work_floor=source_snapshot.work_floor,
         )
         new_plan.plan_start, new_plan.horizon_end = source_snapshot.plan_start, source_snapshot.horizon_end
         new_plan.rolled_from_plan_id = source_snapshot.rolled_from_plan_id
@@ -649,6 +651,7 @@ class PlanReviewService:
                 "total_block_hours": round(new_plan.metrics.total_block_hours, 2),
                 "hard_pins": len(pins),
                 "work_slack_pct": new_plan.work_slack_pct,
+                "work_floor": new_plan.work_floor,
                 "tasks_changed": moved,
             }
             _audit(new_plan, actor, "CREATED_BY_REOPTIMIZE", before=summary_before, after=summary_after, note=note)

@@ -115,7 +115,7 @@ export default function ComparisonPage() {
       <Card>
         <CardHeader
           title="Track time against work done (synthetic benchmark results)"
-          sub="Each IBPS point is one work-slack level: how much priority value IBPS may give up to free whole blocks. Squares are the three greedy baselines. From the committed benchmark, not the active dataset."
+          sub="Each IBPS point is one work-slack level: how much priority value IBPS may give up to free whole blocks. Squares are the three greedy baselines; the diamond is IBPS with at least the best baseline's work and the fewest block-hours. From the committed benchmark, not the active dataset."
         />
         {tradeoff.loading ? (
           <Loader label="Loading benchmark trade-off..." />

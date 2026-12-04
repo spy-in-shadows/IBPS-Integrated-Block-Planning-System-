@@ -150,7 +150,7 @@ def test_smoke_run_writes_the_tradeoff(smoke_run):
     tradeoff = json.loads((out / benchmark.TRADEOFF_FILE).read_text())
     assert tradeoff == benchmark.tradeoff_file(result)
     assert tradeoff["synthetic"] is True
-    assert [p["key"] for p in tradeoff["points"]] == ["ibps_0", "ibps_3", *BASELINES]
+    assert [p["key"] for p in tradeoff["points"]] == ["ibps_0", "ibps_3", "ibps_same_work", *BASELINES]
     for scenario in result["scenarios"]:
         # The default IBPS run is the 0% one; more slack never costs block-hours.
         assert scenario["optimiser"] == scenario["ibps_slack"]["0"]
@@ -161,6 +161,64 @@ def test_smoke_run_writes_the_tradeoff(smoke_run):
     assert ibps3["block_hours_freed"] == pytest.approx(ibps0["block_hours"] - ibps3["block_hours"], abs=1e-3)
     assert "##### Trade-off: work slack against track time" in markdown
     assert "| **IBPS, 0% work slack** |" in markdown and "| IBPS, 3% work slack |" in markdown
+
+
+def test_smoke_run_has_the_same_work_run(smoke_run):
+    result, markdown, out = smoke_run
+    for scenario in result["scenarios"]:
+        run, change = scenario["ibps_same_work"], scenario["same_work_change"]
+        assert change["feasible"] and run["solver_status"] == "OPTIMAL"
+        assert change["hours_freed"] == pytest.approx(scenario["baseline"]["block_hours"] - run["block_hours"])
+        assert change["critical_change"] >= 0 and change["priority_points_change"] >= 0
+    sw = result["same_work"]
+    assert sw["scenarios"] == 2 and sw["infeasible"] == 0
+    assert sw["illustrative"]["feasible"]
+    assert "##### Same work, less track" in markdown
+    assert "| IBPS, same work as best baseline |" in markdown
+    point = next(p for p in result["tradeoff"]["points"] if p["key"] == "ibps_same_work")
+    assert point["kind"] == "ibps_same_work" and point["scenarios"] == 2
+
+
+def test_same_work_check_rejects_less_work():
+    ok = {"feasible": True, "critical_change": 0, "priority_points_change": 3, "priority_change_pts": 0.1}
+    benchmark.check_same_work(ok, "x")
+    benchmark.check_same_work({"feasible": False}, "x")
+    with pytest.raises(AssertionError, match="less work"):
+        benchmark.check_same_work({**ok, "critical_change": -1}, "x")
+
+
+def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_more_track():
+    """Acceptance (P25): in every benchmark scenario the same-work plan has critical tasks and
+    priority fulfilled >= the best baseline's and block-hours <= the best baseline's, or the
+    scenario is counted as infeasible and the count is shown in benchmark.md."""
+    result = json.loads((benchmark.DEFAULT_OUTPUT_DIR / "benchmark.json").read_text())
+    markdown = (benchmark.DEFAULT_OUTPUT_DIR / "benchmark.md").read_text()
+    infeasible = more_track = 0
+    for s in [*result["scenarios"], result["illustrative_scenario"]]:
+        run, best, change = s["ibps_same_work"], s["baseline"], s["same_work_change"]
+        if not change["feasible"]:
+            assert run["solver_status"] not in benchmark.SOLVED
+            infeasible += s is not result["illustrative_scenario"]
+            continue
+        assert run["critical_tasks_done"] >= best["critical_tasks_done"], s.get("index")
+        assert run["priority_fulfilled_pct"] >= best["priority_fulfilled_pct"], s.get("index")
+        assert run["priority_points"] >= max(b["priority_points"] for b in s["baselines"].values()), s.get("index")
+        if run["block_hours"] > best["block_hours"]:
+            # Same work with no more track is infeasible here; proven because the
+            # same-work plan (fewest block-hours meeting the floors) is OPTIMAL.
+            assert run["solver_status"] == "OPTIMAL", s.get("index")
+            more_track += s is not result["illustrative_scenario"]
+    sw = result["same_work"]
+    assert sw["scenarios"] == len(result["scenarios"])
+    assert sw["infeasible"] == infeasible
+    assert sw["needs_more_track"] == sw["needs_more_track_proven"] == more_track
+    assert sw["hours_vs_baseline"]["worse"] == more_track
+    assert sw["critical_change"]["min"] >= 0 and sw["priority_change_pts"]["min"] >= 0
+    section = markdown.split("##### Same work, less track", 1)[1].split("#####", 1)[0]
+    assert f"infeasible: {infeasible}." in section
+    if more_track:
+        assert f"is infeasible in {more_track} more scenarios ({more_track} proven" in section
+    assert "| IBPS, same work as best baseline |" in markdown
 
 
 def test_slack_flag_parses_and_validates():

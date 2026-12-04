@@ -3,7 +3,8 @@ import type { TradeoffPoint, TradeoffResponse } from '../api/types';
 /**
  * Block-hours (x) against priority fulfilled % (y), from results/tradeoff.json.
  * IBPS work-slack levels are dots joined by a line (0% -> 5%); each greedy baseline is a
- * hollow square. Plain SVG (no chart library) so it renders in tests and stays small.
+ * hollow square; IBPS in same-work mode (at least the best baseline's work, fewest block-hours)
+ * is a diamond. Plain SVG (no chart library) so it renders in tests and stays small.
  * Identity is never colour alone: the two series differ in shape and every point is labelled.
  */
 const WIDTH = 640;
@@ -30,8 +31,9 @@ function pointTitle(p: TradeoffPoint): string {
 
 export default function TradeoffChart({ data }: { data: TradeoffResponse }) {
   const ibps = data.points.filter((p) => p.kind === 'ibps').sort((a, b) => (a.work_slack_pct ?? 0) - (b.work_slack_pct ?? 0));
+  const sameWork = data.points.filter((p) => p.kind === 'ibps_same_work');
   const baselines = data.points.filter((p) => p.kind === 'baseline');
-  const all = [...ibps, ...baselines];
+  const all = [...ibps, ...sameWork, ...baselines];
   const xRange = niceRange(all.map((p) => p.block_hours), 2);
   const yRange = niceRange(all.map((p) => p.priority_fulfilled_pct), 1);
   const plotW = WIDTH - PAD.left - PAD.right;
@@ -48,7 +50,7 @@ export default function TradeoffChart({ data }: { data: TradeoffResponse }) {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         width="100%"
         role="img"
-        aria-label="Block-hours against priority fulfilled for IBPS at each work slack and the three greedy baselines"
+        aria-label="Block-hours against priority fulfilled for IBPS at each work slack, IBPS with the same work as the best baseline, and the three greedy baselines"
         style={{ maxWidth: WIDTH, display: 'block' }}
       >
         {yTicks.map((t) => (
@@ -78,6 +80,22 @@ export default function TradeoffChart({ data }: { data: TradeoffResponse }) {
             </text>
           </g>
         ))}
+        {sameWork.map((p) => {
+          const cx = x(p.block_hours);
+          const cy = y(p.priority_fulfilled_pct);
+          return (
+            <g key={p.key} data-testid={`tradeoff-point-${p.key}`}>
+              <title>
+                {pointTitle(p)}
+                {p.block_hours_freed_vs_best_baseline != null
+                  ? `; ${p.block_hours_freed_vs_best_baseline.toFixed(1)} h freed vs the strongest baseline`
+                  : ''}
+              </title>
+              <path d={`M${cx},${cy - 7} L${cx + 7},${cy} L${cx},${cy + 7} L${cx - 7},${cy} Z`} fill="var(--ink)" stroke="var(--bg-app)" strokeWidth={2} />
+              <text x={cx} y={cy + 20} textAnchor="middle" fontSize={11} fill="var(--ink)">Same work</text>
+            </g>
+          );
+        })}
         {baselines.map((p, i) => (
           <g key={p.key} data-testid={`tradeoff-point-${p.key}`}>
             <title>{pointTitle(p)}</title>
@@ -94,6 +112,13 @@ export default function TradeoffChart({ data }: { data: TradeoffResponse }) {
           <text x={24} y={10} fontSize={11} fill="var(--ink)">IBPS by work slack</text>
           <rect x={4} y={22} width={10} height={10} fill="var(--bg-app)" stroke="var(--ink-muted)" strokeWidth={2} />
           <text x={24} y={31} fontSize={11} fill="var(--ink)">Greedy baselines</text>
+          {sameWork.length > 0 && (
+            <>
+              <path d="M9,41 L15,47 L9,53 L3,47 Z" fill="var(--ink)" />
+              <text x={24} y={51} fontSize={11} fill="var(--ink)">IBPS, same work as</text>
+              <text x={24} y={64} fontSize={11} fill="var(--ink)">best baseline</text>
+            </>
+          )}
         </g>
       </svg>
       <figcaption className="dim tiny" style={{ marginTop: 6 }}>

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Download, Play, RefreshCcw } from 'lucide-react';
 import { getPlanExportJsonUrl, getRollingBlockProgrammeUrl, getSpecificPlanScheduleCsvUrl } from '../api/ingestion';
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from '../api/plans';
-import type { PlanHorizon } from '../api/plans';
+import type { PlanHorizon, WorkFloor } from '../api/plans';
 import type { PlanComparisonResponse, PlanResponse } from '../api/types';
 import { profileOfPlan } from '../lib/planProfile';
 import { PLANNER_ONLY_HINT, useAuth } from '../auth/context';
@@ -23,6 +23,12 @@ const WORK_SLACK_CHOICES = [0, 1, 3, 5];
 const workSlackHint = (pct: number) =>
   `Allow IBPS to skip up to ${pct}% of priority value to free whole blocks.`;
 
+const SAME_WORK_LABEL = "Match greedy's work, use least track";
+const SAME_WORK_HINT =
+  'Runs the three greedy planners first, then finds the plan with the fewest block-hours that still does at least '
+  + 'the best of them: as many critical tasks, at least as much priority-weighted work, and every critical task all '
+  + 'three schedule. Work slack does not apply.';
+
 export default function PlanningPage() {
   const { canSolve, isGuest, guestLimits } = useAuth();
   const [horizon, setHorizon] = useState<PlanHorizon>('WEEKLY');
@@ -30,6 +36,12 @@ export default function PlanningPage() {
   const [mode, setMode] = useState<'full' | 'rolling'>('full');
   const [freezeDays, setFreezeDays] = useState(2);
   const [workSlack, setWorkSlack] = useState(0);
+  const [workFloor, setWorkFloor] = useState<WorkFloor>('none');
+  const effectiveProfile = isGuest ? 'fixed_windows' : profile;
+  // Same-work mode needs an objective, so it is not offered with Pure Feasibility.
+  const sameWork = workFloor === 'best_baseline' && effectiveProfile !== 'pure_csp';
+  const floor: WorkFloor = sameWork ? 'best_baseline' : 'none';
+  const slack = sameWork ? 0 : workSlack;
   const [baseline, setBaseline] = useState<PlanResponse | null>(null);
   const [optimized, setOptimized] = useState<PlanResponse | null>(null);
   const [comparison, setComparison] = useState<PlanComparisonResponse | null>(null);
@@ -42,6 +54,7 @@ export default function PlanningPage() {
       if (results[1].status === 'fulfilled') {
         setOptimized(results[1].value);
         setProfile(profileOfPlan(results[1].value));
+        setWorkFloor(results[1].value.work_floor === 'best_baseline' ? 'best_baseline' : 'none');
       }
       if (results[2].status === 'fulfilled') setComparison(results[2].value);
     });
@@ -61,7 +74,8 @@ export default function PlanningPage() {
       if (mode === 'rolling') {
         // Rolling re-plan: the latest APPROVED plan's first days stay frozen; the baseline is kept.
         const optPlan = await generateOptimized({
-          horizon, objective_profile: profile, rolling: true, freeze_days: freezeDays, work_slack_pct: workSlack,
+          horizon, objective_profile: profile, rolling: true, freeze_days: freezeDays, work_slack_pct: slack,
+          work_floor: floor,
         });
         setOptimized(optPlan);
         setComparison(await fetchPlanComparison());
@@ -70,7 +84,7 @@ export default function PlanningPage() {
       const [basePlan, optPlan] = await Promise.all([
         generateBaseline(horizon),
         // Guests always solve with fixed_windows (the server enforces it too).
-        generateOptimized({ horizon, objective_profile: isGuest ? 'fixed_windows' : profile, work_slack_pct: workSlack }),
+        generateOptimized({ horizon, objective_profile: effectiveProfile, work_slack_pct: slack, work_floor: floor }),
       ]);
       const compare = await fetchPlanComparison();
       setBaseline(basePlan);
@@ -159,8 +173,19 @@ export default function PlanningPage() {
               onChange={setProfile}
             />
             <Select
+              label="Work Target"
+              value={floor}
+              disabled={effectiveProfile === 'pure_csp'}
+              options={[
+                { label: 'Best weighted plan (default)', value: 'none' },
+                { label: SAME_WORK_LABEL, value: 'best_baseline' },
+              ]}
+              onChange={(value) => setWorkFloor(value as WorkFloor)}
+            />
+            <Select
               label="Work Slack (work IBPS may give up to save track time)"
-              value={String(workSlack)}
+              value={String(slack)}
+              disabled={sameWork}
               options={WORK_SLACK_CHOICES.map((pct) => ({
                 label: pct === 0 ? '0% (give up nothing, default)' : `${pct}%`,
                 value: String(pct),
@@ -178,7 +203,9 @@ export default function PlanningPage() {
               {mode === 'rolling' ? 'Roll Approved Plan' : 'Generate Plan'}
             </button>
           </div>
-          <p className="dim" style={{ marginTop: 10 }} data-testid="work-slack-hint">{workSlackHint(workSlack)}</p>
+          <p className="dim" style={{ marginTop: 10 }} data-testid="work-slack-hint">
+            {sameWork ? SAME_WORK_HINT : workSlackHint(workSlack)}
+          </p>
           <p className="dim" style={{ marginTop: 6 }}>
             {mode === 'rolling'
               ? `Blocks starting in the first ${freezeDays} day(s) of the latest approved plan stay exactly as approved; the rest of the ${HORIZON_DAYS[horizon]}-day horizon is re-optimised into a new draft.`
@@ -224,6 +251,21 @@ export default function PlanningPage() {
   );
 }
 
+/** Same-work plans: the mode, and block-hours against the best greedy baseline. */
+function sameWorkItems(plan: PlanResponse) {
+  const best = plan.objective_breakdown?.best_baseline_block_hours;
+  const items: { label: string; value: string; tone?: 'success' | 'default' }[] = [{ label: 'Work Target', value: 'Same work, least track' }];
+  if (best != null && (plan.solver_status === 'OPTIMAL' || plan.solver_status === 'FEASIBLE')) {
+    const freed = best - plan.metrics.total_block_hours;
+    items.push({
+      label: 'Track Freed vs Best Greedy',
+      value: `${freed >= 0 ? '' : '-'}${Math.abs(freed).toFixed(1)} h (${plan.metrics.total_block_hours.toFixed(1)} h vs ${best.toFixed(1)} h)`,
+      tone: freed > 0 ? 'success' : 'default',
+    });
+  }
+  return items;
+}
+
 function PlanCard({ title, plan, rollingBlockProgramme = false }: { title: string; plan: PlanResponse | null; rollingBlockProgramme?: boolean }) {
   if (!plan) {
     return (
@@ -243,6 +285,7 @@ function PlanCard({ title, plan, rollingBlockProgramme = false }: { title: strin
     },
     { label: 'Objective Score', value: plan.objective_value?.toFixed(0) ?? 'NA' },
     ...(plan.plan_type === 'optimized' ? [{ label: 'Work Slack', value: `${plan.work_slack_pct ?? 0}%` }] : []),
+    ...(plan.work_floor === 'best_baseline' ? sameWorkItems(plan) : []),
     { label: 'Scheduled Tasks', value: plan.scheduled_tasks_count },
     { label: 'Unscheduled Tasks', value: plan.unscheduled_tasks_count },
     ...(plan.optimality_gap_pct != null ? [{ label: 'Optimality Gap', value: `${plan.optimality_gap_pct.toFixed(2)}%` }] : []),

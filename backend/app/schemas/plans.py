@@ -2,7 +2,7 @@
 Pydantic Schemas - Plan Generation, Optimization Runs, and Comparisons.
 """
 
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Literal, Optional, Any
 from pydantic import BaseModel, Field
 
 from app.core.clock import ISTDatetime
@@ -58,7 +58,18 @@ class PlanGenerateRequest(BaseModel):
             "Work the planner may give up to save track time, in percent (0 to 10, default 0): the possession-hour "
             "pass may lower the first-pass objective by at most this share to free whole blocks "
             "(objective_retention_ratio = 1 - work_slack_pct / 100). Recorded on the plan and in its audit log. "
-            "Ignored by 'pure_csp', which has no objective."
+            "Ignored by 'pure_csp', which has no objective, and by work_floor='best_baseline'."
+        ),
+    )
+    work_floor: Literal["none", "best_baseline"] = Field(
+        default="none",
+        description=(
+            "'none' (default) or 'best_baseline' (same-work mode, \"Match greedy's work, use least track\"): the "
+            "three greedy baselines run first and the plan must do at least the best baseline's work: as many "
+            "critical tasks, at least as much priority-weighted work (the objective's integer priority units) and "
+            "every critical task all three baselines schedule. The possession pass then minimises block-hours under "
+            "those floors with no floor on the first-pass objective, so work_slack_pct is ignored (recorded as 0). "
+            "Not allowed with 'pure_csp'. Guests may use it (same solve limits). Re-optimising the plan keeps it."
         ),
     )
 
@@ -88,6 +99,12 @@ class PlanResponse(BaseModel):
     )
     work_slack_pct: float = Field(
         default=0.0, description="Work slack (%) the plan was optimised with; 0 = gave up no work to save track time",
+    )
+    work_floor: str = Field(
+        default="none",
+        description="'best_baseline' = same-work plan (at least the best greedy baseline's work, fewest block-hours); "
+        "the floors and the best baseline's block-hours are in objective_breakdown (work_floor_*, "
+        "best_baseline_block_hours)",
     )
     objective_breakdown: Optional[Dict[str, float]] = None
     warnings: List[str] = Field(default_factory=list)

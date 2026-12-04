@@ -47,7 +47,7 @@ The free Render instance sleeps when idle, so the first visit can take up to a m
 
 ## Key Results
 
-Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with three greedy first-fit baselines (siloed departments, global priority-first, department round-robin) on seeded synthetic scenarios and on the demo fixture. On every KPI, IBPS is measured against the **strongest** of the three in that scenario, so a sceptical reader cannot say the comparison picked a weak opponent; a second table lists each baseline separately. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`); a test fails if they differ. To regenerate both files and this section (about 15 minutes on a 10-core laptop):
+Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with three greedy first-fit baselines (siloed departments, global priority-first, department round-robin) on seeded synthetic scenarios and on the demo fixture. On every KPI, IBPS is measured against the **strongest** of the three in that scenario, so a sceptical reader cannot say the comparison picked a weak opponent; a second table lists each baseline separately. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`); a test fails if they differ. To regenerate both files and this section (about 30 minutes on a 10-core laptop):
 
 ```bash
 cd backend
@@ -78,13 +78,13 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Deferred maintenance risk (%; lower is better) | 1.8 | 1.7 | 0.1 to 3.9 | **0.9** | 0.6 | 0.0 to 3.4 | -0.9 pts | -2.5 to +0.2 | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 32.4 | 29.4 to 35.8 | **33.0** | 33.0 | 29.4 to 36.6 | +0.4 pts | -2.1 to +3.1 | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 96.3 | 91.9 to 99.7 | **98.1** | 98.7 | 93.8 to 100.0 | +1.8 pts | -0.4 to +5.5 | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.003 | **3.187** | 3.181 | 2.735 to 3.812 | +3.184 s | +2.732 to +3.810 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.002 to 0.003 | **3.172** | 3.106 | 2.752 to 3.837 | +3.169 s | +2.749 to +3.834 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
 ##### Trade-off: work slack against track time
 
-Work slack is the work the planner may give up to save track time: the possession-hour pass may lower the first-pass objective by at most this share ((1 − objective_retention_ratio) × 100%). IBPS runs once per level on the same 100 scenarios; 0% is the default and the IBPS column of the tables above. Means per scenario. "Freed vs 0%" and "Priority given up vs 0%" are mean per-scenario changes against IBPS at 0%. Block-hours did not increase as slack grew in 100 of 100 scenarios.
+Work slack is the work the planner may give up to save track time: the possession-hour pass may lower the first-pass objective by at most this share ((1 − objective_retention_ratio) × 100%). IBPS runs once per level on the same 100 scenarios; 0% is the default and the IBPS column of the tables above. Means per scenario. "Freed vs 0%" and "Priority given up vs 0%" are mean per-scenario changes against IBPS at 0%. Block-hours did not increase as slack grew in 100 of 100 scenarios. "IBPS, same work as best baseline" is same-work mode (next section): no work slack, but a floor of the best baseline's work instead of the first-pass objective.
 
 | Planner | Block-hours (h) | Freed vs 0% (h) | Tasks scheduled | Priority fulfilled (%) | Priority given up vs 0% (pts) | Deferred maintenance risk (%) | Clubbed blocks | Optimal runs |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -92,9 +92,25 @@ Work slack is the work the planner may give up to save track time: the possessio
 | IBPS, 1% work slack | 59.7 | 4.8 | 56.4 | 96.9 | 1.2 | 1.4 | 5.9 | 100 / 100 |
 | IBPS, 3% work slack | 55.4 | 9.1 | 53.9 | 94.7 | 3.4 | 2.4 | 5.8 | 100 / 100 |
 | IBPS, 5% work slack | 52.4 | 12.1 | 51.6 | 92.5 | 5.6 | 3.4 | 5.8 | 100 / 100 |
+| IBPS, same work as best baseline | 60.2 | 4.3 | 56.3 | 96.8 | 1.3 | 1.4 | 5.6 | 100 / 100 |
 | Siloed departments | 64.0 | – | 55.9 | 94.3 | – | 4.8 | 1.4 | – |
 | Global priority-first | 64.0 | – | 55.6 | 95.8 | – | 2.0 | 2.0 | – |
 | Department round-robin | 63.8 | – | 55.5 | 95.4 | – | 2.3 | 2.3 | – |
+
+##### Same work, less track
+
+With at least the work the best greedy plan does, how much track time does IBPS give back? Same-work mode (`work_floor="best_baseline"`) runs the three baselines first and gives CP-SAT hard floors: critical tasks done ≥ the best baseline's, priority fulfilled ≥ the best baseline's (in the objective's integer priority units) and every critical task that all three baselines schedule stays scheduled. The possession-hour pass then minimises block-hours under those floors, with no floor on the first-pass objective. "Hours freed" is the strongest baseline's block-hours (the fewest of the three) minus the same-work plan's; work changes are the same-work plan minus the best baseline on that measure; critical tasks and priority cannot be negative (the benchmark asserts it). Task count is not floored: the plan may do fewer, higher-priority tasks than the busiest baseline. A plan meeting the floors was found in 100 of 100 scenarios (100 OPTIMAL); infeasible: 0. Same work with no more track than the cheapest baseline is infeasible in 7 more scenarios (7 proven: the same-work plan is OPTIMAL, so the fewest block-hours that meet the floors exceed the cheapest baseline's, whose plan does less work than the floors). Those scenarios stay in the statistics below with their negative hours freed.
+
+| Measure (per scenario) | Mean | Median | 95% interval | Lowest | Same work better / equal / worse |
+|---|---:|---:|---:|---:|---:|
+| Block-hours freed vs strongest baseline (h) | **3.0** | 4.0 | -4.0 to +8.0 | -4.0 | 57 / 36 / 7 |
+| Critical tasks done, change (tasks) | 0.0 | 0.0 | 0.0 to 0.0 | 0.0 | 0 / 100 / 0 |
+| Priority fulfilled, change (pts) | +0.6 | +0.5 | 0.0 to +1.6 | 0.0 | 91 / 9 / 0 |
+| Tasks scheduled, change (tasks; not floored) | -0.1 | 0.0 | -2.0 to +1.5 | -3.0 | 24 / 46 / 30 |
+
+Mean block-hours: strongest baseline 63.1 h, IBPS with the same work 60.2 h, so 3.0 h (4.7%) of possession handed back per scenario. Blocks are possessed for whole windows here (fixed-window model), so savings come in whole-block steps.
+
+Demo fixture: 30.0 h of possession against 42.0 h for the strongest baseline (12.0 h freed), 7 critical tasks done against 6, priority fulfilled 95.8% against 95.7%; 26 tasks in 8 blocks (solver status OPTIMAL).
 
 ##### All three baselines
 
@@ -109,7 +125,7 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Deferred maintenance risk (%; lower is better) | 4.8 | 2.0 | 2.3 | **0.9** | 16 / 59 / 25 |
 | Block time utilisation (%; higher is better) | 32.2 | 31.7 | 31.8 | **33.0** | 58 / 19 / 23 |
 | Priority score fulfilled (%; higher is better) | 94.3 | 95.8 | 95.4 | **98.1** | 21 / 56 / 23 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.187** | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.172** | n/a (timing) |
 
 #### Illustrative scenario: demo fixture
 
@@ -124,7 +140,7 @@ The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows
 | Deferred maintenance risk | 1.6% | 1.6% | 1.6% | 1.6% | **0.9%** | -0.7 pts |
 | Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
 | Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
-| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **2.699 s** | +2.698 s |
+| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **2.669 s** | +2.668 s |
 <!-- BENCHMARK:END -->
 
 #### Flexible block timing vs fixed windows
@@ -472,6 +488,8 @@ The weighted objective alone leaves every usable block open, because a block's t
 $$\min \; \sum_j \text{minutes}_j \cdot u_j \quad \text{s.t.} \quad \text{Obj} \ge Z^*_1 - (1-\rho)\,|Z^*_1|, \quad \sum_{i \in C} \text{sched}_i \ge \text{critical scheduled in pass 1}$$
 
 where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_retention_ratio` in `backend/app/config.py` (default **1.0**, i.e. 0% work slack: pass 2 gives up nothing and only picks, among the best pass-1 plans, the one with the fewest block-hours; a planner can allow some work slack per plan, ρ = 1 − slack / 100; see the work-slack table in [Key Results](#key-results)). Ties on block-minutes are broken by the original objective. If pass 2 finds no solution, the pass-1 plan is kept. In what-if replans, every pinned assignment that pass 1 kept is fixed in pass 2, so the second pass never moves or drops unaffected commitments to save hours. Settings: `possession_pass.enabled` (default on), `objective_retention_ratio`, `time_limit_seconds` (default 30 s, env `IBPS_POSSESSION_TIME_LIMIT_SECONDS`; CP-SAT stops earlier once it proves optimality). The `objective_breakdown` of a plan reports `primary_pass_objective_value`, `primary_pass_objective_floor`, `primary_pass_block_hours`, `primary_pass_gap_pct`, `possession_pass_gap_pct`, `possession_pass_applied` and `solver_wall_time_seconds` (CP-SAT time across both passes).
+
+**Same-work mode** (`work_floor: "best_baseline"` on `POST /api/plans/optimize`, "Match greedy's work, use least track" on the Planning page; `backend/app/optimization/work_floor.py`) answers the problem statement's question directly: with at least the work the best greedy plan does, how much track time does IBPS give back? The three baselines run first; both passes get hard floors (critical tasks done ≥ the best baseline's, priority fulfilled ≥ the best baseline's in the objective's integer units, and every critical task all three baselines schedule stays scheduled), and pass 2 minimises block-minutes under those floors with no floor on $Z^*_1$ (no work slack applies). The floors are the best baseline value on each measure, so they can come from different baselines. Task count is not floored, so the plan may do fewer, higher-priority tasks than the busiest baseline. The result is the "Same work, less track" section of [Key Results](#key-results).
 
 `objective_profile` values `balanced` (default), `high_safety`, `high_traffic_penalty` and `fixed_windows` run the second pass; `pure_csp` (feasibility only, no objective) does not. `balanced`, `high_safety` and `high_traffic_penalty` use flexible block timing; `fixed_windows` is `balanced` with the old fixed-window model (every used block possessed for its whole window), and `pure_csp` also uses whole windows. With flexible timing, pass 2 minimises the possessed minutes $\sum_j 15\,\ell_j$ instead of whole-window minutes. Re-optimising a plan and what-if replans keep the block timing mode of the plan they start from.
 
