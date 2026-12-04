@@ -1,0 +1,325 @@
+{
+  "command": "python -m app.block_timing_table",
+  "settings": {
+    "full_dataset_seed": 42,
+    "solver_workers": 8,
+    "deterministic_search": true,
+    "time_limit_seconds_per_pass": 120.0,
+    "deterministic_time_budget_per_pass": 100.0,
+    "work_slack_pct": 0.0,
+    "repeats": 3,
+    "ortools_version": "9.15.6755",
+    "python_version": "3.11.15"
+  },
+  "labels": {
+    "demo_fixture": "Demo fixture",
+    "full_dataset": "Full dataset"
+  },
+  "runs": {
+    "demo_fixture": {
+      "fixed": {
+        "solver_status": "OPTIMAL",
+        "tasks_scheduled": 28,
+        "critical_tasks_done": 7,
+        "critical_tasks_total": 7,
+        "blocks_used": 9,
+        "block_hours": 36.0,
+        "blocks_shorter_than_4h": 0,
+        "possession_hours_min": 4.0,
+        "possession_hours_max": 4.0,
+        "clubbed_blocks": 5,
+        "track_availability_pct": 87.84,
+        "time_utilisation_pct": 39.16,
+        "priority_fulfilled_pct": 96.55,
+        "train_conflicts": 0,
+        "wall_time_s": 3.216,
+        "passes": {
+          "primary": {
+            "gap_pct": 0.0,
+            "deterministic_time": 5.581935394196234,
+            "wall_time_s": 1.412528,
+            "stop": "optimal"
+          },
+          "possession": {
+            "gap_pct": 0.0,
+            "deterministic_time": 9.350404836537217,
+            "wall_time_s": 1.793447,
+            "stop": "optimal"
+          }
+        },
+        "repeats": [
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 36.0,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 87.84,
+            "time_utilisation_pct": 39.16,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 36.0,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 87.84,
+            "time_utilisation_pct": 39.16,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 36.0,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 87.84,
+            "time_utilisation_pct": 39.16,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          }
+        ]
+      },
+      "flexible": {
+        "solver_status": "OPTIMAL",
+        "tasks_scheduled": 28,
+        "critical_tasks_done": 7,
+        "critical_tasks_total": 7,
+        "blocks_used": 9,
+        "block_hours": 20.5,
+        "blocks_shorter_than_4h": 9,
+        "possession_hours_min": 1.0,
+        "possession_hours_max": 3.5,
+        "clubbed_blocks": 5,
+        "track_availability_pct": 93.07,
+        "time_utilisation_pct": 71.76,
+        "priority_fulfilled_pct": 96.55,
+        "train_conflicts": 0,
+        "wall_time_s": 4.559,
+        "passes": {
+          "primary": {
+            "gap_pct": 0.0,
+            "deterministic_time": 9.646199610762606,
+            "wall_time_s": 1.9074330000000002,
+            "stop": "optimal"
+          },
+          "possession": {
+            "gap_pct": 0.0,
+            "deterministic_time": 14.035259848840996,
+            "wall_time_s": 2.619377,
+            "stop": "optimal"
+          }
+        },
+        "repeats": [
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 20.5,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 93.07,
+            "time_utilisation_pct": 71.76,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 20.5,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 93.07,
+            "time_utilisation_pct": 71.76,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 28,
+            "critical_tasks_done": 7,
+            "block_hours": 20.5,
+            "clubbed_blocks": 5,
+            "track_availability_pct": 93.07,
+            "time_utilisation_pct": 71.76,
+            "priority_fulfilled_pct": 96.55,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          }
+        ]
+      }
+    },
+    "full_dataset": {
+      "fixed": {
+        "solver_status": "OPTIMAL",
+        "tasks_scheduled": 142,
+        "critical_tasks_done": 32,
+        "critical_tasks_total": 32,
+        "blocks_used": 36,
+        "block_hours": 144.0,
+        "blocks_shorter_than_4h": 0,
+        "possession_hours_min": 4.0,
+        "possession_hours_max": 4.0,
+        "clubbed_blocks": 24,
+        "track_availability_pct": 80.33,
+        "time_utilisation_pct": 35.32,
+        "priority_fulfilled_pct": 71.0,
+        "train_conflicts": 0,
+        "wall_time_s": 21.234,
+        "passes": {
+          "primary": {
+            "gap_pct": 0.0,
+            "deterministic_time": 21.609392964023385,
+            "wall_time_s": 9.641882,
+            "stop": "optimal"
+          },
+          "possession": {
+            "gap_pct": 0.0,
+            "deterministic_time": 35.985799934197786,
+            "wall_time_s": 11.539689000000001,
+            "stop": "optimal"
+          }
+        },
+        "repeats": [
+          {
+            "tasks_scheduled": 142,
+            "critical_tasks_done": 32,
+            "block_hours": 144.0,
+            "clubbed_blocks": 24,
+            "track_availability_pct": 80.33,
+            "time_utilisation_pct": 35.32,
+            "priority_fulfilled_pct": 71.0,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 142,
+            "critical_tasks_done": 32,
+            "block_hours": 144.0,
+            "clubbed_blocks": 24,
+            "track_availability_pct": 80.33,
+            "time_utilisation_pct": 35.32,
+            "priority_fulfilled_pct": 71.0,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          },
+          {
+            "tasks_scheduled": 142,
+            "critical_tasks_done": 32,
+            "block_hours": 144.0,
+            "clubbed_blocks": 24,
+            "track_availability_pct": 80.33,
+            "time_utilisation_pct": 35.32,
+            "priority_fulfilled_pct": 71.0,
+            "solver_status": "OPTIMAL",
+            "stops": [
+              "optimal",
+              "optimal"
+            ]
+          }
+        ]
+      },
+      "flexible": {
+        "solver_status": "FEASIBLE",
+        "tasks_scheduled": 183,
+        "critical_tasks_done": 32,
+        "critical_tasks_total": 32,
+        "blocks_used": 59,
+        "block_hours": 104.5,
+        "blocks_shorter_than_4h": 58,
+        "possession_hours_min": 1.0,
+        "possession_hours_max": 4.0,
+        "clubbed_blocks": 30,
+        "track_availability_pct": 85.72,
+        "time_utilisation_pct": 76.32,
+        "priority_fulfilled_pct": 91.5,
+        "train_conflicts": 0,
+        "wall_time_s": 86.031,
+        "passes": {
+          "primary": {
+            "gap_pct": 0.7301,
+            "deterministic_time": 101.59791081119677,
+            "wall_time_s": 40.070907000000005,
+            "stop": "budget"
+          },
+          "possession": {
+            "gap_pct": 19.2344,
+            "deterministic_time": 103.24856702043854,
+            "wall_time_s": 45.808821,
+            "stop": "budget"
+          }
+        },
+        "repeats": [
+          {
+            "tasks_scheduled": 183,
+            "critical_tasks_done": 32,
+            "block_hours": 104.5,
+            "clubbed_blocks": 30,
+            "track_availability_pct": 85.72,
+            "time_utilisation_pct": 76.32,
+            "priority_fulfilled_pct": 91.5,
+            "solver_status": "FEASIBLE",
+            "stops": [
+              "budget",
+              "budget"
+            ]
+          },
+          {
+            "tasks_scheduled": 185,
+            "critical_tasks_done": 32,
+            "block_hours": 104.75,
+            "clubbed_blocks": 31,
+            "track_availability_pct": 85.69,
+            "time_utilisation_pct": 75.57,
+            "priority_fulfilled_pct": 92.5,
+            "solver_status": "FEASIBLE",
+            "stops": [
+              "budget",
+              "budget"
+            ]
+          },
+          {
+            "tasks_scheduled": 184,
+            "critical_tasks_done": 32,
+            "block_hours": 105.25,
+            "clubbed_blocks": 31,
+            "track_availability_pct": 85.62,
+            "time_utilisation_pct": 75.62,
+            "priority_fulfilled_pct": 92.0,
+            "solver_status": "FEASIBLE",
+            "stops": [
+              "budget",
+              "budget"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "total_runtime_s": 344.69
+}

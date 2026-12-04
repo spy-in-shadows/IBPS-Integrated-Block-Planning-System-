@@ -772,6 +772,10 @@ class BlockPlanOptimizer:
         status_code = solver.Solve(model)
         primary_wall_time = float(solver.WallTime())
         total_wall_time = primary_wall_time
+        # Deterministic time used per pass (reported, not a setting): a pass that is not OPTIMAL
+        # and used its whole deterministic budget stopped at the budget; one that did not
+        # stopped at the wall-clock limit.
+        obj_breakdown["primary_pass_deterministic_time"] = float(solver.deterministic_time)
 
         # Optimality gap of the weighted planning objective (pass 1): how far the best
         # solution found is from CP-SAT's proven upper bound. 0.0 means proven optimal.
@@ -865,6 +869,8 @@ class BlockPlanOptimizer:
             solver2 = make_solver(possession_time_limit)
             status2 = solver2.Solve(model)
             total_wall_time += float(solver2.WallTime())
+            obj_breakdown["possession_pass_wall_time_seconds"] = float(solver2.WallTime())
+            obj_breakdown["possession_pass_deterministic_time"] = float(solver2.deterministic_time)
             if status2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                 obj_breakdown["possession_pass_gap_pct"] = (
                     0.0 if status2 == cp_model.OPTIMAL

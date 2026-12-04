@@ -176,9 +176,9 @@ class SolverSettings(BaseModel):
         gt=0.0,
         description=(
             "Optional CP-SAT deterministic-time budget per pass (max_deterministic_time, in CP-SAT's "
-            "deterministic time units, not seconds). With deterministic_search, a pass that stops at this "
-            "budget stops at the same point on every run and machine, so even a non-optimal (FEASIBLE) "
-            "result is reproducible. Used by the benchmark; the API leaves it unset."
+            "deterministic time units, not seconds). Where a pass stops then does not depend on machine "
+            "speed or load; with several search workers the stop point, and so a non-optimal (FEASIBLE) "
+            "result, can still differ slightly between runs. Used by the benchmark; the API leaves it unset."
         ),
     )
 
