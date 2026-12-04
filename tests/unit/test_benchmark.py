@@ -14,8 +14,10 @@ from app import benchmark
 from app.config import SolverSettings
 from app.data.generator import (
     SYNTHETIC_CORRIDORS,
+    demand_capacity_ratio,
     generate_full_synthetic_dataset,
     generate_synthetic_scenario,
+    generate_tight_scenario,
 )
 from app.data.loader import GENERATED_PATH, serialize_model_list
 
@@ -64,7 +66,10 @@ def test_smoke_run_writes_json_and_markdown(smoke_run):
     assert result["settings"]["work_slack_pct"] == [0.0, 3.0]
     # The markdown file is exactly what render_markdown produces from the JSON.
     assert markdown == benchmark.render_markdown(result)
-    assert "#### 2 seeded synthetic scenarios" in markdown
+    assert "#### Loose scenarios: 2 seeded three-day scenarios" in markdown
+    assert "Capacity-tight" not in markdown  # only the family that was run (no tight JSON in the dir)
+    assert not (out / "benchmark_tight.json").exists()
+    assert result["family"] == "loose" and result["settings"]["family"] == "loose"
     assert "#### Illustrative scenario: demo fixture" in markdown
 
 
@@ -187,11 +192,17 @@ def test_same_work_check_rejects_less_work():
         benchmark.check_same_work({**ok, "critical_change": -1}, "x")
 
 
-def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_more_track():
+def _family_section(markdown, result):
+    """The part of benchmark.md that belongs to one family's result."""
+    return markdown.split(f"#### {benchmark.family_title(result)}\n", 1)[1].split("\n#### ", 1)[0]
+
+
+@pytest.mark.parametrize("family", benchmark.FAMILIES)
+def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_more_track(family):
     """Acceptance (P25): in every benchmark scenario the same-work plan has critical tasks and
     priority fulfilled >= the best baseline's and block-hours <= the best baseline's, or the
-    scenario is counted as infeasible and the count is shown in benchmark.md."""
-    result = json.loads((benchmark.DEFAULT_OUTPUT_DIR / "benchmark.json").read_text())
+    scenario is counted as infeasible and the count is shown in benchmark.md. P26: in both families."""
+    result = json.loads((benchmark.DEFAULT_OUTPUT_DIR / benchmark.RESULT_FILES[family]).read_text())
     markdown = (benchmark.DEFAULT_OUTPUT_DIR / "benchmark.md").read_text()
     infeasible = more_track = 0
     for s in [*result["scenarios"], result["illustrative_scenario"]]:
@@ -214,7 +225,7 @@ def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_m
     assert sw["needs_more_track"] == sw["needs_more_track_proven"] == more_track
     assert sw["hours_vs_baseline"]["worse"] == more_track
     assert sw["critical_change"]["min"] >= 0 and sw["priority_change_pts"]["min"] >= 0
-    section = markdown.split("##### Same work, less track", 1)[1].split("#####", 1)[0]
+    section = _family_section(markdown, result).split("##### Same work, less track", 1)[1].split("#####", 1)[0]
     assert f"infeasible: {infeasible}." in section
     if more_track:
         assert f"is infeasible in {more_track} more scenarios ({more_track} proven" in section
@@ -264,6 +275,8 @@ def test_benchmark_config_is_deterministic_and_ignores_env(monkeypatch):
     assert cfg.solver_settings.num_search_workers == 8
     assert cfg.solver_settings.time_limit_seconds == 120.0
     assert cfg.possession_pass.time_limit_seconds == 120.0
+    assert cfg.solver_settings.deterministic_time_limit == benchmark.DEFAULT_DETERMINISTIC_BUDGET
+    assert benchmark.benchmark_config(8, 120.0, None).solver_settings.deterministic_time_limit is None
     # The API default stays non-deterministic (faster) parallel search.
     assert SolverSettings().deterministic_search is False
 
@@ -275,6 +288,12 @@ def test_cli_rejects_bad_arguments(tmp_path):
         benchmark.main(["--corridors", str(len(SYNTHETIC_CORRIDORS) + 1), "--output-dir", str(tmp_path)])
     with pytest.raises(SystemExit):
         benchmark.main(["--slack", "0,12", "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        benchmark.main(["--family", "medium", "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        benchmark.main(["--deterministic-budget", "0", "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        benchmark.main(["--render-only", "--output-dir", str(tmp_path / "empty")])
 
 
 def test_update_readme_replaces_only_the_generated_block(tmp_path):
@@ -291,9 +310,34 @@ def test_update_readme_replaces_only_the_generated_block(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_committed_markdown_is_generated_from_committed_json():
-    results = benchmark.DEFAULT_OUTPUT_DIR
-    result = json.loads((results / "benchmark.json").read_text())
-    assert (results / "benchmark.md").read_text() == benchmark.render_markdown(result)
+    results = benchmark.load_results(benchmark.DEFAULT_OUTPUT_DIR)
+    assert set(results) == {"loose", "tight"}  # P26: both families are committed
+    markdown = (benchmark.DEFAULT_OUTPUT_DIR / "benchmark.md").read_text()
+    assert markdown == benchmark.render_markdown(*results.values())
+    for result in results.values():
+        assert result["settings"]["scenarios"] == 100 and result["settings"]["seed"] == 42
+        assert f"#### {benchmark.family_title(result)}" in markdown
+    assert "Demo fixture percentile in the capacity-tight family:" in markdown
+
+
+def test_committed_tight_family_matches_its_generator_and_rules():
+    """P26 acceptance: the committed tight family is generate_tight_scenario's, its scenarios are
+    capacity-tight, and the fixture percentiles are recomputable from the per-scenario results."""
+    result = json.loads((benchmark.DEFAULT_OUTPUT_DIR / "benchmark_tight.json").read_text())
+    assert result["family"] == "tight"
+    assert result["command"] == "python -m app.benchmark --family tight --scenarios 100 --seed 42"
+    assert result["settings"]["deterministic_time_budget_per_pass"] == benchmark.DEFAULT_DETERMINISTIC_BUDGET
+    seeds = benchmark.scenario_seeds(42, 100)
+    assert [s["seed"] for s in result["scenarios"]] == seeds
+    for s in result["scenarios"][:3]:
+        tasks, blocks, _, _ = generate_tight_scenario(s["seed"])
+        assert s["tasks"] == len(tasks) and s["blocks"] == len(blocks)
+        assert s["demand_capacity_ratio"] == round(demand_capacity_ratio(tasks, blocks), 4)
+    assert all(1.3 <= s["demand_capacity_ratio"] <= 1.6 for s in result["scenarios"])
+    assert result["fixture_position"] == benchmark.fixture_position(result["scenarios"], result["illustrative_scenario"])
+    for entry in result["fixture_position"].values():
+        assert entry["less_favourable"] + entry["equal"] + entry["more_favourable"] == 100
+        assert 0.0 <= entry["percentile"] <= 100.0
 
 
 def test_committed_tradeoff_is_generated_from_committed_json():
@@ -343,3 +387,108 @@ def test_scenario_generator_is_seeded_sized_and_leaves_global_random_alone():
         generate_synthetic_scenario(1, n_corridors=0)
     with pytest.raises(ValueError):
         generate_synthetic_scenario(1, n_tasks=0)
+
+
+# ---------------------------------------------------------------------------
+# Scenario families and the demo fixture's position (P26)
+# ---------------------------------------------------------------------------
+
+def _as_tight(result):
+    """A copy of a loose smoke result relabelled as the tight family (rendering tests only)."""
+    tight = json.loads(json.dumps(result))
+    tight["family"] = tight["settings"]["family"] = "tight"
+    tight["settings"]["tasks_per_scenario"] = None
+    tight["settings"]["corridors_per_scenario"] = 4
+    tight["command"] = tight["command"].replace("app.benchmark ", "app.benchmark --family tight ", 1)
+    return tight
+
+
+def test_smoke_run_records_scenario_shape_and_fixture_position(smoke_run):
+    result, markdown, _ = smoke_run
+    for s in result["scenarios"]:
+        assert 0 < s["demand_capacity_ratio"] and 0 <= s["shared_section_share"] <= 1
+    assert set(result["scenario_shape"]) == {"tasks", "blocks", "demand_capacity_ratio", "shared_section_share"}
+    pos = result["fixture_position"]
+    assert list(pos) == [k.key for k in benchmark.KPIS if not k.timing]
+    ill = result["illustrative_scenario"]
+    for key, entry in pos.items():
+        assert entry["fixture_change"] == pytest.approx(ill["optimiser"][key] - ill["baseline"][key], abs=1e-4)
+        assert entry["less_favourable"] + entry["equal"] + entry["more_favourable"] == 2
+    assert "##### Where the demo fixture sits in this family" in markdown
+    assert "Demo fixture percentile in the loose family:" in markdown
+
+
+def test_fixture_position_counts_direction_and_ties():
+    def scen(block_hours, priority):
+        return {"optimiser": {**{k.key: 0.0 for k in benchmark.KPIS}, "block_hours": block_hours,
+                              "priority_fulfilled_pct": priority},
+                "baseline": {k.key: 0.0 for k in benchmark.KPIS}}
+    scenarios = [scen(-4, 1), scen(-2, 2), scen(0, 3), scen(2, 4)]
+    fixture = scen(-2, 5)
+    pos = benchmark.fixture_position(scenarios, fixture)
+    # Block-hours: lower is better. Fixture -2: one scenario better (-4), one tie, two worse.
+    bh = pos["block_hours"]
+    assert (bh["less_favourable"], bh["equal"], bh["more_favourable"]) == (2, 1, 1)
+    assert bh["percentile"] == 62.5
+    # Priority: higher is better; the fixture's +5 beats every scenario.
+    assert pos["priority_fulfilled_pct"]["percentile"] == 100.0
+    # All-zero KPIs tie everywhere: the middle.
+    assert pos["critical_tasks_done"]["percentile"] == 50.0
+    assert "solve_time_s" not in pos
+
+
+def test_render_markdown_shows_both_families_lead_first(smoke_run):
+    loose, _, _ = smoke_run
+    tight = _as_tight(loose)
+    markdown = benchmark.render_markdown(tight, loose)  # argument order does not matter
+    assert markdown == benchmark.render_markdown(loose, tight)
+    titles = [benchmark.family_title(r) for r in benchmark.ordered_families(loose, tight)]
+    assert benchmark.family_title(benchmark.ordered_families(loose, tight)[0]) == titles[0]
+    assert [r["family"] for r in benchmark.ordered_families(loose, tight)][0] == benchmark.LEAD_FAMILY
+    positions = [markdown.index(f"#### {t}\n") for t in titles]
+    assert positions == sorted(positions)
+    assert markdown.index("#### Illustrative scenario: demo fixture") > positions[-1]
+    assert f"`{loose['command']}`" in markdown and f"`{tight['command']}`" in markdown
+    for heading in ("##### IBPS vs the strongest baseline", "##### Trade-off: work slack against track time",
+                    "##### Same work, less track", "##### All three baselines",
+                    "##### Where the demo fixture sits in this family"):
+        assert markdown.count(heading) == 2, heading
+    # The same-work demo-fixture line appears once (the fixture is the same in both families).
+    assert markdown.count("Demo fixture: ") == 1
+    assert "Demo fixture percentile in the capacity-tight family:" in markdown
+    assert "Demo fixture percentile in the loose family:" in markdown
+
+
+def test_write_outputs_renders_markdown_from_every_family_file(smoke_run, tmp_path):
+    loose, _, _ = smoke_run
+    tight = _as_tight(loose)
+    benchmark.write_outputs(tight, tmp_path)
+    assert (tmp_path / "benchmark_tight.json").exists()
+    assert not (tmp_path / "benchmark.json").exists()
+    assert not (tmp_path / benchmark.TRADEOFF_FILE).exists()  # the trade-off file is the loose family's
+    assert (tmp_path / "benchmark.md").read_text() == benchmark.render_markdown(tight)
+    benchmark.write_outputs(loose, tmp_path)
+    assert (tmp_path / benchmark.TRADEOFF_FILE).exists()
+    assert (tmp_path / "benchmark.md").read_text() == benchmark.render_markdown(loose, tight)
+    # --render-only re-renders from the JSON files without solving.
+    (tmp_path / "benchmark.md").write_text("stale")
+    assert benchmark.main(["--render-only", "--output-dir", str(tmp_path)]) == 0
+    assert (tmp_path / "benchmark.md").read_text() == benchmark.render_markdown(loose, tight)
+
+
+def test_scenario_data_picks_the_family_generator():
+    tight = benchmark.scenario_data("tight", 11)
+    loose = benchmark.scenario_data("loose", 11, n_tasks=20, n_corridors=2)
+    assert len(loose[0]) == 20
+    assert {b.corridor_id for b in tight[1]} == set(SYNTHETIC_CORRIDORS[:benchmark.TIGHT_CORRIDORS])
+    shape = benchmark.scenario_shape(tight[0], tight[1])
+    assert 1.3 <= shape["demand_capacity_ratio"] <= 1.6
+    assert shape["shared_section_share"] == pytest.approx(benchmark.shared_section_share(tight[0]), abs=1e-4)
+    with pytest.raises(ValueError):
+        benchmark.run_benchmark(scenarios=1, family="medium")
+    assert benchmark._command_line(100, 42, 60, 6, 8, 120.0, family="tight") == (
+        "python -m app.benchmark --family tight --scenarios 100 --seed 42"
+    )
+    assert benchmark._command_line(100, 42, 60, 6, 8, 120.0, deterministic_budget=50.0) == (
+        "python -m app.benchmark --scenarios 100 --seed 42 --deterministic-budget 50"
+    )

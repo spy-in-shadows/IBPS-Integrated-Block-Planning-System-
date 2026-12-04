@@ -171,6 +171,16 @@ class SolverSettings(BaseModel):
             "the benchmark (app.benchmark). Reproducible only while the time limit is not reached."
         ),
     )
+    deterministic_time_limit: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description=(
+            "Optional CP-SAT deterministic-time budget per pass (max_deterministic_time, in CP-SAT's "
+            "deterministic time units, not seconds). With deterministic_search, a pass that stops at this "
+            "budget stops at the same point on every run and machine, so even a non-optimal (FEASIBLE) "
+            "result is reproducible. Used by the benchmark; the API leaves it unset."
+        ),
+    )
 
 
 class PossessionPassSettings(BaseModel):

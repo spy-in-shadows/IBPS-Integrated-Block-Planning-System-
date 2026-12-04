@@ -758,6 +758,8 @@ class BlockPlanOptimizer:
             s.parameters.random_seed = solver_settings.random_seed
             if solver_settings.deterministic_search:
                 s.parameters.interleave_search = True
+            if solver_settings.deterministic_time_limit is not None:
+                s.parameters.max_deterministic_time = solver_settings.deterministic_time_limit
             return s
 
         # A per-request cap (guest solves, see app/auth/guest.py) bounds both passes

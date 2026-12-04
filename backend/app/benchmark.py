@@ -4,8 +4,18 @@ IBPS benchmark: the single source of every headline number in README.md.
 Run from backend/:
 
     python -m app.benchmark --scenarios 100 --seed 42 [--update-readme]
+    python -m app.benchmark --family tight --scenarios 100 --seed 42 [--update-readme]
 
-It generates N seeded synthetic scenarios with app.data.generator.generate_synthetic_scenario,
+Two scenario families (P26). The default "loose" family uses
+app.data.generator.generate_synthetic_scenario (3 days, every task ready at the start, room
+for most of the work) and writes results/benchmark.json and results/tradeoff.json. The
+"tight" family uses generate_tight_scenario (7 days, 4 corridors, 1.4-1.6x more requested
+crew-hours than the windows offer, ready and complete-by days inside the week, about 30% of
+tasks sharing a section with another department) and writes results/benchmark_tight.json.
+results/benchmark.md is always rendered from every family's JSON file that exists, and each
+family's section ends with where the demo fixture sits among that family's scenarios.
+
+For each family it generates N seeded synthetic scenarios,
 runs the three greedy baselines (siloed departments, global priority-first, department
 round-robin; see app.optimization.baseline) and the CP-SAT optimiser (both passes) on each,
 and writes
@@ -72,7 +82,13 @@ from app.config import (
     SolverSettings,
     retention_ratio_for_slack,
 )
-from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data, SYNTHETIC_CORRIDORS
+from app.data.generator import (
+    SYNTHETIC_CORRIDORS,
+    demand_capacity_ratio,
+    generate_synthetic_scenario,
+    generate_tight_scenario,
+    get_demo_fixture_data,
+)
 from app.domain.models import BlockPlan, PlanMetrics
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler
@@ -92,8 +108,24 @@ DEFAULT_TASKS = 60
 DEFAULT_CORRIDORS = 6
 DEFAULT_WORKERS = 8
 DEFAULT_TIME_LIMIT_SECONDS = 120.0
+# CP-SAT deterministic-time budget per pass (P26). A pass that reaches it stops at the same
+# point on every run, so non-optimal (FEASIBLE) results stay reproducible. Loose-family passes
+# prove optimality at about 5-10 units; capacity-tight passes often reach the budget (about
+# 25 s of wall time per pass with 8 workers).
+DEFAULT_DETERMINISTIC_BUDGET = 100.0
 DEFAULT_SLACKS: Tuple[float, ...] = WORK_SLACK_CHOICES_PCT
 TRADEOFF_FILE = "tradeoff.json"
+
+# Scenario families (P26). "loose": generate_synthetic_scenario (3 days, --tasks tasks on
+# --corridors corridors, every task ready at the start). "tight": generate_tight_scenario
+# (7 days, 4 corridors, more requested crew-hours than the windows offer, ready and
+# complete-by days inside the week). Each family has its own JSON file; benchmark.md and
+# the README block show every family whose file exists, LEAD_FAMILY first.
+FAMILY_LOOSE = "loose"
+FAMILY_TIGHT = "tight"
+FAMILIES: Tuple[str, ...] = (FAMILY_LOOSE, FAMILY_TIGHT)
+RESULT_FILES: Dict[str, str] = {FAMILY_LOOSE: "benchmark.json", FAMILY_TIGHT: "benchmark_tight.json"}
+LEAD_FAMILY = FAMILY_LOOSE
 SAME_WORK_LABEL = "IBPS, same work as best baseline"
 
 # Keys whose values are wall-clock measurements and therefore differ between runs.
@@ -176,7 +208,9 @@ def strip_timings(obj: Any) -> Any:
 # Running one scenario
 # ---------------------------------------------------------------------------
 
-def benchmark_config(workers: int, time_limit_seconds: float) -> AppConfig:
+def benchmark_config(
+    workers: int, time_limit_seconds: float, deterministic_budget: Optional[float] = DEFAULT_DETERMINISTIC_BUDGET,
+) -> AppConfig:
     """Optimiser config used by the benchmark. Explicit values, so IBPS_* env vars do not apply.
 
     The benchmark runs the fixed-window model (each used block possessed for its whole
@@ -190,6 +224,7 @@ def benchmark_config(workers: int, time_limit_seconds: float) -> AppConfig:
             num_search_workers=workers,
             time_limit_seconds=time_limit_seconds,
             deterministic_search=True,
+            deterministic_time_limit=deterministic_budget,
         ),
         possession_pass=PossessionPassSettings(time_limit_seconds=time_limit_seconds),
     )
@@ -361,18 +396,29 @@ def run_benchmark(
     time_limit_seconds: float = DEFAULT_TIME_LIMIT_SECONDS,
     progress: Optional[Callable[[str], None]] = None,
     slacks: Sequence[float] = DEFAULT_SLACKS,
+    family: str = FAMILY_LOOSE,
+    deterministic_budget: float = DEFAULT_DETERMINISTIC_BUDGET,
 ) -> Dict[str, Any]:
-    """Run the whole benchmark and return the result dict that benchmark.json stores."""
+    """Run the whole benchmark on one scenario family and return the result dict that its
+    JSON file (RESULT_FILES[family]) stores. n_tasks and n_corridors apply to the loose
+    family only; the tight family's size comes from its generator."""
     if scenarios < 1:
         raise ValueError(f"scenarios must be at least 1, got {scenarios}")
+    if family not in FAMILIES:
+        raise ValueError(f"family must be one of {FAMILIES}, got {family!r}")
     slacks = normalise_slacks(slacks)
     run_started = time.perf_counter()
-    config = benchmark_config(workers, time_limit_seconds)
+    config = benchmark_config(workers, time_limit_seconds, deterministic_budget)
 
     per_scenario: List[Dict[str, Any]] = []
     for i, scenario_seed in enumerate(scenario_seeds(seed, scenarios), start=1):
-        data = generate_synthetic_scenario(scenario_seed, n_tasks=n_tasks, n_corridors=n_corridors)
-        result = {"index": i, "seed": scenario_seed, **run_scenario(*data, config=config, slacks=slacks)}
+        data = scenario_data(family, scenario_seed, n_tasks, n_corridors)
+        result = {
+            "index": i,
+            "seed": scenario_seed,
+            **scenario_shape(data[0], data[1]),
+            **run_scenario(*data, config=config, slacks=slacks),
+        }
         per_scenario.append(result)
         if progress:
             o = result["optimiser"]
@@ -419,9 +465,15 @@ def run_benchmark(
     }
 
     statuses = Counter(s["optimiser"]["solver_status"] for s in per_scenario)
+    if family == FAMILY_TIGHT:
+        n_tasks, n_corridors = None, TIGHT_CORRIDORS
     return {
-        "command": _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks),
+        "command": _command_line(
+            scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks, family, deterministic_budget
+        ),
+        "family": family,
         "settings": {
+            "family": family,
             "scenarios": scenarios,
             "seed": seed,
             "tasks_per_scenario": n_tasks,
@@ -430,19 +482,103 @@ def run_benchmark(
             "solver_workers": workers,
             "deterministic_search": True,
             "time_limit_seconds_per_pass": time_limit_seconds,
+            "deterministic_time_budget_per_pass": deterministic_budget,
             "work_slack_pct": list(slacks),
             "interval": "95% interval = 2.5th to 97.5th percentile across scenarios (linear interpolation)",
             "ortools_version": _ortools_version(),
             "python_version": platform.python_version(),
         },
         "optimiser_status_counts": dict(sorted(statuses.items())),
+        "scenario_shape": summarise_shapes(per_scenario),
+        "gap_summary": gap_summary(per_scenario),
         "summary": summary,
+        "fixture_position": fixture_position(per_scenario, illustrative),
         "same_work": summarise_same_work(per_scenario, illustrative),
         "tradeoff": summarise_tradeoff(per_scenario, slacks),
         "illustrative_scenario": illustrative,
         "scenarios": per_scenario,
         "total_runtime_s": round(time.perf_counter() - run_started, 2),
     }
+
+
+TIGHT_CORRIDORS = 4  # generate_tight_scenario's N_CORRIDORS
+
+
+def scenario_data(family: str, seed: int, n_tasks: int = DEFAULT_TASKS, n_corridors: int = DEFAULT_CORRIDORS):
+    """(tasks, blocks, trains, goods) of one scenario of a family."""
+    if family == FAMILY_TIGHT:
+        return generate_tight_scenario(seed)
+    return generate_synthetic_scenario(seed, n_tasks=n_tasks, n_corridors=n_corridors)
+
+
+def shared_section_share(tasks) -> float:
+    """Share of tasks whose 10 km section also has another department's task."""
+    departments: Dict[str, set] = {}
+    for t in tasks:
+        departments.setdefault(t.section_id, set()).add(t.department)
+    return sum(1 for t in tasks if len(departments[t.section_id]) > 1) / len(tasks)
+
+
+def scenario_shape(tasks, blocks) -> Dict[str, float]:
+    """Size and tightness of one scenario (stored per scenario in the JSON)."""
+    return {
+        "demand_capacity_ratio": round(demand_capacity_ratio(tasks, blocks), 4),
+        "shared_section_share": round(shared_section_share(tasks), 4),
+    }
+
+
+def summarise_shapes(per_scenario: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
+    """Mean, median, 95% interval, min and max of tasks, blocks, demand ratio and shared share."""
+    out = {}
+    for key in ("tasks", "blocks", "demand_capacity_ratio", "shared_section_share"):
+        values = [s[key] for s in per_scenario]
+        out[key] = {**summarise(values), "min": min(values), "max": max(values)}
+    return out
+
+
+def gap_summary(per_scenario: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Pass-1 optimality gap (%) of the default IBPS runs that were not proven optimal, or None."""
+    gaps = [
+        s["optimiser"]["optimality_gap_pct"] for s in per_scenario
+        if s["optimiser"]["solver_status"] != "OPTIMAL" and s["optimiser"]["optimality_gap_pct"] is not None
+    ]
+    if not gaps:
+        return None
+    return {"runs": len(gaps), "mean": round(sum(gaps) / len(gaps), 4), "max": round(max(gaps), 4)}
+
+
+def _improvement(kpi: Kpi, change: float) -> float:
+    """A change signed so that positive is better for IBPS."""
+    return change if kpi.higher_is_better else -change
+
+
+def fixture_position(per_scenario: List[Dict[str, Any]], illustrative: Dict[str, Any]) -> Dict[str, Any]:
+    """Where the demo fixture's change (IBPS - strongest baseline) sits among the scenarios'.
+
+    Per KPI (timing excluded): the fixture's change, the scenarios' change statistics, how
+    many scenarios had a less favourable / equal / more favourable change for IBPS than the
+    fixture, and the fixture's percentile: 100 x (less favourable + equal / 2) / scenarios.
+    50 is a typical scenario; near 100 the fixture flatters IBPS on that KPI.
+    """
+    n = len(per_scenario)
+    out: Dict[str, Any] = {}
+    for kpi in KPIS:
+        if kpi.timing:
+            continue
+        fixture = round(illustrative["optimiser"][kpi.key] - illustrative["baseline"][kpi.key], 4)
+        changes = [round(s["optimiser"][kpi.key] - s["baseline"][kpi.key], 4) for s in per_scenario]
+        f = _improvement(kpi, fixture)
+        less = sum(1 for c in changes if _improvement(kpi, c) < f)
+        equal = sum(1 for c in changes if _improvement(kpi, c) == f)
+        out[kpi.key] = {
+            "fixture_change": fixture,
+            "scenario_change": summarise(changes),
+            "less_favourable": less,
+            "equal": equal,
+            "more_favourable": n - less - equal,
+            "percentile": round(100.0 * (less + equal / 2) / n, 1),
+        }
+    return out
 
 
 def check_same_work(change: Dict[str, Any], where: str) -> None:
@@ -627,16 +763,24 @@ def tradeoff_file(result: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _command_line(scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks=DEFAULT_SLACKS) -> str:
-    parts = [f"python -m app.benchmark --scenarios {scenarios} --seed {seed}"]
-    if n_tasks != DEFAULT_TASKS:
+def _command_line(
+    scenarios, seed, n_tasks, n_corridors, workers, time_limit_seconds, slacks=DEFAULT_SLACKS, family=FAMILY_LOOSE,
+    deterministic_budget=DEFAULT_DETERMINISTIC_BUDGET,
+) -> str:
+    parts = ["python -m app.benchmark"]
+    if family != FAMILY_LOOSE:
+        parts.append(f"--family {family}")
+    parts.append(f"--scenarios {scenarios} --seed {seed}")
+    if family == FAMILY_LOOSE and n_tasks != DEFAULT_TASKS:
         parts.append(f"--tasks {n_tasks}")
-    if n_corridors != DEFAULT_CORRIDORS:
+    if family == FAMILY_LOOSE and n_corridors != DEFAULT_CORRIDORS:
         parts.append(f"--corridors {n_corridors}")
     if workers != DEFAULT_WORKERS:
         parts.append(f"--workers {workers}")
     if time_limit_seconds != DEFAULT_TIME_LIMIT_SECONDS:
         parts.append(f"--time-limit {time_limit_seconds:g}")
+    if deterministic_budget != DEFAULT_DETERMINISTIC_BUDGET:
+        parts.append(f"--deterministic-budget {deterministic_budget:g}")
     if tuple(slacks) != normalise_slacks(DEFAULT_SLACKS):
         parts.append("--slack " + ",".join(slack_key(v) for v in slacks))
     return " ".join(parts)
@@ -669,27 +813,95 @@ def _interval(stats: Dict[str, float], decimals: int, signed: bool = False) -> s
     return f"{_fmt(stats['p2_5'], decimals, signed)} to {_fmt(stats['p97_5'], decimals, signed)}"
 
 
-def render_markdown(result: Dict[str, Any]) -> str:
-    """The markdown that results/benchmark.md holds and README.md embeds."""
+def _family(result: Dict[str, Any]) -> str:
+    return result.get("family", FAMILY_LOOSE)
+
+
+def ordered_families(*results: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Family results in display order: LEAD_FAMILY first, then the others in FAMILIES order."""
+    order = [LEAD_FAMILY] + [f for f in FAMILIES if f != LEAD_FAMILY]
+    by_family = {_family(r): r for r in results if r is not None}
+    return [by_family[f] for f in order if f in by_family]
+
+
+def family_title(result: Dict[str, Any]) -> str:
+    n = result["settings"]["scenarios"]
+    if _family(result) == FAMILY_TIGHT:
+        return f"Capacity-tight scenarios: {n} seeded one-week scenarios"
+    return f"Loose scenarios: {n} seeded three-day scenarios"
+
+
+def _shape_range(shape: Dict[str, Any], key: str, decimals: int, scale: float = 1.0, unit: str = "") -> str:
+    e = shape[key]
+    return (
+        f"mean {_fmt(e['mean'] * scale, decimals)}{unit}, range {_fmt(e['min'] * scale, decimals)}{unit} "
+        f"to {_fmt(e['max'] * scale, decimals)}{unit}"
+    )
+
+
+FAMILY_NAMES = {FAMILY_LOOSE: "loose", FAMILY_TIGHT: "capacity-tight"}
+
+
+def family_description(result: Dict[str, Any]) -> str:
+    """The paragraph that says how a family's scenarios are built."""
     s = result["settings"]
-    n = s["scenarios"]
-    blocks = result["scenarios"][0]["blocks"]
     status_text = ", ".join(f"{count} {status}" for status, count in result["optimiser_status_counts"].items())
+    shape = result.get("scenario_shape")
+    if _family(result) == FAMILY_TIGHT:
+        built = (
+            f"Each scenario is built by `generate_tight_scenario` in `backend/app/data/generator.py` (parameters fixed "
+            f"before the first run): 7 days on {s['corridors_per_scenario']} corridors, a night possession on every "
+            "corridor every night (2.5 to 4.5 h, drawn per corridor) plus 2 to 4 day windows "
+            f"({_shape_range(shape, 'blocks', 1)} block windows); tasks are added until their crew-hours "
+            "(duration × crew) reach 1.4 to 1.6 times the crew-hours the windows offer (length × crew capacity), "
+            f"so not all work fits ({_shape_range(shape, 'tasks', 1)} tasks; requested / offered crew-hours "
+            f"{_shape_range(shape, 'demand_capacity_ratio', 2)}). Every task has a ready-from day and a complete-by "
+            "day inside the week; tasks sharing a 10 km section with another department's task: "
+            f"{_shape_range(shape, 'shared_section_share', 0, 100, '%')}; a few precedence and incompatible pairs."
+        )
+    else:
+        built = (
+            f"Each scenario has {s['tasks_per_scenario']} random maintenance tasks on {s['corridors_per_scenario']} "
+            f"corridors ({result['scenarios'][0]['blocks']} block windows over 3 days), built by "
+            "`generate_synthetic_scenario` in `backend/app/data/generator.py`; every task is ready at the start"
+            + (
+                f" (requested / offered crew-hours {_shape_range(shape, 'demand_capacity_ratio', 2)}; tasks sharing a "
+                f"10 km section with another department's task: {_shape_range(shape, 'shared_section_share', 0, 100, '%')})"
+                if shape else ""
+            )
+            + "."
+        )
+    return (
+        f"{built} Per-scenario seeds are drawn from master seed {s['seed']}. "
+        f"IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), "
+        f"{s['solver_workers']} workers in deterministic interleaved mode, {s['time_limit_seconds_per_pass']:g} s "
+        + (
+            f"limit and a deterministic-time budget of {s['deterministic_time_budget_per_pass']:g} units per pass "
+            "(a pass that reaches the budget stops at the same point on every run, so FEASIBLE results are "
+            "reproducible too). "
+            if s.get("deterministic_time_budget_per_pass") else "limit per pass. "
+        )
+        + f"Optimiser status: {status_text}"
+        + (
+            f" (pass-1 optimality gap of the non-optimal runs: mean {_fmt(result['gap_summary']['mean'], 1)}%, "
+            f"largest {_fmt(result['gap_summary']['max'], 1)}%)."
+            if result.get("gap_summary") else "."
+        )
+    )
+
+
+def render_markdown(*results: Dict[str, Any]) -> str:
+    """The markdown that results/benchmark.md holds and README.md embeds, from one result
+    per scenario family (the loose family's benchmark.json, the tight family's
+    benchmark_tight.json, or both)."""
+    families = ordered_families(*results)
+    if not families:
+        raise ValueError("render_markdown needs at least one benchmark result")
     lines: List[str] = []
     add = lines.append
 
-    add(f"Generated by `{result['command']}` (run from `backend/`). Do not edit by hand.")
-    add("")
-    add(f"#### {n} seeded synthetic scenarios")
-    add("")
-    add(
-        f"Each scenario has {s['tasks_per_scenario']} random maintenance tasks on {s['corridors_per_scenario']} corridors "
-        f"({blocks} block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py` "
-        f"with a per-scenario seed drawn from master seed {s['seed']}. "
-        f"IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), "
-        f"{s['solver_workers']} workers in deterministic interleaved mode, {s['time_limit_seconds_per_pass']:g} s limit per pass. "
-        f"Optimiser status: {status_text}."
-    )
+    commands = " and ".join(f"`{r['command']}`" for r in families)
+    add(f"Generated by {commands} (run from `backend/`). Do not edit by hand. All data is synthetic.")
     add("")
     add(
         "Three greedy first-fit baselines (`backend/app/optimization/baseline.py`) run on every scenario under the same "
@@ -698,6 +910,22 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "**global priority-first** (one queue over all departments, highest priority first) and "
         "**department round-robin** (departments take turns placing their next-highest-priority task)."
     )
+    add("")
+    if len(families) > 1:
+        add("Scenario families, in the order below: " + "; ".join(family_title(r) for r in families) + ".")
+        add("")
+    for i, result in enumerate(families):
+        render_family(result, add, show_fixture_same_work=(i == 0))
+    render_illustrative(families[0], add)
+    return "\n".join(lines) + "\n"
+
+
+def render_family(result: Dict[str, Any], add: Callable[[str], None], show_fixture_same_work: bool = True) -> None:
+    """One scenario family: description, strongest-baseline table, trade-off, same work,
+    all baselines and where the demo fixture sits."""
+    add(f"#### {family_title(result)}")
+    add("")
+    add(family_description(result))
     add("")
     add("##### IBPS vs the strongest baseline")
     add("")
@@ -738,7 +966,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
     )
     add("")
     render_tradeoff(result, add)
-    render_same_work(result, add)
+    render_same_work(result, add, show_fixture=show_fixture_same_work)
     add("##### All three baselines")
     add("")
     add(
@@ -760,7 +988,52 @@ def render_markdown(result: Dict[str, Any]) -> str:
             picked = " / ".join(str(e["strongest_baseline_counts"][name]) for name in BASELINE_STRATEGIES)
         add(f"| {kpi.label} ({kpi.unit}; {_direction(kpi)}) | {means} | **{_fmt(e['optimiser']['mean'], dec)}** | {picked} |")
     add("")
+    render_fixture_position(result, add)
 
+
+def render_fixture_position(result: Dict[str, Any], add: Callable[[str], None]) -> None:
+    """The "Where the demo fixture sits" table of one family."""
+    pos = result.get("fixture_position")
+    if not pos:
+        return
+    n = result["settings"]["scenarios"]
+    ill = result["illustrative_scenario"]
+    add("##### Where the demo fixture sits in this family")
+    add("")
+    add(
+        f"The demo fixture's change (IBPS − strongest baseline, same rule as above) set against the {n} scenarios' "
+        "changes. \"Less / equally / more favourable\" counts the scenarios in which IBPS's change was worse, the same "
+        "or better for IBPS than on the fixture; the percentile is 100 × (less favourable + equal / 2) / scenarios, so "
+        "50 is a typical scenario and a value near 100 means the fixture flatters IBPS on that KPI. Count KPIs "
+        f"(critical tasks, clubbed blocks, block-hours) grow with scenario size: the fixture has {ill['tasks']} tasks."
+    )
+    add("")
+    add("| KPI | Demo fixture change | Scenario change: median | Scenario change: 95% interval "
+        "| Scenarios less / equally / more favourable to IBPS | Fixture percentile |")
+    add("|---|---:|---:|---:|---:|---:|")
+    for kpi in KPIS:
+        if kpi.timing:
+            continue
+        e = pos[kpi.key]
+        dec = kpi.decimals
+        add(
+            f"| {kpi.label} ({_direction(kpi)}) | {_fmt(e['fixture_change'], dec, signed=True)} {_diff_unit(kpi)} "
+            f"| {_fmt(e['scenario_change']['median'], dec, signed=True)} "
+            f"| {_interval(e['scenario_change'], dec, signed=True)} "
+            f"| {e['less_favourable']} / {e['equal']} / {e['more_favourable']} | {_fmt(e['percentile'], 1)} |"
+        )
+    add("")
+    add(
+        f"Demo fixture percentile in the {FAMILY_NAMES[_family(result)]} family: "
+        + "; ".join(f"{KPI_BY_KEY[k].label.lower()} {_fmt(v['percentile'], 1)}" for k, v in pos.items())
+        + "."
+    )
+    add("")
+
+
+def render_illustrative(result: Dict[str, Any], add: Callable[[str], None]) -> None:
+    """The demo-fixture table (the fixture runs with the same settings in every family)."""
+    names = [BASELINE_NAMES[name] for name in BASELINE_STRATEGIES]
     ill = result["illustrative_scenario"]
     bs, b, o = ill["baselines"], ill["baseline"], ill["optimiser"]
     add("#### Illustrative scenario: demo fixture")
@@ -790,7 +1063,6 @@ def render_markdown(result: Dict[str, Any]) -> str:
                 diff += f" ({_fmt((ov - bv) / abs(bv) * 100, 1, signed=True)}%)"
         each = " | ".join(_value(kpi, bs[name][kpi.key]) for name in BASELINE_STRATEGIES)
         add(f"| {kpi.label} | {each} | {_value(kpi, bv)} | **{_value(kpi, ov)}** | {diff} |")
-    return "\n".join(lines) + "\n"
 
 
 def render_tradeoff(result: Dict[str, Any], add: Callable[[str], None]) -> None:
@@ -826,7 +1098,7 @@ def render_tradeoff(result: Dict[str, Any], add: Callable[[str], None]) -> None:
     add("")
 
 
-def render_same_work(result: Dict[str, Any], add: Callable[[str], None]) -> None:
+def render_same_work(result: Dict[str, Any], add: Callable[[str], None], show_fixture: bool = True) -> None:
     """The "Same work, less track" section."""
     sw = result.get("same_work")
     if not sw or not sw.get("scenarios"):
@@ -886,7 +1158,7 @@ def render_same_work(result: Dict[str, Any], add: Callable[[str], None]) -> None
         + (" This is under 1 h per scenario: a small effect." if h["mean"] < 1.0 else "")
     )
     add("")
-    ill = sw.get("illustrative")
+    ill = sw.get("illustrative") if show_fixture else None
     if ill:
         if ill["feasible"]:
             add(
@@ -910,13 +1182,27 @@ def _direction(kpi: Kpi) -> str:
 # Output files and README
 # ---------------------------------------------------------------------------
 
+def load_results(output_dir: Path) -> Dict[str, Dict[str, Any]]:
+    """Every family's committed result in output_dir, keyed by family."""
+    out = {}
+    for family, name in RESULT_FILES.items():
+        path = output_dir / name
+        if path.exists():
+            out[family] = json.loads(path.read_text(encoding="utf-8"))
+    return out
+
+
 def write_outputs(result: Dict[str, Any], output_dir: Path) -> Tuple[Path, Path]:
+    """Write this family's JSON (and, for the loose family, tradeoff.json), then render
+    benchmark.md from every family's JSON in output_dir."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    json_path = output_dir / "benchmark.json"
+    family = _family(result)
+    json_path = output_dir / RESULT_FILES[family]
     md_path = output_dir / "benchmark.md"
     json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_markdown(result), encoding="utf-8")
-    (output_dir / TRADEOFF_FILE).write_text(json.dumps(tradeoff_file(result), indent=2) + "\n", encoding="utf-8")
+    if family == FAMILY_LOOSE:
+        (output_dir / TRADEOFF_FILE).write_text(json.dumps(tradeoff_file(result), indent=2) + "\n", encoding="utf-8")
+    md_path.write_text(render_markdown(*load_results(output_dir).values()), encoding="utf-8")
     return json_path, md_path
 
 
@@ -950,6 +1236,9 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         prog="python -m app.benchmark",
         description="Benchmark the IBPS optimiser against three greedy baselines on seeded synthetic scenarios.",
     )
+    parser.add_argument("--family", choices=FAMILIES, default=FAMILY_LOOSE,
+                        help="scenario family: loose (generate_synthetic_scenario, 3 days) or tight "
+                             "(generate_tight_scenario, 7 days, capacity-tight; ignores --tasks and --corridors)")
     parser.add_argument("--scenarios", type=int, default=DEFAULT_SCENARIOS, help="number of synthetic scenarios")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="master seed for the scenario seeds")
     parser.add_argument("--tasks", type=int, default=DEFAULT_TASKS, help="tasks per scenario")
@@ -958,6 +1247,9 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="CP-SAT search workers")
     parser.add_argument("--time-limit", type=float, default=DEFAULT_TIME_LIMIT_SECONDS,
                         help="CP-SAT time limit per pass in seconds (results are reproducible only below it)")
+    parser.add_argument("--deterministic-budget", type=float, default=DEFAULT_DETERMINISTIC_BUDGET,
+                        help="CP-SAT deterministic-time budget per pass (reproducible stop for passes that do not "
+                             f"prove optimality; default {DEFAULT_DETERMINISTIC_BUDGET:g})")
     parser.add_argument("--slack", type=_slack_list, default=DEFAULT_SLACKS,
                         help="comma-separated IBPS work slack levels in %% for the trade-off table "
                              f"(0 to {MAX_WORK_SLACK_PCT:g}; 0 is always included; default "
@@ -967,14 +1259,29 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     parser.add_argument("--update-readme", action="store_true",
                         help="replace the generated block in README.md with benchmark.md")
     parser.add_argument("--quiet", action="store_true", help="no per-scenario progress output")
+    parser.add_argument("--render-only", action="store_true",
+                        help="solve nothing: re-render benchmark.md from the JSON files in --output-dir "
+                             "(and the README block with --update-readme)")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if args.scenarios < 1:
         parser.error("--scenarios must be at least 1")
     if not 1 <= args.corridors <= len(SYNTHETIC_CORRIDORS):
         parser.error(f"--corridors must be between 1 and {len(SYNTHETIC_CORRIDORS)}")
-    if args.tasks < 1 or args.workers < 1 or args.time_limit <= 0:
-        parser.error("--tasks and --workers must be at least 1 and --time-limit must be positive")
+    if args.tasks < 1 or args.workers < 1 or args.time_limit <= 0 or args.deterministic_budget <= 0:
+        parser.error("--tasks and --workers must be at least 1; --time-limit and --deterministic-budget must be positive")
+
+    if args.render_only:
+        results = load_results(args.output_dir)
+        if not results:
+            parser.error(f"--render-only: no benchmark JSON in {args.output_dir}")
+        md_path = args.output_dir / "benchmark.md"
+        md_path.write_text(render_markdown(*results.values()), encoding="utf-8")
+        print(f"Wrote {md_path}")
+        if args.update_readme:
+            update_readme(md_path.read_text(encoding="utf-8"))
+            print(f"Updated {README_PATH}")
+        return 0
 
     progress = None if args.quiet else (lambda msg: print(msg, file=sys.stderr, flush=True))
     result = run_benchmark(
@@ -986,17 +1293,21 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         time_limit_seconds=args.time_limit,
         progress=progress,
         slacks=args.slack,
+        family=args.family,
+        deterministic_budget=args.deterministic_budget,
     )
     json_path, md_path = write_outputs(result, args.output_dir)
     print(f"Wrote {json_path}")
     print(f"Wrote {md_path}")
-    print(f"Wrote {md_path.parent / TRADEOFF_FILE}")
+    if args.family == FAMILY_LOOSE:
+        print(f"Wrote {md_path.parent / TRADEOFF_FILE}")
     print(f"Total run time: {result['total_runtime_s']:.0f} s")
 
     not_optimal = {k: v for k, v in result["optimiser_status_counts"].items() if k != "OPTIMAL"}
     if not_optimal:
-        print(f"WARNING: not every optimiser run was proven optimal ({not_optimal}); "
-              "those scenarios may differ between runs.", file=sys.stderr)
+        print(f"WARNING: not every optimiser run was proven optimal ({not_optimal}); those runs are "
+              "reproducible only if they stopped at the deterministic-time budget, not at the wall-clock "
+              "limit.", file=sys.stderr)
 
     if args.update_readme:
         update_readme(md_path.read_text(encoding="utf-8"))

@@ -99,6 +99,33 @@ def test_optimizer_uses_configured_workers_and_limit(demo_fixture, clean_solver_
     assert report.time_limit_seconds == 7.0
 
 
+def test_deterministic_time_limit_reaches_every_cp_sat_pass(demo_fixture, monkeypatch):
+    """P26: the optional deterministic-time budget is set on both passes; unset by default."""
+    from ortools.sat.python import cp_model
+
+    seen = []
+    original = cp_model.CpSolver.Solve
+
+    def recording_solve(self, model, *args, **kwargs):
+        seen.append(self.parameters.max_deterministic_time)
+        return original(self, model, *args, **kwargs)
+
+    monkeypatch.setattr(cp_model.CpSolver, "Solve", recording_solve)
+    fx = demo_fixture
+    config = AppConfig(solver_settings=SolverSettings(deterministic_time_limit=50.0, deterministic_search=True))
+    plan = BlockPlanOptimizer(fx["tasks"], fx["blocks"], fx["trains"], fx["goods"], config=config).solve()
+    assert plan.solver_status == SolverStatus.OPTIMAL
+    assert len(seen) == 2 and seen == [50.0, 50.0]
+
+    seen.clear()
+    BlockPlanOptimizer(fx["tasks"], fx["blocks"], fx["trains"], fx["goods"], config=AppConfig()).solve()
+    assert SolverSettings().deterministic_time_limit is None
+    assert seen and all(v > 1e9 for v in seen)  # CP-SAT's default: no budget
+
+    with pytest.raises(ValidationError):
+        SolverSettings(deterministic_time_limit=0)
+
+
 # ─── Honest solve reporting ───────────────────────────────────────────────────
 
 def _optimizer(fx):
