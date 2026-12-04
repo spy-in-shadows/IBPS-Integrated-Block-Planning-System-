@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Download, Play, RefreshCcw } from 'lucide-react';
 import { getPlanExportJsonUrl, getRollingBlockProgrammeUrl, getSpecificPlanScheduleCsvUrl } from '../api/ingestion';
 import { fetchLatestPlan, fetchPlanComparison, generateBaseline, generateOptimized } from '../api/plans';
@@ -37,6 +37,9 @@ export default function PlanningPage() {
   const [freezeDays, setFreezeDays] = useState(2);
   const [workSlack, setWorkSlack] = useState(0);
   const [workFloor, setWorkFloor] = useState<WorkFloor>('none');
+  // The latest plan's profile and work target are loaded on mount; if the user picks either
+  // before that load answers, their choice wins (the load must not reset it).
+  const userChoseSettings = useRef(false);
   const effectiveProfile = isGuest ? 'fixed_windows' : profile;
   // Same-work mode needs an objective, so it is not offered with Pure Feasibility.
   const sameWork = workFloor === 'best_baseline' && effectiveProfile !== 'pure_csp';
@@ -53,8 +56,10 @@ export default function PlanningPage() {
       if (results[0].status === 'fulfilled') setBaseline(results[0].value);
       if (results[1].status === 'fulfilled') {
         setOptimized(results[1].value);
-        setProfile(profileOfPlan(results[1].value));
-        setWorkFloor(results[1].value.work_floor === 'best_baseline' ? 'best_baseline' : 'none');
+        if (!userChoseSettings.current) {
+          setProfile(profileOfPlan(results[1].value));
+          setWorkFloor(results[1].value.work_floor === 'best_baseline' ? 'best_baseline' : 'none');
+        }
       }
       if (results[2].status === 'fulfilled') setComparison(results[2].value);
     });
@@ -170,7 +175,10 @@ export default function PlanningPage() {
                 // Whole block windows, balanced weights: the setting results/benchmark.md uses (docs/DEMO_SCRIPT.md).
                 { label: 'Fixed Windows (benchmark settings)', value: 'fixed_windows' },
               ]}
-              onChange={setProfile}
+              onChange={(value) => {
+                userChoseSettings.current = true;
+                setProfile(value);
+              }}
             />
             <Select
               label="Work Target"
@@ -180,7 +188,10 @@ export default function PlanningPage() {
                 { label: 'Best weighted plan (default)', value: 'none' },
                 { label: SAME_WORK_LABEL, value: 'best_baseline' },
               ]}
-              onChange={(value) => setWorkFloor(value as WorkFloor)}
+              onChange={(value) => {
+                userChoseSettings.current = true;
+                setWorkFloor(value as WorkFloor);
+              }}
             />
             <Select
               label="Work Slack (work IBPS may give up to save track time)"

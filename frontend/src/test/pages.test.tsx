@@ -179,6 +179,29 @@ describe('PlanningPage', () => {
     expect(screen.getByTestId('approve-locked')).toHaveAttribute('title', 'A planner login is needed to review or approve plans');
   });
 
+  it('keeps a work target the user picked before the latest plan loaded', async () => {
+    // The latest plan (work_floor 'none') answers only after the user has chosen same-work mode;
+    // loading it must not reset that choice (seen in CI as a flaky end-to-end test).
+    let answer: (value: ReturnType<typeof plan>) => void = () => undefined;
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation((type) =>
+      type === 'baseline'
+        ? Promise.resolve(plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }))
+        : new Promise((resolve) => {
+            answer = resolve;
+          }),
+    );
+
+    renderPage(<PlanningPage />);
+
+    await userEvent.selectOptions(screen.getByLabelText('Work Target'), 'best_baseline');
+    expect(screen.getByLabelText(/Work Slack/)).toBeDisabled();
+    answer(plan({ work_floor: 'none' }));
+    await waitFor(() => expect(plansApi.fetchLatestPlan).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByLabelText('Work Target')).toHaveValue('best_baseline');
+    expect(screen.getByLabelText(/Work Slack/)).toBeDisabled();
+  });
+
   it('sends the chosen work slack with the plan request and shows it on the plan', async () => {
     vi.mocked(plansApi.fetchLatestPlan).mockRejectedValue(new Error('none yet'));
     vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }));
