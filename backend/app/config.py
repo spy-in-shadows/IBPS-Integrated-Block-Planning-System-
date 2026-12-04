@@ -166,9 +166,10 @@ class SolverSettings(BaseModel):
     deterministic_search: bool = Field(
         default=False,
         description=(
-            "Run CP-SAT's parallel workers in deterministic interleaved mode (interleave_search), "
-            "so the same model and seed return the same solution on every run. Slower; used by "
-            "the benchmark (app.benchmark). Reproducible only while the time limit is not reached."
+            "Run CP-SAT's parallel workers in interleaved mode (interleave_search). Slower; used by "
+            "the benchmark (app.benchmark). A pass that proves optimality returns the same objective "
+            "on every run; a pass stopped by the deterministic-time budget (or the time limit) can "
+            "end at a slightly different point and return a slightly different plan between runs."
         ),
     )
     deterministic_time_limit: Optional[float] = Field(
