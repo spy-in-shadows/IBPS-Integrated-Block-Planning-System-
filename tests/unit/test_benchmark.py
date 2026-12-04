@@ -176,7 +176,7 @@ def test_smoke_run_has_the_same_work_run(smoke_run):
         assert change["hours_freed"] == pytest.approx(scenario["baseline"]["block_hours"] - run["block_hours"])
         assert change["critical_change"] >= 0 and change["priority_points_change"] >= 0
     sw = result["same_work"]
-    assert sw["scenarios"] == 2 and sw["infeasible"] == 0
+    assert sw["scenarios"] == 2 and sw["no_plan"] == sw["infeasible"] == sw["no_plan_within_budget"] == 0
     assert sw["illustrative"]["feasible"]
     assert "##### Same work, less track" in markdown
     assert "| IBPS, same work as best baseline |" in markdown
@@ -201,15 +201,18 @@ def _family_section(markdown, result):
 def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_more_track(family):
     """Acceptance (P25): in every benchmark scenario the same-work plan has critical tasks and
     priority fulfilled >= the best baseline's and block-hours <= the best baseline's, or the
-    scenario is counted as infeasible and the count is shown in benchmark.md. P26: in both families."""
+    scenario is counted as having no plan (proven infeasible, or stopped at the solver limit
+    first) and the counts are shown in benchmark.md. P26: in both families."""
     result = json.loads((benchmark.DEFAULT_OUTPUT_DIR / benchmark.RESULT_FILES[family]).read_text())
     markdown = (benchmark.DEFAULT_OUTPUT_DIR / "benchmark.md").read_text()
-    infeasible = more_track = 0
+    infeasible = unknown = more_track = 0
     for s in [*result["scenarios"], result["illustrative_scenario"]]:
         run, best, change = s["ibps_same_work"], s["baseline"], s["same_work_change"]
         if not change["feasible"]:
             assert run["solver_status"] not in benchmark.SOLVED
-            infeasible += s is not result["illustrative_scenario"]
+            if s is not result["illustrative_scenario"]:
+                infeasible += run["solver_status"] == "INFEASIBLE"
+                unknown += run["solver_status"] != "INFEASIBLE"
             continue
         assert run["critical_tasks_done"] >= best["critical_tasks_done"], s.get("index")
         assert run["priority_fulfilled_pct"] >= best["priority_fulfilled_pct"], s.get("index")
@@ -221,12 +224,16 @@ def test_committed_same_work_plans_do_at_least_the_best_baselines_work_with_no_m
             more_track += s is not result["illustrative_scenario"]
     sw = result["same_work"]
     assert sw["scenarios"] == len(result["scenarios"])
-    assert sw["infeasible"] == infeasible
+    assert sw["infeasible"] == infeasible and sw["no_plan_within_budget"] == unknown
+    assert sw["no_plan"] == infeasible + unknown == sw["scenarios"] - sw["feasible"]
     assert sw["needs_more_track"] == sw["needs_more_track_proven"] == more_track
     assert sw["hours_vs_baseline"]["worse"] == more_track
     assert sw["critical_change"]["min"] >= 0 and sw["priority_change_pts"]["min"] >= 0
     section = _family_section(markdown, result).split("##### Same work, less track", 1)[1].split("#####", 1)[0]
-    assert f"infeasible: {infeasible}." in section
+    assert (
+        f"no plan meeting the floors in {infeasible + unknown} (proven infeasible: {infeasible}; "
+        f"stopped at the solver limit before finding one: {unknown})."
+    ) in section
     if more_track:
         assert f"is infeasible in {more_track} more scenarios ({more_track} proven" in section
     assert "| IBPS, same work as best baseline |" in markdown
@@ -492,3 +499,17 @@ def test_scenario_data_picks_the_family_generator():
     assert benchmark._command_line(100, 42, 60, 6, 8, 120.0, deterministic_budget=50.0) == (
         "python -m app.benchmark --scenarios 100 --seed 42 --deterministic-budget 50"
     )
+
+
+def test_same_work_without_a_plan_is_split_into_proven_infeasible_and_stopped_at_the_limit():
+    """P26: a same-work run with no plan is "infeasible" only when CP-SAT proved it; a run that
+    stopped at the solver limit first (UNKNOWN) is counted separately and said so in the text."""
+    no_plan = {"feasible": False}
+    runs = [
+        {"index": 1, "ibps_same_work": {"solver_status": "INFEASIBLE"}, "same_work_change": dict(no_plan)},
+        {"index": 2, "ibps_same_work": {"solver_status": "UNKNOWN"}, "same_work_change": dict(no_plan)},
+        {"index": 3, "ibps_same_work": {"solver_status": "UNKNOWN"}, "same_work_change": dict(no_plan)},
+    ]
+    sw = benchmark.summarise_same_work(runs)
+    assert (sw["scenarios"], sw["feasible"], sw["no_plan"]) == (3, 0, 3)
+    assert (sw["infeasible"], sw["no_plan_within_budget"]) == (1, 2)

@@ -125,6 +125,8 @@ FAMILY_LOOSE = "loose"
 FAMILY_TIGHT = "tight"
 FAMILIES: Tuple[str, ...] = (FAMILY_LOOSE, FAMILY_TIGHT)
 RESULT_FILES: Dict[str, str] = {FAMILY_LOOSE: "benchmark.json", FAMILY_TIGHT: "benchmark_tight.json"}
+# Loose leads: every loose run is proven OPTIMAL, while tight runs stop at the deterministic
+# budget (FEASIBLE), and loose was the published family before the tight results existed.
 LEAD_FAMILY = FAMILY_LOOSE
 SAME_WORK_LABEL = "IBPS, same work as best baseline"
 
@@ -595,7 +597,9 @@ def summarise_same_work(per_scenario: List[Dict[str, Any]], illustrative: Option
     """The "Same work, less track" summary over the scenarios that have a same-work run.
 
     Statistics cover the feasible scenarios (a plan meeting the floors was found); the
-    others are counted in "infeasible". "hours_vs_baseline" counts the scenarios in which
+    others are counted in "no_plan", split into "infeasible" (CP-SAT proved no plan meets
+    the floors) and "no_plan_within_budget" (CP-SAT stopped at its limit before finding
+    one; UNKNOWN). "hours_vs_baseline" counts the scenarios in which
     the same-work plan used fewer ("better"), equal or more ("worse") block-hours than the
     strongest baseline.
     """
@@ -606,7 +610,12 @@ def summarise_same_work(per_scenario: List[Dict[str, Any]], illustrative: Option
     out: Dict[str, Any] = {
         "scenarios": len(runs),
         "feasible": len(feasible),
-        "infeasible": len(runs) - len(feasible),
+        "no_plan": len(runs) - len(feasible),
+        "infeasible": sum(1 for s in runs if s["ibps_same_work"]["solver_status"] == "INFEASIBLE"),
+        "no_plan_within_budget": sum(
+            1 for s in runs
+            if not s["same_work_change"]["feasible"] and s["ibps_same_work"]["solver_status"] != "INFEASIBLE"
+        ),
         "optimal_runs": sum(1 for s in runs if s["ibps_same_work"]["solver_status"] == "OPTIMAL"),
     }
     if feasible:
@@ -1117,7 +1126,8 @@ def render_same_work(result: Dict[str, Any], add: Callable[[str], None], show_fi
         "cannot be negative (the benchmark asserts it). Task count is not floored: the plan may do fewer, "
         "higher-priority tasks than the busiest baseline. "
         f"A plan meeting the floors was found in {sw['feasible']} of {n} scenarios ({sw['optimal_runs']} OPTIMAL); "
-        f"infeasible: {sw['infeasible']}."
+        f"no plan meeting the floors in {sw['no_plan']} (proven infeasible: {sw['infeasible']}; "
+        f"stopped at the solver limit before finding one: {sw['no_plan_within_budget']})."
         + (
             f" Same work with no more track than the cheapest baseline is infeasible in {sw['needs_more_track']} "
             f"more scenarios ({sw['needs_more_track_proven']} proven: the same-work plan is OPTIMAL, so the fewest "

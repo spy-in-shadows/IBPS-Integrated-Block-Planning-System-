@@ -126,13 +126,13 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     assert rows["Deferred maintenance risk"][4:6] == ["1.6%", "0.9%"]
     assert rows["Block time utilisation"][4:6] == ["34.2%", "39.2%"]
     assert rows["Priority score fulfilled"][4:6] == ["95.7%", "98.7%"]
-    assert rows["Solve time"][5] == "2.669 s"
+    assert rows["Solve time"][5] == "2.732 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
     for phrase in ("29 tasks", "17 block windows", "7 critical tasks", "28 tasks in 11 blocks", "28 tasks in 9 blocks",
                    "7 critical tasks done against 6", "5 cross-department clubbed blocks against 1",
                    "36.0 h of possession against 42.0 h", "87.84% against 85.81%", "0.9% against 1.6%",
-                   "39.2% against 34.2%", "98.7% against 95.7%", "2.669 s"):
+                   "39.2% against 34.2%", "98.7% against 95.7%", "2.732 s"):
         assert phrase in script, phrase
     # The presenter's on-screen checklist: strongest baseline and IBPS per KPI, as in the benchmark row.
     checklist = {row[0]: row[1:3] for row in _table_rows(script, "On screen")}
@@ -166,7 +166,7 @@ def test_slide_4_same_work_line_matches_the_benchmark():
     assert ("never more" in line) == (counts["worse"] == 0)
     if counts["worse"]:
         assert f"more in {counts['worse']}" in line
-    assert ("no plan" in line) == (sw["infeasible"] > 0)
+    assert ("no plan" in line) == (sw["no_plan"] > 0)
     section = BENCHMARK.read_text(encoding="utf-8").split("##### Same work, less track", 1)[1].split("#####", 1)[0]
     assert f"**{sw['hours_freed']['mean']:.1f}**" in section
 
