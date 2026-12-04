@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "IBPS SIH-26027 Scaled Synthetic Dataset",
-    "version": "1.0",
+    "version": "2.0",
     "task_count": 200,
     "block_count": 72,
     "seed": 42
@@ -19,7 +19,7 @@
       "severity": "CRITICAL",
       "criticality": 88.6,
       "safety_risk": 93.9,
-      "overdue_days": 9,
+      "overdue_days": 4,
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
@@ -454,7 +454,7 @@
       "severity": "CRITICAL",
       "criticality": 94.5,
       "safety_risk": 96.2,
-      "overdue_days": 5,
+      "overdue_days": 2,
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
@@ -686,7 +686,7 @@
       "severity": "CRITICAL",
       "criticality": 89.8,
       "safety_risk": 87.2,
-      "overdue_days": 12,
+      "overdue_days": 5,
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
@@ -1324,7 +1324,7 @@
       "severity": "CRITICAL",
       "criticality": 95.8,
       "safety_risk": 90.5,
-      "overdue_days": 13,
+      "overdue_days": 2,
       "estimated_duration_min": 75,
       "crew_required": 2,
       "resource_requirements": [
@@ -1469,7 +1469,7 @@
       "severity": "CRITICAL",
       "criticality": 87.9,
       "safety_risk": 86.0,
-      "overdue_days": 14,
+      "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
@@ -1527,7 +1527,7 @@
       "severity": "CRITICAL",
       "criticality": 97.5,
       "safety_risk": 86.5,
-      "overdue_days": 4,
+      "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 2,
       "resource_requirements": [
@@ -1904,7 +1904,7 @@
       "severity": "CRITICAL",
       "criticality": 86.9,
       "safety_risk": 92.9,
-      "overdue_days": 8,
+      "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
       "resource_requirements": [
@@ -1991,7 +1991,7 @@
       "severity": "CRITICAL",
       "criticality": 85.0,
       "safety_risk": 91.3,
-      "overdue_days": 13,
+      "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
@@ -2049,7 +2049,7 @@
       "severity": "CRITICAL",
       "criticality": 87.2,
       "safety_risk": 89.3,
-      "overdue_days": 15,
+      "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 2,
       "resource_requirements": [
@@ -2281,7 +2281,7 @@
       "severity": "CRITICAL",
       "criticality": 97.3,
       "safety_risk": 94.1,
-      "overdue_days": 6,
+      "overdue_days": 3,
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
@@ -2397,7 +2397,7 @@
       "severity": "CRITICAL",
       "criticality": 94.7,
       "safety_risk": 94.9,
-      "overdue_days": 10,
+      "overdue_days": 5,
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
@@ -2513,7 +2513,7 @@
       "severity": "CRITICAL",
       "criticality": 89.2,
       "safety_risk": 85.8,
-      "overdue_days": 9,
+      "overdue_days": 4,
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
@@ -2687,7 +2687,7 @@
       "severity": "CRITICAL",
       "criticality": 95.3,
       "safety_risk": 85.5,
-      "overdue_days": 9,
+      "overdue_days": 3,
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
@@ -2774,7 +2774,7 @@
       "severity": "CRITICAL",
       "criticality": 85.2,
       "safety_risk": 92.5,
-      "overdue_days": 11,
+      "overdue_days": 2,
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
@@ -2919,7 +2919,7 @@
       "severity": "CRITICAL",
       "criticality": 92.1,
       "safety_risk": 98.7,
-      "overdue_days": 9,
+      "overdue_days": 4,
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
@@ -2977,7 +2977,7 @@
       "severity": "CRITICAL",
       "criticality": 87.7,
       "safety_risk": 88.0,
-      "overdue_days": 7,
+      "overdue_days": 5,
       "estimated_duration_min": 75,
       "crew_required": 2,
       "resource_requirements": [
@@ -3064,7 +3064,7 @@
       "severity": "CRITICAL",
       "criticality": 91.5,
       "safety_risk": 98.2,
-      "overdue_days": 4,
+      "overdue_days": 2,
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
@@ -3412,7 +3412,7 @@
       "severity": "CRITICAL",
       "criticality": 90.6,
       "safety_risk": 89.0,
-      "overdue_days": 14,
+      "overdue_days": 3,
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
@@ -3441,7 +3441,7 @@
       "severity": "CRITICAL",
       "criticality": 87.7,
       "safety_risk": 98.2,
-      "overdue_days": 6,
+      "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
       "resource_requirements": [
@@ -3528,7 +3528,7 @@
       "severity": "CRITICAL",
       "criticality": 85.3,
       "safety_risk": 89.5,
-      "overdue_days": 13,
+      "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
       "resource_requirements": [
@@ -4195,7 +4195,7 @@
       "severity": "CRITICAL",
       "criticality": 89.6,
       "safety_risk": 93.0,
-      "overdue_days": 6,
+      "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
       "resource_requirements": [
@@ -4485,7 +4485,7 @@
       "severity": "CRITICAL",
       "criticality": 85.9,
       "safety_risk": 95.9,
-      "overdue_days": 9,
+      "overdue_days": 5,
       "estimated_duration_min": 90,
       "crew_required": 2,
       "resource_requirements": [
@@ -4543,7 +4543,7 @@
       "severity": "CRITICAL",
       "criticality": 91.5,
       "safety_risk": 90.4,
-      "overdue_days": 12,
+      "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
@@ -4688,7 +4688,7 @@
       "severity": "CRITICAL",
       "criticality": 91.1,
       "safety_risk": 92.2,
-      "overdue_days": 6,
+      "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
       "resource_requirements": [
@@ -4746,7 +4746,7 @@
       "severity": "CRITICAL",
       "criticality": 87.6,
       "safety_risk": 98.4,
-      "overdue_days": 8,
+      "overdue_days": 5,
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
@@ -5123,7 +5123,7 @@
       "severity": "CRITICAL",
       "criticality": 89.3,
       "safety_risk": 86.5,
-      "overdue_days": 10,
+      "overdue_days": 5,
       "estimated_duration_min": 60,
       "crew_required": 2,
       "resource_requirements": [
@@ -5732,7 +5732,7 @@
       "severity": "CRITICAL",
       "criticality": 94.3,
       "safety_risk": 91.8,
-      "overdue_days": 12,
+      "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
       "resource_requirements": [
@@ -5761,7 +5761,7 @@
       "severity": "CRITICAL",
       "criticality": 91.0,
       "safety_risk": 96.3,
-      "overdue_days": 15,
+      "overdue_days": 5,
       "estimated_duration_min": 75,
       "crew_required": 2,
       "resource_requirements": [

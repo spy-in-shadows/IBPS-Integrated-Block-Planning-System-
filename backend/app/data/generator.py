@@ -9,6 +9,7 @@ Generates:
 
 from datetime import datetime, timedelta
 import json
+import math
 import random
 from typing import List, Dict, Any, Tuple
 
@@ -352,6 +353,78 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     return tasks, block_windows, train_movements, goods_forecast, emergency_task
 
 
+# Overdue days and deadline must agree. A task that is `overdue_days` past its
+# maintenance due date at the start of the planning horizon, and must be complete by
+# `deadline`, spends overdue_days + (days from horizon start to deadline) past its due
+# date in total. That total may not exceed the longest time a defect of that severity
+# may stay open after its due date (under a temporary measure such as a clamp or a
+# speed restriction). So a CRITICAL task cannot be 15 days overdue with a deadline 2
+# days ahead (17 > 7). Synthetic assumption, not an Indian Railways rule.
+MAX_DAYS_PAST_DUE: Dict[Severity, int] = {
+    Severity.CRITICAL: 7,
+    Severity.MAJOR: 14,
+    Severity.MINOR: 21,
+    Severity.ROUTINE: 28,
+}
+
+
+def days_until(deadline: datetime, horizon_start: datetime) -> int:
+    """Whole days from the horizon start to the deadline, rounded up (at least 0)."""
+    return max(0, math.ceil((deadline - horizon_start) / timedelta(days=1)))
+
+
+def max_overdue_days(severity: Severity, deadline: datetime, horizon_start: datetime) -> int:
+    """Most overdue days a task of this severity may have with this deadline (MAX_DAYS_PAST_DUE)."""
+    return max(0, MAX_DAYS_PAST_DUE[severity] - days_until(deadline, horizon_start))
+
+
+def overdue_is_consistent(task: MaintenanceTask, horizon_start: datetime) -> bool:
+    """True if the task's overdue_days agree with its deadline (see MAX_DAYS_PAST_DUE)."""
+    return 0 <= task.overdue_days <= max_overdue_days(task.severity, task.deadline, horizon_start)
+
+
+def crew_hours(tasks: List[MaintenanceTask]) -> float:
+    """Crew-hours of work requested: sum of duration x crew over the tasks."""
+    return sum(t.estimated_duration_min * t.crew_required for t in tasks) / 60.0
+
+
+def crew_hours_capacity(blocks: List[BlockWindow]) -> float:
+    """Crew-hours the block windows offer: sum of window length x crew capacity."""
+    return sum(b.duration_minutes * b.resource_capacity for b in blocks) / 60.0
+
+
+def demand_capacity_ratio(tasks: List[MaintenanceTask], blocks: List[BlockWindow]) -> float:
+    """Requested crew-hours over offered crew-hours (above 1: not all work can fit)."""
+    return crew_hours(tasks) / crew_hours_capacity(blocks)
+
+
+# Task types shared by the synthetic generators: (asset type, defect, base duration in
+# minutes, crew) per department.
+_TASK_TYPES: Dict[Department, List[Tuple[str, str, int, int]]] = {
+    Department.ENGINEERING: [
+        ("RAIL_TRACK", "RAIL_FRACTURE_REPAIR", 120, 4),
+        ("TURNOUT", "POINT_CROSSING_TAMPING", 90, 3),
+        ("BALLAST", "BALLAST_CLEANING", 150, 6),
+        ("EXPANSION_JOINT", "SEJ_GAP_ADJUSTMENT", 80, 2),
+        ("TRACK_STRUCTURE", "RAIL_RENEWAL", 140, 5),
+    ],
+    Department.S_AND_T: [
+        ("POINT_MACHINE", "POINT_OVERHAUL", 90, 2),
+        ("AXLE_COUNTER", "DAC_CALIBRATION", 60, 2),
+        ("SIGNAL_POST", "ASPECT_REPLACEMENT", 45, 2),
+        ("TRACK_CIRCUIT", "BONDING_INSPECTION", 60, 2),
+        ("RELAY_RACK", "RELAY_CONTACT_TESTING", 75, 2),
+    ],
+    Department.TRD: [
+        ("OHE_WIRE", "CONTACT_WIRE_ADJUSTMENT", 100, 3),
+        ("INSULATOR", "INSULATOR_REPLACEMENT", 75, 2),
+        ("ISOLATOR", "ISOLATOR_MAINTENANCE", 90, 3),
+        ("CANTILEVER", "BRACKET_INSPECTION", 80, 2),
+        ("AUTO_TENSIONER", "ATD_WEIGHT_CHECK", 60, 2),
+    ],
+}
+
+
 SYNTHETIC_CORRIDORS = [
     "CSTM-KYN", "KYN-PUN", "NDLS-GZB", "HWH-BWN", "MAS-AJJ",
     "SBC-JTJ", "ADI-BRC", "SEC-KZJ", "NGP-WR", "PNBE-MGS",
@@ -482,29 +555,7 @@ def generate_synthetic_scenario(
 
     severities = [Severity.CRITICAL] * 15 + [Severity.MAJOR] * 35 + [Severity.MINOR] * 30 + [Severity.ROUTINE] * 20
 
-    task_types = {
-        Department.ENGINEERING: [
-            ("RAIL_TRACK", "RAIL_FRACTURE_REPAIR", 120, 4),
-            ("TURNOUT", "POINT_CROSSING_TAMPING", 90, 3),
-            ("BALLAST", "BALLAST_CLEANING", 150, 6),
-            ("EXPANSION_JOINT", "SEJ_GAP_ADJUSTMENT", 80, 2),
-            ("TRACK_STRUCTURE", "RAIL_RENEWAL", 140, 5),
-        ],
-        Department.S_AND_T: [
-            ("POINT_MACHINE", "POINT_OVERHAUL", 90, 2),
-            ("AXLE_COUNTER", "DAC_CALIBRATION", 60, 2),
-            ("SIGNAL_POST", "ASPECT_REPLACEMENT", 45, 2),
-            ("TRACK_CIRCUIT", "BONDING_INSPECTION", 60, 2),
-            ("RELAY_RACK", "RELAY_CONTACT_TESTING", 75, 2),
-        ],
-        Department.TRD: [
-            ("OHE_WIRE", "CONTACT_WIRE_ADJUSTMENT", 100, 3),
-            ("INSULATOR", "INSULATOR_REPLACEMENT", 75, 2),
-            ("ISOLATOR", "ISOLATOR_MAINTENANCE", 90, 3),
-            ("CANTILEVER", "BRACKET_INSPECTION", 80, 2),
-            ("AUTO_TENSIONER", "ATD_WEIGHT_CHECK", 60, 2),
-        ],
-    }
+    task_types = _TASK_TYPES
 
     for i in range(1, n_tasks + 1):
         dept = rng.choice(departments)
@@ -532,6 +583,13 @@ def generate_synthetic_scenario(
         # Same random draws, in the same order, as when the KM post was drawn inline.
         km = rng.randint(10, 250)
         km_sub = rng.randint(0, 9)
+        duration = dur_base + rng.choice([-15, 0, 15])
+        deadline = base_t + timedelta(days=rng.randint(2, 5))
+        traffic = round(rng.uniform(40.0, 95.0), 1)
+        # Overdue days must agree with the deadline (MAX_DAYS_PAST_DUE). The severity
+        # range above is drawn first and then capped, so the random stream (and every
+        # other field of every task) is the same as before the cap was added.
+        overdue = min(overdue, max_overdue_days(sev, deadline, base_t))
 
         tasks.append(MaintenanceTask(
             task_id=f"TASK-GEN-{i:04d}",
@@ -546,12 +604,249 @@ def generate_synthetic_scenario(
             criticality=round(crit, 1),
             safety_risk=round(safety, 1),
             overdue_days=overdue,
-            estimated_duration_min=dur_base + rng.choice([-15, 0, 15]),
+            estimated_duration_min=duration,
             crew_required=crew_base,
             resource_requirements=["STANDARD_TOOLKIT"],
             earliest_start=base_t,
-            deadline=base_t + timedelta(days=rng.randint(2, 5)),
-            traffic_criticality=round(rng.uniform(40.0, 95.0), 1),
+            deadline=deadline,
+            traffic_criticality=traffic,
         ))
+
+    return tasks, block_windows, train_movements, goods_forecast
+
+
+def generate_tight_scenario(
+    seed: int,
+) -> Tuple[List[MaintenanceTask], List[BlockWindow], List[TrainMovement], List[GoodsForecast]]:
+    """
+    One seeded capacity-tight scenario (synthetic data): a week of block windows on 4
+    corridors with more requested work than the crews can do in them.
+
+    - Horizon: 7 days from Tue 1 Sep 2026. Every corridor has a night possession every
+      night; its length is drawn per corridor (2.5-4.5 h). A few 2 h day windows
+      (Engineering and S&T only, no power block) are added on random corridors and days.
+    - Demand: tasks are added until their crew-hours (duration x crew) reach a target
+      drawn from DEMAND_RATIO_RANGE times the crew-hours the windows offer (length x
+      crew capacity), so roughly a third of the work cannot be done this week.
+    - Every task has a ready-from day and a complete-by day inside the week; window
+      lengths depend on severity, and overdue_days agree with the deadline
+      (MAX_DAYS_PAST_DUE).
+    - About SHARED_SECTION_SHARE of the tasks share a 10 km track section with another
+      department's task in the same week (2 or 3 departments per section); every other
+      task is alone in its section. The tasks in one section each have their own
+      ready and complete-by days, but all of them can be done on one common day
+      (otherwise they could not share a possession at all).
+    - A few precedence pairs and incompatible pairs, taken from the shared sections.
+
+    The parameters below were fixed before the first benchmark run on this family and
+    were not changed after looking at its results (P26). Uses a private
+    random.Random(seed); global random state is not touched.
+    """
+    # ---------------- Parameters (fixed before the first run) ----------------
+    N_DAYS = 7                                   # horizon length in days
+    N_CORRIDORS = 4                              # first 4 of SYNTHETIC_CORRIDORS
+    NIGHT_START = (0, 30)                        # night possessions start at 00:30
+    NIGHT_LENGTH_CHOICES_H = (2.5, 3.0, 3.5, 4.0, 4.5)  # drawn once per corridor
+    NIGHT_CREW_CHOICES = (4, 5, 6)               # crew capacity, drawn once per corridor
+    NIGHT_SLOTS = 6                              # task slots per night (crew-time binds first)
+    N_DAY_WINDOWS_RANGE = (2, 4)                 # day windows in the whole scenario
+    DAY_WINDOW = ((13, 0), 2.0)                  # day windows: 13:00, 2 h
+    DAY_WINDOW_CREW = 4                          # crew capacity of a day window
+    DAY_WINDOW_SLOTS = 2                         # task slots of a day window
+    DEMAND_RATIO_RANGE = (1.4, 1.6)              # target requested / offered crew-hours
+    SHARED_SECTION_SHARE = 0.30                  # share of tasks in a multi-department section
+    SHARED_GROUP_SIZES = (2, 3)                  # departments per shared section
+    N_PRECEDENCE_PAIRS_RANGE = (2, 4)            # "A before B" pairs (same section)
+    N_INCOMPATIBLE_PAIRS_RANGE = (2, 4)          # "not in the same block" pairs (same section)
+    KM_RANGE = (10, 600)                         # KM posts; 59 sections of 10 km per corridor
+    SEVERITY_WEIGHTS = {Severity.CRITICAL: 15, Severity.MAJOR: 35, Severity.MINOR: 30, Severity.ROUTINE: 20}
+    WINDOW_DAYS = {                              # ready-to-deadline length in days (inclusive)
+        Severity.CRITICAL: (1, 3),
+        Severity.MAJOR: (2, 5),
+        Severity.MINOR: (3, 7),
+        Severity.ROUTINE: (4, 7),
+    }
+    OVERDUE_RANGE = {                            # drawn, then capped by MAX_DAYS_PAST_DUE
+        Severity.CRITICAL: (2, 6),
+        Severity.MAJOR: (0, 6),
+        Severity.MINOR: (0, 3),
+        Severity.ROUTINE: (0, 0),
+    }
+    SCORE_RANGES = {                             # (criticality, safety risk) ranges
+        Severity.CRITICAL: ((85.0, 98.0), (85.0, 99.0)),
+        Severity.MAJOR: ((65.0, 84.0), (60.0, 80.0)),
+        Severity.MINOR: ((40.0, 64.0), (35.0, 55.0)),
+        Severity.ROUTINE: ((20.0, 39.0), (15.0, 30.0)),
+    }
+    DURATION_JITTER_MIN = (-15, 0, 15)
+    # ---------------------------------------------------------------------------
+
+    rng = random.Random(seed)
+    base_t = ist_datetime(2026, 9, 1)
+    corridors = SYNTHETIC_CORRIDORS[:N_CORRIDORS]
+    departments = [Department.ENGINEERING, Department.S_AND_T, Department.TRD]
+
+    def at(day: int, hour: int, minute: int = 0) -> datetime:
+        return base_t + timedelta(days=day, hours=hour, minutes=minute)
+
+    # ---- Block windows ----
+    night_minutes = {c: int(rng.choice(NIGHT_LENGTH_CHOICES_H) * 60) for c in corridors}
+    night_crew = {c: rng.choice(NIGHT_CREW_CHOICES) for c in corridors}
+    block_windows: List[BlockWindow] = []
+    for ci, corr in enumerate(corridors):
+        for day in range(N_DAYS):
+            start = at(day, *NIGHT_START)
+            block_windows.append(BlockWindow(
+                block_id=f"BLK-T{ci + 1}-NIGHT-{day + 1:02d}",
+                corridor_id=corr,
+                start_time=start,
+                end_time=start + timedelta(minutes=night_minutes[corr]),
+                available_capacity=NIGHT_SLOTS,
+                resource_capacity=night_crew[corr],
+                safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
+                permitted_departments=list(departments),
+                traffic_density=TrafficDensity.LOW,
+            ))
+    day_slots = [(ci, day) for ci in range(N_CORRIDORS) for day in range(N_DAYS)]
+    (dh, dm), day_len_h = DAY_WINDOW
+    for ci, day in sorted(rng.sample(day_slots, rng.randint(*N_DAY_WINDOWS_RANGE))):
+        start = at(day, dh, dm)
+        block_windows.append(BlockWindow(
+            block_id=f"BLK-T{ci + 1}-DAY-{day + 1:02d}",
+            corridor_id=corridors[ci],
+            start_time=start,
+            end_time=start + timedelta(hours=day_len_h),
+            available_capacity=DAY_WINDOW_SLOTS,
+            resource_capacity=DAY_WINDOW_CREW,
+            safety_constraints=["TRAFFIC_BLOCK_GRANTED"],
+            permitted_departments=[Department.ENGINEERING, Department.S_AND_T],
+            traffic_density=TrafficDensity.MEDIUM,
+        ))
+
+    # ---- Trains: none at night; a premium train outside the day windows, a mail
+    # express in the morning and a passenger train through the day-window time. ----
+    train_movements: List[TrainMovement] = []
+    for ci, corr in enumerate(corridors):
+        for day in range(N_DAYS):
+            for code, ttype, direction, (h, m), minutes, prio, penalty in (
+                ("MEX", TrainType.MAIL_EXPRESS, Direction.UP, (6, 15), 45, 2, 300.0),
+                ("VB", TrainType.VANDE_BHARAT, Direction.DOWN, (11, 0), 45, 1, 900.0),
+                ("PAS", TrainType.PASSENGER, Direction.UP, (14, 0), 40, 3, 150.0),
+                ("RAJ", TrainType.RAJDHANI_EXPRESS, Direction.DOWN, (17, 30), 45, 1, 800.0),
+            ):
+                start = at(day, h, m)
+                train_movements.append(TrainMovement(
+                    train_id=f"TRN-T{ci + 1}-{code}-D{day + 1}",
+                    corridor_id=corr,
+                    train_type=ttype,
+                    direction=direction,
+                    start_time=start,
+                    end_time=start + timedelta(minutes=minutes),
+                    operational_priority=prio,
+                    disruption_penalty=penalty,
+                ))
+
+    goods_forecast: List[GoodsForecast] = []
+    for corr in corridors:
+        for day in range(N_DAYS):
+            goods_forecast.append(GoodsForecast(
+                corridor_id=corr,
+                time_window=f"D{day + 1}_NIGHT_00_06",
+                start_time=at(day, 0),
+                end_time=at(day, 6),
+                expected_goods_trains=rng.randint(1, 3),
+                probability=0.7,
+                traffic_density=TrafficDensity.LOW,
+            ))
+            goods_forecast.append(GoodsForecast(
+                corridor_id=corr,
+                time_window=f"D{day + 1}_DAY_09_17",
+                start_time=at(day, 9),
+                end_time=at(day, 17),
+                expected_goods_trains=rng.randint(4, 9),
+                probability=0.9,
+                traffic_density=TrafficDensity.HIGH,
+            ))
+
+    # ---- Tasks ----
+    target_crew_hours = rng.uniform(*DEMAND_RATIO_RANGE) * crew_hours_capacity(block_windows)
+    # A new site is a shared section with probability p, else a single task. With mean
+    # group size g, the expected share of tasks in shared sections is p*g / (p*g + 1 - p).
+    g = sum(SHARED_GROUP_SIZES) / len(SHARED_GROUP_SIZES)
+    p_group = SHARED_SECTION_SHARE / (g - SHARED_SECTION_SHARE * (g - 1))
+    severities = [s for s, w in SEVERITY_WEIGHTS.items() for _ in range(w)]
+    lo_section, hi_section = KM_RANGE[0] // 10, KM_RANGE[1] // 10
+    free_sections = [(c, s) for c in corridors for s in range(lo_section, hi_section)]
+    rng.shuffle(free_sections)
+
+    def window(sev: Severity, anchor: int) -> Tuple[int, int]:
+        """Ready day and complete-by day (inclusive) of a task whose window contains `anchor`."""
+        length = rng.randint(*WINDOW_DAYS[sev])
+        ready = rng.randint(max(0, anchor - length + 1), min(anchor, N_DAYS - length))
+        return ready, ready + length - 1
+
+    def make_task(index: int, dept: Department, corr: str, section: int, anchor: int) -> MaintenanceTask:
+        sev = rng.choice(severities)
+        asset_type, defect_type, dur_base, crew = rng.choice(_TASK_TYPES[dept])
+        (c_lo, c_hi), (s_lo, s_hi) = SCORE_RANGES[sev]
+        km = section * 10 + rng.randint(0, 9)
+        # Crews plan a job to fit the corridor's standard night possession.
+        duration = min(dur_base + rng.choice(DURATION_JITTER_MIN), night_minutes[corr])
+        ready_day, due_day = window(sev, anchor)
+        deadline = at(due_day, 23, 59)
+        o_lo, o_hi = OVERDUE_RANGE[sev]
+        o_hi = min(o_hi, max_overdue_days(sev, deadline, base_t))
+        overdue = rng.randint(min(o_lo, o_hi), o_hi)
+        return MaintenanceTask(
+            task_id=f"TASK-T-{index:04d}",
+            department=dept,
+            asset_id=f"AST-{corr[:3]}-{index:04d}",
+            asset_type=asset_type,
+            corridor_id=corr,
+            location=f"KM {km}/{rng.randint(0, 9)}",
+            section_id=section_for_km(corr, km),
+            defect_type=defect_type,
+            severity=sev,
+            criticality=round(rng.uniform(c_lo, c_hi), 1),
+            safety_risk=round(rng.uniform(s_lo, s_hi), 1),
+            overdue_days=overdue,
+            estimated_duration_min=duration,
+            crew_required=crew,
+            resource_requirements=["STANDARD_TOOLKIT"],
+            earliest_start=at(ready_day, 0),
+            deadline=deadline,
+            traffic_criticality=round(rng.uniform(40.0, 95.0), 1),
+        )
+
+    tasks: List[MaintenanceTask] = []
+    groups: List[List[MaintenanceTask]] = []
+    demand = 0.0
+    while free_sections:
+        corr, section = free_sections.pop()
+        size = rng.choice(SHARED_GROUP_SIZES) if rng.random() < p_group else 1
+        anchor = rng.randrange(N_DAYS)
+        site = [
+            make_task(len(tasks) + k + 1, dept, corr, section, anchor)
+            for k, dept in enumerate(rng.sample(departments, size))
+        ]
+        site_hours = crew_hours(site)
+        if demand + site_hours > target_crew_hours:
+            break
+        tasks.extend(site)
+        demand += site_hours
+        if size > 1:
+            groups.append(site)
+
+    # ---- Precedence and incompatible pairs, from distinct shared sections ----
+    rng.shuffle(groups)
+    n_prec = rng.randint(*N_PRECEDENCE_PAIRS_RANGE)
+    n_incomp = rng.randint(*N_INCOMPATIBLE_PAIRS_RANGE)
+    for site in groups[:n_prec]:
+        first, then = sorted(rng.sample(site, 2), key=lambda t: (t.earliest_start, t.task_id))
+        then.precedence = [first.task_id]
+    for site in groups[n_prec:n_prec + n_incomp]:
+        a, b = rng.sample(site, 2)
+        a.incompatible_tasks = [b.task_id]
+        b.incompatible_tasks = [a.task_id]
 
     return tasks, block_windows, train_movements, goods_forecast
