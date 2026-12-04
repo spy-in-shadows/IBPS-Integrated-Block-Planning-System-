@@ -15,7 +15,11 @@ export interface GenerateOptimizedRequest {
   source_plan_id?: string | null;
   /** Work the planner may give up to save track time, in percent (0 to 10, default 0). */
   work_slack_pct?: number;
+  /** 'best_baseline' = same-work mode: at least the best greedy baseline's work, fewest block-hours. */
+  work_floor?: WorkFloor;
 }
+
+export type WorkFloor = 'none' | 'best_baseline';
 
 export const generateOptimized = (body: GenerateOptimizedRequest) =>
   apiFetch<PlanResponse>('/plans/optimize', {

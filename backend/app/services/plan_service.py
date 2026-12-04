@@ -19,6 +19,8 @@ from app.domain.enums import PlanHorizon, PlanStatus
 from app.config import (
     BLOCK_TIMING_FIXED,
     BLOCK_TIMING_FLEXIBLE,
+    WORK_FLOOR_BEST_BASELINE,
+    WORK_FLOOR_NONE,
     AppConfig,
     OptimizationObjectiveWeights,
     retention_ratio_for_slack,
@@ -119,6 +121,7 @@ class PlanService:
             block_timing=plan.block_timing,
             block_windows=dict(plan.block_windows),
             work_slack_pct=plan.work_slack_pct,
+            work_floor=plan.work_floor,
             objective_breakdown=plan.objective_breakdown,
             warnings=plan.warnings,
             wall_time_seconds=plan.wall_time_seconds,
@@ -151,22 +154,35 @@ class PlanService:
         return PlanService._to_plan_response(plan, "baseline")
 
     @staticmethod
+    def _check_work_floor(request: PlanGenerateRequest) -> None:
+        if request.work_floor == WORK_FLOOR_BEST_BASELINE and request.objective_profile == "pure_csp":
+            raise PlanServiceError(
+                422,
+                "Same-work mode needs an objective; choose another profile than 'pure_csp'.",
+                ["WORK_FLOOR_NEEDS_OBJECTIVE: work_floor='best_baseline' is not allowed with 'pure_csp'"],
+            )
+
+    @staticmethod
     def generate_optimized_plan(request: PlanGenerateRequest, actor: str = "planner") -> PlanResponse:
+        PlanService._check_work_floor(request)
         if request.rolling:
             return PlanService.rolling_replan(request, actor=actor)
         state = get_state()
         scope = scope_for_horizon(state.tasks, state.blocks, request.horizon, to_ist_optional(request.plan_start))
         cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
+        same_work = request.work_floor == WORK_FLOOR_BEST_BASELINE
+        slack = 0.0 if same_work else request.work_slack_pct
         optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, state.trains, state.goods, config=cfg)
         plan = optimizer.solve(
             horizon=request.horizon,
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
             block_timing=block_timing,
-            objective_retention_ratio=retention_ratio_for_slack(request.work_slack_pct),
+            objective_retention_ratio=retention_ratio_for_slack(slack),
+            work_floor=request.work_floor,
         )
         _stamp_horizon(plan, scope)
-        plan.work_slack_pct = request.work_slack_pct
+        plan.work_slack_pct = slack
         MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
         plan.audit_log.append(PlanAuditEntry(
             timestamp=now_ist(), actor=actor, action="CREATED",
@@ -174,7 +190,8 @@ class PlanService:
                 "plan_id": plan.plan_id,
                 "objective_profile": request.objective_profile,
                 "horizon": request.horizon.value,
-                "work_slack_pct": request.work_slack_pct,
+                "work_slack_pct": slack,
+                "work_floor": request.work_floor,
                 "scheduled_tasks_count": len(plan.scheduled_tasks),
                 "total_block_hours": round(plan.metrics.total_block_hours, 2),
             },
@@ -203,13 +220,15 @@ class PlanService:
         hard_pins: Optional[Dict[str, str]] = None,
         solution_hint: Optional[Dict[str, str]] = None,
         work_slack_pct: float = 0.0,
+        work_floor: str = WORK_FLOOR_NONE,
     ) -> BlockPlan:
         """Solve `tasks` over `blocks` with the frozen blocks taken as they are in `frozen_source`.
 
         Frozen blocks are left out of the CP-SAT model; the tasks `frozen_source` placed
         in them are copied unchanged (same block, same task times) together with the
         block's chosen possession. A frozen block the source did not use stays unused.
-        Everything else is optimised. A task whose predecessor is frozen may only start
+        Everything else is optimised; with work_floor='best_baseline' the floors come from
+        the baselines run on the same unfrozen tasks and blocks. A task whose predecessor is frozen may only start
         after the end of the block holding that predecessor (the optimizer's own
         precedence rule), so its earliest_start is moved there for the solve.
         """
@@ -253,6 +272,7 @@ class PlanService:
             } or None,
             block_timing=block_timing,
             objective_retention_ratio=retention_ratio_for_slack(work_slack_pct),
+            work_floor=work_floor,
         )
         plan.work_slack_pct = work_slack_pct
         plan.scheduled_tasks = frozen_scheduled + plan.scheduled_tasks
@@ -329,7 +349,8 @@ class PlanService:
             enable_objective=enable_obj,
             minimize_possession=enable_obj,
             solution_hint=hint,
-            work_slack_pct=request.work_slack_pct,
+            work_slack_pct=0.0 if request.work_floor == WORK_FLOOR_BEST_BASELINE else request.work_slack_pct,
+            work_floor=request.work_floor,
         )
         _stamp_horizon(plan, scope)
         plan.rolled_from_plan_id = source_snapshot.plan_id
@@ -353,7 +374,8 @@ class PlanService:
                 "frozen_until": frozen_until.isoformat(),
                 "frozen_blocks": len(frozen_ids),
                 "frozen_tasks": sum(1 for b in placed.values() if b in frozen_set),
-                "work_slack_pct": request.work_slack_pct,
+                "work_slack_pct": plan.work_slack_pct,
+                "work_floor": request.work_floor,
                 "scheduled_tasks_count": len(plan.scheduled_tasks),
                 "total_block_hours": round(plan.metrics.total_block_hours, 2),
                 "tasks_changed": sorted(t for t, b in placed.items() if hint.get(t) != b),

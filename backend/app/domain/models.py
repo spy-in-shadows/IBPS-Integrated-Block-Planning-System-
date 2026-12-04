@@ -256,6 +256,12 @@ class BlockPlan(BaseModel):
         description="Work slack the plan was optimised with: the share of the first-pass objective (in %) the "
         "possession-hour pass could give up to free whole blocks. 0 = give up nothing",
     )
+    work_floor: str = Field(
+        default="none",
+        description="'none', or 'best_baseline' (same-work mode): the plan does at least the best greedy "
+        "baseline's work (critical tasks, priority fulfilled, critical tasks every baseline schedules) with the "
+        "fewest block-hours",
+    )
     warnings: List[str] = Field(default_factory=list)
     solver_status: SolverStatus
     objective_breakdown: Optional[Dict[str, float]] = None

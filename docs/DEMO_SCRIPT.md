@@ -53,7 +53,7 @@ From the table "IBPS vs the strongest baseline" in `results/benchmark.md`: 100 s
 | Deferred maintenance risk (%; lower is better) | 1.8 | 0.9 | -0.9 pts | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 33.0 | +0.4 pts | 68 / 3 / 29 |
 | Priority score fulfilled (%; higher is better) | 96.3 | 98.1 | +1.8 pts | 88 / 5 / 7 |
-| Solve time (s; lower is better) | 0.003 | 3.187 | +3.184 s | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 3.172 | +3.169 s | n/a (timing) |
 
 These are IBPS at the default **0% work slack**: it gives up no work to save track time. From the table "Trade-off:
 work slack against track time": at 3% work slack IBPS frees 9.1 h of possession on average (55.4 h) for 3.4 pts of
@@ -64,7 +64,7 @@ two corridors, 29 tasks, 17 block windows, 7 critical tasks. The siloed baseline
 IBPS schedules 28 tasks in 9 blocks. Against the strongest baseline on each KPI: 7 critical tasks done against 6;
 5 cross-department clubbed blocks against 1; 36.0 h of possession against 42.0 h (-6.0 h); track availability
 87.84% against 85.81%; deferred maintenance risk 0.9% against 1.6%; block time utilisation 39.2% against 34.2%;
-priority score fulfilled 98.7% against 95.7%; solve time 2.699 s on the benchmark machine.
+priority score fulfilled 98.7% against 95.7%; solve time 2.669 s on the benchmark machine.
 
 The two examples you will point at (`tests/api/test_api_demo_path.py` checks both on the demo path):
 
@@ -135,7 +135,7 @@ Say the trade-off out loud. Judges trust it more:
 > "At the default setting IBPS gives up no work, so it does more work in about the same track time: **64.5 h**
 > against **63.1 h** for the best baseline (**+1.4 h**), equal in **64** scenarios and worse in **33**. If the
 > planner allows **3%** work slack, IBPS frees **9.1 h** of possession per scenario (**55.4 h**) for **3.4 pts** of
-> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.187 s** on average
+> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.172 s** on average
 > against **0.003 s** for a greedy pass. That is still interactive."
 
 ### [3:20–4:20] Review, approve and export
@@ -170,7 +170,7 @@ Questions to expect:
 - *Doesn't track availability go up just by skipping work?* That is why deferred maintenance risk sits beside it:
   the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **0.9%** against **1.8%** for the best
   baseline (better in **86** of 100); on the demo fixture it leaves **0.9%** against **1.6%**.
-- *How fast is it?* **3.187 s** mean per scenario on the benchmark machine; **2.699 s** for the demo fixture.
+- *How fast is it?* **3.172 s** mean per scenario on the benchmark machine; **2.669 s** for the demo fixture.
 
 ## If something goes wrong
 

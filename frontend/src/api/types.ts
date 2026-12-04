@@ -279,6 +279,8 @@ export interface PlanResponse {
   block_windows?: Record<string, { block_id: string } & TimeWindow>;
   /** Work slack (%) the plan was optimised with: share of the objective IBPS could give up to free whole blocks. */
   work_slack_pct?: number;
+  /** 'best_baseline' = same-work plan (at least the best greedy baseline's work, fewest block-hours). */
+  work_floor?: 'none' | 'best_baseline' | string;
   objective_breakdown: Record<string, number> | null;
   warnings: string[];
   /** End-to-end optimizer time (model build + all CP-SAT passes); null for baseline plans. */
@@ -307,8 +309,13 @@ export interface PlanResponse {
 export interface TradeoffPoint {
   key: string;
   label: string;
-  kind: 'ibps' | 'baseline';
+  /** 'ibps_same_work' = IBPS with at least the best baseline's work and the fewest block-hours. */
+  kind: 'ibps' | 'ibps_same_work' | 'baseline';
   work_slack_pct?: number;
+  work_floor?: string;
+  /** Same-work point: mean block-hours freed against the strongest baseline per scenario. */
+  block_hours_freed_vs_best_baseline?: number;
+  scenarios?: number;
   objective_retention_ratio?: number;
   block_hours: number;
   tasks_scheduled: number;

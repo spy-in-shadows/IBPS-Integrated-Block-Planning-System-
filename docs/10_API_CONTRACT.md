@@ -328,12 +328,15 @@
 {
   "horizon": "WEEKLY",
   "objective_profile": "balanced",
-  "work_slack_pct": 0
+  "work_slack_pct": 0,
+  "work_floor": "none"
 }
 ```
 *(Options for `objective_profile`: `"balanced"`, `"high_safety"`, `"high_traffic_penalty"`, `"fixed_windows"`, `"pure_csp"`. `"fixed_windows"` uses whole block windows, as the benchmark does; it is the profile of the plan generated when the demo fixture loads.)*
 
 *(All profiles except `"pure_csp"` run a second CP-SAT pass that minimises possession (block) hours while keeping the first-pass objective at or above (1 − `work_slack_pct`/100) of its value. `work_slack_pct` (optional, 0 to 10, default 0) is the work the planner may give up to save track time; it is stored on the plan (`work_slack_pct` in the response) and in its `CREATED` audit entry, and values outside 0–10 return 422. `GET /api/benchmark/tradeoff` returns `results/tradeoff.json` (synthetic benchmark trade-off points; read-only, no solving). `possession_hours_saved` in the comparison response is baseline minus optimized total block hours.)*
+
+*(`work_floor` (optional, `"none"` default or `"best_baseline"`) is same-work mode, "Match greedy's work, use least track" on the Planning page: the three greedy baselines run first, and the plan must schedule at least the best baseline's critical tasks, at least its priority-weighted work (the objective's integer priority units) and every critical task all three baselines schedule; pass 2 then minimises block-hours under those floors with no floor on the first-pass objective, so `work_slack_pct` is ignored and recorded as 0. The response carries `work_floor`, and `objective_breakdown` adds `work_floor_critical_tasks`, `work_floor_priority_points`, `work_floor_kept_critical_tasks` and `best_baseline_block_hours`. If no plan meets the floors the status is `INFEASIBLE` with a warning. `"best_baseline"` with `"pure_csp"` returns 422 (`WORK_FLOOR_NEEDS_OBJECTIVE`). Guests may use it under the guest solve limits; re-optimising the plan keeps it.)*
 - **Response (`200 OK`):**
 ```json
 {

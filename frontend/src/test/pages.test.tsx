@@ -172,7 +172,7 @@ describe('PlanningPage', () => {
     const generate = screen.getByRole('button', { name: /Generate Plan/ });
     expect(generate).toBeEnabled();
     await userEvent.click(generate);
-    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0 });
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0, work_floor: 'none' });
 
     expect(await screen.findByText(/Guest mode: you can generate plans/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve/ })).toBeDisabled();
@@ -195,9 +195,42 @@ describe('PlanningPage', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
 
-    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'balanced', work_slack_pct: 3 });
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'balanced', work_slack_pct: 3, work_floor: 'none' });
     const slackLabel = await screen.findByText('Work Slack');
     expect(slackLabel.parentElement).toHaveTextContent('Work Slack3%');
+  });
+
+  it("sends same-work mode as \"Match greedy's work, use least track\" and shows the track freed", async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockRejectedValue(new Error('none yet'));
+    vi.mocked(plansApi.generateBaseline).mockResolvedValue(plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }));
+    const sameWorkPlan = plan({ work_floor: 'best_baseline', objective_breakdown: { best_baseline_block_hours: 42 } });
+    sameWorkPlan.metrics = { ...sameWorkPlan.metrics, total_block_hours: 30 };
+    vi.mocked(plansApi.generateOptimized).mockResolvedValue(sameWorkPlan);
+
+    renderPage(<PlanningPage />);
+
+    await userEvent.selectOptions(screen.getByLabelText(/Work Slack/), '3');
+    await userEvent.selectOptions(screen.getByLabelText('Work Target'), "Match greedy's work, use least track");
+    // Work slack does not apply in same-work mode: shown as 0 and locked.
+    expect(screen.getByLabelText(/Work Slack/)).toBeDisabled();
+    expect(screen.getByLabelText(/Work Slack/)).toHaveValue('0');
+    expect(screen.getByTestId('work-slack-hint')).toHaveTextContent(/fewest block-hours that still does at least the best/);
+    await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
+
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({
+      horizon: 'WEEKLY', objective_profile: 'balanced', work_slack_pct: 0, work_floor: 'best_baseline',
+    });
+    const freed = await screen.findByText('Track Freed vs Best Greedy');
+    expect(freed.parentElement).toHaveTextContent('12.0 h (30.0 h vs 42.0 h)');
+  });
+
+  it('does not offer same-work mode with Pure Feasibility (no objective)', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockRejectedValue(new Error('none yet'));
+    renderPage(<PlanningPage />);
+    await userEvent.selectOptions(screen.getByLabelText('Work Target'), 'best_baseline');
+    await userEvent.selectOptions(screen.getByLabelText('Objective Profile'), 'pure_csp');
+    expect(screen.getByLabelText('Work Target')).toBeDisabled();
+    expect(screen.getByLabelText('Work Target')).toHaveValue('none');
   });
 
   it('starts on the profile of the loaded plan, so the demo fixture plan is regenerated with Fixed Windows', async () => {
@@ -212,7 +245,7 @@ describe('PlanningPage', () => {
 
     await waitFor(() => expect(screen.getByLabelText('Objective Profile')).toHaveValue('fixed_windows'));
     await userEvent.click(screen.getByRole('button', { name: /Generate Plan/ }));
-    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0 });
+    expect(plansApi.generateOptimized).toHaveBeenCalledWith({ horizon: 'WEEKLY', objective_profile: 'fixed_windows', work_slack_pct: 0, work_floor: 'none' });
   });
 
   it('keeps a profile recorded in the plan audit log', async () => {
@@ -252,7 +285,7 @@ describe('ComparisonPage', () => {
     expect(await screen.findByText(/Track time against work done \(synthetic benchmark results\)/)).toBeInTheDocument();
     const chart = await screen.findByRole('img', { name: /Block-hours against priority fulfilled/ });
     // One point per IBPS slack level and one per baseline.
-    for (const key of ['ibps_0', 'ibps_1', 'ibps_3', 'ibps_5', 'siloed', 'priority_first', 'round_robin']) {
+    for (const key of ['ibps_0', 'ibps_1', 'ibps_3', 'ibps_5', 'ibps_same_work', 'siloed', 'priority_first', 'round_robin']) {
       expect(within(chart).getByTestId(`tradeoff-point-${key}`)).toBeInTheDocument();
     }
     // IBPS points are joined by one line, ordered by slack (block-hours fall as slack grows).
@@ -262,6 +295,11 @@ describe('ComparisonPage', () => {
     expect(screen.getByText(/not live railway data/)).toBeInTheDocument();
     expect(within(chart).getByTestId('tradeoff-point-ibps_3').querySelector('title')?.textContent)
       .toBe('IBPS, 3% work slack: 53.0 h, 93.2% priority fulfilled, 52.0 tasks, 4.5 clubbed blocks, 2.9% deferred risk');
+    // Same-work mode is its own point (a diamond), not on the work-slack line.
+    expect(within(chart).getByTestId('tradeoff-point-ibps_same_work').querySelector('title')?.textContent)
+      .toBe('IBPS, same work as best baseline: 58.4 h, 96.4% priority fulfilled, 55.1 tasks, 3.1 clubbed blocks, '
+        + '1.6% deferred risk; 5.2 h freed vs the strongest baseline');
+    expect(within(chart).getByText('Same work')).toBeInTheDocument();
   });
 
   it('shows % KPIs in points, signs lower-is-better changes and names the baseline', async () => {

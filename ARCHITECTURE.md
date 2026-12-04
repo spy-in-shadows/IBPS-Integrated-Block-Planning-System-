@@ -117,6 +117,9 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
   section, department, duration, time window, premium-train conflicts).
 - `backend/app/optimization/optimizer.py`: OR-Tools CP-SAT model. Pass 1 maximises the
   weighted objective; pass 2 minimises possession hours while keeping most of pass 1.
+- `backend/app/optimization/work_floor.py`: same-work mode (`work_floor="best_baseline"`):
+  work floors taken from the best of the three greedy baselines; pass 2 then minimises
+  possession hours under those floors.
 - `backend/app/optimization/traffic_gaps.py` and `block_timing.py`: flexible possessions
   inside traffic gaps.
 - `backend/app/optimization/horizon.py`: weekly / monthly horizons and the frozen window

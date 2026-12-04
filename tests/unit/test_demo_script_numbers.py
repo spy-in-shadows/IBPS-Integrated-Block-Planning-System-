@@ -10,6 +10,7 @@ Two checks per document:
    better / equal / worse counts.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK = ROOT / "results" / "benchmark.md"
+BENCHMARK_JSON = ROOT / "results" / "benchmark.json"
 DEMO_SCRIPT = ROOT / "docs" / "DEMO_SCRIPT.md"
 SLIDE_4 = ROOT / "docs" / "DECK_SLIDE_4.md"
 
@@ -124,13 +126,13 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     assert rows["Deferred maintenance risk"][4:6] == ["1.6%", "0.9%"]
     assert rows["Block time utilisation"][4:6] == ["34.2%", "39.2%"]
     assert rows["Priority score fulfilled"][4:6] == ["95.7%", "98.7%"]
-    assert rows["Solve time"][5] == "2.699 s"
+    assert rows["Solve time"][5] == "2.669 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
     for phrase in ("29 tasks", "17 block windows", "7 critical tasks", "28 tasks in 11 blocks", "28 tasks in 9 blocks",
                    "7 critical tasks done against 6", "5 cross-department clubbed blocks against 1",
                    "36.0 h of possession against 42.0 h", "87.84% against 85.81%", "0.9% against 1.6%",
-                   "39.2% against 34.2%", "98.7% against 95.7%", "2.699 s"):
+                   "39.2% against 34.2%", "98.7% against 95.7%", "2.669 s"):
         assert phrase in script, phrase
     # The presenter's on-screen checklist: strongest baseline and IBPS per KPI, as in the benchmark row.
     checklist = {row[0]: row[1:3] for row in _table_rows(script, "On screen")}
@@ -146,6 +148,27 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     # The two walkthrough examples (checked against the live demo path by tests/api/test_api_demo_path.py).
     for name in ("BLK-KP-NIGHT-05", "TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001", "TASK-SNT-009", "BLK-CK-NIGHT-04"):
         assert name in script, name
+
+
+def test_slide_4_same_work_line_matches_the_benchmark():
+    """P25: slide 4 has one line with the same-work number (section "Same work, less track")."""
+    sw = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))["same_work"]
+    lines = [l for l in SLIDE_4.read_text(encoding="utf-8").splitlines() if l.startswith("**Same work, less track")]
+    assert len(lines) == 1, "slide 4 needs exactly one same-work line"
+    line = lines[0]
+    assert (
+        f"{sw['same_work_block_hours']['mean']:.1f} h of possession per scenario against "
+        f"{sw['baseline_block_hours']['mean']:.1f} h for the best greedy planner: "
+        f"{sw['hours_freed']['mean']:.1f} h handed back"
+    ) in line
+    counts = sw["hours_vs_baseline"]
+    assert f"fewer hours in {counts['better']} of {sw['scenarios']} scenarios" in line
+    assert ("never more" in line) == (counts["worse"] == 0)
+    if counts["worse"]:
+        assert f"more in {counts['worse']}" in line
+    assert ("no plan" in line) == (sw["infeasible"] > 0)
+    section = BENCHMARK.read_text(encoding="utf-8").split("##### Same work, less track", 1)[1].split("#####", 1)[0]
+    assert f"**{sw['hours_freed']['mean']:.1f}**" in section
 
 
 def test_the_check_catches_a_wrong_number(tmp_path):

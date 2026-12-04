@@ -14,6 +14,13 @@ and writes
     results/benchmark.md    - the markdown tables that README.md's Key Results section embeds
     results/tradeoff.json   - the work-slack trade-off points (GET /api/benchmark/tradeoff serves it)
 
+Same work, less track (P25): IBPS also runs once per scenario in same-work mode
+(work_floor="best_baseline", app.optimization.work_floor): at least the best baseline's
+critical tasks, integer-scaled priority fulfilled and the critical tasks all three baselines
+schedule, with the fewest block-hours. "Same work, less track" reports the hours it frees
+against the strongest baseline's block-hours; the work changes are >= 0 by construction and
+run_benchmark asserts it.
+
 Work-slack trade-off: IBPS runs once per work slack in --slack (default 0,1,3,5 %). Work
 slack is the share of the pass-1 objective the possession-hour pass may give up to free
 track time (objective_retention_ratio = 1 - slack/100). The 0 % run is the default IBPS
@@ -56,6 +63,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 from app.config import (
     BLOCK_TIMING_FIXED,
     MAX_WORK_SLACK_PCT,
+    WORK_FLOOR_BEST_BASELINE,
+    WORK_FLOOR_NONE,
     WORK_SLACK_CHOICES_PCT,
     AppConfig,
     BlockTimingSettings,
@@ -68,6 +77,7 @@ from app.domain.models import BlockPlan, PlanMetrics
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
+from app.optimization.work_floor import scheduled_work
 from app.scoring.priority_engine import PriorityEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +94,7 @@ DEFAULT_WORKERS = 8
 DEFAULT_TIME_LIMIT_SECONDS = 120.0
 DEFAULT_SLACKS: Tuple[float, ...] = WORK_SLACK_CHOICES_PCT
 TRADEOFF_FILE = "tradeoff.json"
+SAME_WORK_LABEL = "IBPS, same work as best baseline"
 
 # Keys whose values are wall-clock measurements and therefore differ between runs.
 TIMING_KEYS = frozenset({"solve_time_s", "total_runtime_s"})
@@ -214,10 +225,21 @@ def normalise_slacks(slacks: Iterable[float]) -> Tuple[float, ...]:
     return tuple(values)
 
 
-def _optimiser_run(scored, blocks, trains, goods, evaluator, config: AppConfig, slack_pct: float) -> Dict[str, Any]:
+def _priority_points(scored, plan: BlockPlan, config: AppConfig) -> int:
+    """Integer-scaled priority fulfilled (the objective's priority units) of a plan."""
+    task_map = {t.task_id: t for t in scored}
+    ids = [st.task_id for st in plan.scheduled_tasks]
+    return scheduled_work(task_map, ids, config.objective_weights.priority_completion_multiplier)[1]
+
+
+def _optimiser_run(
+    scored, blocks, trains, goods, evaluator, config: AppConfig, slack_pct: float,
+    work_floor: str = WORK_FLOOR_NONE,
+) -> Dict[str, Any]:
     started = time.perf_counter()
     plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve(
-        objective_retention_ratio=retention_ratio_for_slack(slack_pct)
+        objective_retention_ratio=retention_ratio_for_slack(slack_pct),
+        work_floor=work_floor,
     )
     elapsed = time.perf_counter() - started
     m = evaluator.evaluate_plan(plan)
@@ -225,19 +247,25 @@ def _optimiser_run(scored, blocks, trains, goods, evaluator, config: AppConfig, 
         **_kpi_values(m, elapsed),
         "tasks_scheduled": m.scheduled_tasks_count,
         "blocks_used": m.blocks_used_count,
+        "priority_points": _priority_points(scored, plan, config),
         "solver_status": plan.solver_status.value,
         "optimality_gap_pct": plan.optimality_gap_pct,
     }
 
 
+SOLVED = ("OPTIMAL", "FEASIBLE")
+
+
 def run_scenario(
-    tasks, blocks, trains, goods, config: AppConfig, slacks: Sequence[float] = (0.0,)
+    tasks, blocks, trains, goods, config: AppConfig, slacks: Sequence[float] = (0.0,), same_work: bool = True,
 ) -> Dict[str, Any]:
     """Run the three baselines and the optimiser on one scenario and return their KPIs.
 
     "baseline" holds, per KPI, the strongest of the three baselines' values and
     "strongest_baseline" names which baseline that was. "optimiser" is IBPS at 0 % work
     slack (the default); "ibps_slack" holds IBPS at every level in `slacks` (0 included).
+    "ibps_same_work" (when `same_work`) is IBPS in same-work mode, with its changes against
+    the strongest baseline under "same_work_change".
     """
     scored = [t.model_copy(deep=True) for t in tasks]
     PriorityEngine(weights=config.priority_weights, thresholds=config.priority_thresholds).score_all(scored)
@@ -253,6 +281,7 @@ def run_scenario(
             **_kpi_values(m, elapsed),
             "tasks_scheduled": m.scheduled_tasks_count,
             "blocks_used": m.blocks_used_count,
+            "priority_points": _priority_points(scored, plan, config),
         }
 
     by_slack = {
@@ -268,7 +297,7 @@ def run_scenario(
         best[kpi.key] = value
         if not kpi.timing:
             best_by[kpi.key] = name
-    return {
+    result = {
         "tasks": len(tasks),
         "blocks": len(blocks),
         "critical_tasks_total": m.total_critical_tasks,  # same for every plan of this scenario
@@ -277,6 +306,33 @@ def run_scenario(
         "strongest_baseline": best_by,
         "optimiser": default_run,
         "ibps_slack": by_slack,
+    }
+    if same_work:
+        run = _optimiser_run(scored, blocks, trains, goods, evaluator, config, 0.0, WORK_FLOOR_BEST_BASELINE)
+        result["ibps_same_work"] = run
+        result["same_work_change"] = same_work_change(baselines, best, run)
+    return result
+
+
+def same_work_change(
+    baselines: Dict[str, Dict[str, Any]], best: Dict[str, float], run: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Same-work run against the strongest baseline: hours freed and the work changes.
+
+    "feasible" is False when CP-SAT found no plan meeting the floors (then the other
+    fields are None). Work changes are this run minus the best baseline on that measure.
+    """
+    if run["solver_status"] not in SOLVED:
+        return {"feasible": False, "hours_freed": None, "critical_change": None,
+                "priority_change_pts": None, "priority_points_change": None, "tasks_change": None}
+    return {
+        "feasible": True,
+        "hours_freed": round(best["block_hours"] - run["block_hours"], 4),
+        "critical_change": round(run["critical_tasks_done"] - best["critical_tasks_done"], 4),
+        "priority_change_pts": round(run["priority_fulfilled_pct"] - best["priority_fulfilled_pct"], 4),
+        "priority_points_change": run["priority_points"] - max(b["priority_points"] for b in baselines.values()),
+        # Not floored: same-work mode may do fewer, higher-priority tasks.
+        "tasks_change": run["tasks_scheduled"] - max(b["tasks_scheduled"] for b in baselines.values()),
     }
 
 
@@ -381,11 +437,82 @@ def run_benchmark(
         },
         "optimiser_status_counts": dict(sorted(statuses.items())),
         "summary": summary,
+        "same_work": summarise_same_work(per_scenario, illustrative),
         "tradeoff": summarise_tradeoff(per_scenario, slacks),
         "illustrative_scenario": illustrative,
         "scenarios": per_scenario,
         "total_runtime_s": round(time.perf_counter() - run_started, 2),
     }
+
+
+def check_same_work(change: Dict[str, Any], where: str) -> None:
+    """The floors hold by construction: a solved same-work plan never does less work than
+    the best baseline. Raise if it ever does (that would be a bug in the floors)."""
+    if not change["feasible"]:
+        return
+    for key in ("critical_change", "priority_points_change", "priority_change_pts"):
+        if change[key] < 0:
+            raise AssertionError(f"same-work plan does less work than the best baseline in {where}: {key}={change[key]}")
+
+
+def summarise_same_work(per_scenario: List[Dict[str, Any]], illustrative: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The "Same work, less track" summary over the scenarios that have a same-work run.
+
+    Statistics cover the feasible scenarios (a plan meeting the floors was found); the
+    others are counted in "infeasible". "hours_vs_baseline" counts the scenarios in which
+    the same-work plan used fewer ("better"), equal or more ("worse") block-hours than the
+    strongest baseline.
+    """
+    runs = [s for s in per_scenario if "same_work_change" in s]
+    for s in runs:
+        check_same_work(s["same_work_change"], f"scenario {s.get('index', '?')}")
+    feasible = [s for s in runs if s["same_work_change"]["feasible"]]
+    out: Dict[str, Any] = {
+        "scenarios": len(runs),
+        "feasible": len(feasible),
+        "infeasible": len(runs) - len(feasible),
+        "optimal_runs": sum(1 for s in runs if s["ibps_same_work"]["solver_status"] == "OPTIMAL"),
+    }
+    if feasible:
+        freed = [s["same_work_change"]["hours_freed"] for s in feasible]
+        out["hours_freed"] = {**summarise(freed), "min": min(freed)}
+        out["hours_vs_baseline"] = {
+            "better": sum(1 for v in freed if v > 0),
+            "equal": sum(1 for v in freed if v == 0),
+            "worse": sum(1 for v in freed if v < 0),
+        }
+        # "Same work, no more track" is infeasible where the same-work plan needs more
+        # block-hours than the cheapest baseline. Proven when that plan is OPTIMAL (its
+        # block-hours are then the fewest that meet the floors).
+        more = [s for s in feasible if s["same_work_change"]["hours_freed"] < 0]
+        out["needs_more_track"] = len(more)
+        out["needs_more_track_proven"] = sum(1 for s in more if s["ibps_same_work"]["solver_status"] == "OPTIMAL")
+        out["baseline_block_hours"] = summarise([s["baseline"]["block_hours"] for s in feasible])
+        out["same_work_block_hours"] = summarise([s["ibps_same_work"]["block_hours"] for s in feasible])
+        for key in ("critical_change", "priority_change_pts", "priority_points_change", "tasks_change"):
+            values = [s["same_work_change"][key] for s in feasible]
+            out[key] = {
+                **summarise(values),
+                "min": min(values),
+                "better": sum(1 for v in values if v > 0),
+                "equal": sum(1 for v in values if v == 0),
+                "worse": sum(1 for v in values if v < 0),
+            }
+    if illustrative is not None and "same_work_change" in illustrative:
+        check_same_work(illustrative["same_work_change"], "the demo fixture")
+        out["illustrative"] = {
+            "baseline_block_hours": illustrative["baseline"]["block_hours"],
+            "same_work_block_hours": illustrative["ibps_same_work"]["block_hours"],
+            "solver_status": illustrative["ibps_same_work"]["solver_status"],
+            "tasks_scheduled": illustrative["ibps_same_work"]["tasks_scheduled"],
+            "blocks_used": illustrative["ibps_same_work"]["blocks_used"],
+            "critical_tasks_done": illustrative["ibps_same_work"]["critical_tasks_done"],
+            "baseline_critical_tasks_done": illustrative["baseline"]["critical_tasks_done"],
+            "priority_fulfilled_pct": illustrative["ibps_same_work"]["priority_fulfilled_pct"],
+            "baseline_priority_fulfilled_pct": illustrative["baseline"]["priority_fulfilled_pct"],
+            **illustrative["same_work_change"],
+        }
+    return out
 
 
 def _ortools_version() -> str:
@@ -438,6 +565,26 @@ def summarise_tradeoff(per_scenario: List[Dict[str, Any]], slacks: Sequence[floa
             [b["priority_fulfilled_pct"] - r["priority_fulfilled_pct"] for b, r in zip(base, runs)]
         )
         point["optimal_runs"] = sum(1 for r in runs if r["solver_status"] == "OPTIMAL")
+        points.append(point)
+    same = [s for s in per_scenario if "ibps_same_work" in s and s["same_work_change"]["feasible"]]
+    if same:
+        runs = [s["ibps_same_work"] for s in same]
+        base = [s["ibps_slack"][default] for s in same]
+        point = {
+            "key": "ibps_same_work",
+            "label": SAME_WORK_LABEL,
+            "kind": "ibps_same_work",
+            "work_floor": WORK_FLOOR_BEST_BASELINE,
+        }
+        for metric, *_ in TRADEOFF_METRICS:
+            point[metric] = _mean([r[metric] for r in runs])
+        point["block_hours_freed"] = _mean([b["block_hours"] - r["block_hours"] for b, r in zip(base, runs)])
+        point["priority_given_up_pts"] = _mean(
+            [b["priority_fulfilled_pct"] - r["priority_fulfilled_pct"] for b, r in zip(base, runs)]
+        )
+        point["block_hours_freed_vs_best_baseline"] = _mean([s["same_work_change"]["hours_freed"] for s in same])
+        point["optimal_runs"] = sum(1 for r in runs if r["solver_status"] == "OPTIMAL")
+        point["scenarios"] = len(same)
         points.append(point)
     for name in BASELINE_STRATEGIES:
         runs = [s["baselines"][name] for s in per_scenario]
@@ -591,6 +738,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
     )
     add("")
     render_tradeoff(result, add)
+    render_same_work(result, add)
     add("##### All three baselines")
     add("")
     add(
@@ -656,24 +804,102 @@ def render_tradeoff(result: Dict[str, Any], add: Callable[[str], None]) -> None:
         f"level on the same {t['scenarios']} scenarios; 0% is the default and the IBPS column of the tables above. "
         "Means per scenario. \"Freed vs 0%\" and \"Priority given up vs 0%\" are mean per-scenario changes against "
         f"IBPS at 0%. Block-hours did not increase as slack grew in {t['block_hours_non_increasing_scenarios']} of "
-        f"{t['scenarios']} scenarios."
+        f"{t['scenarios']} scenarios. "
+        f"\"{SAME_WORK_LABEL}\" is same-work mode (next section): no work slack, but a floor of the best baseline's "
+        "work instead of the first-pass objective."
     )
     add("")
     add("| Planner | Block-hours (h) | Freed vs 0% (h) | Tasks scheduled | Priority fulfilled (%) "
         "| Priority given up vs 0% (pts) | Deferred maintenance risk (%) | Clubbed blocks | Optimal runs |")
     add("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for p in t["points"]:
-        ibps = p["kind"] == "ibps"
-        name = f"**{p['label']}**" if ibps and p["work_slack_pct"] == 0 else p["label"]
+        ibps = p["kind"] in ("ibps", "ibps_same_work")
+        name = f"**{p['label']}**" if p["kind"] == "ibps" and p["work_slack_pct"] == 0 else p["label"]
         freed = _fmt(p["block_hours_freed"], 1) if ibps else "–"
         given = _fmt(p["priority_given_up_pts"], 1) if ibps else "–"
-        optimal = f"{p['optimal_runs']} / {t['scenarios']}" if ibps else "–"
+        optimal = f"{p['optimal_runs']} / {p.get('scenarios', t['scenarios'])}" if ibps else "–"
         add(
             f"| {name} | {_fmt(p['block_hours'], 1)} | {freed} | {_fmt(p['tasks_scheduled'], 1)} "
             f"| {_fmt(p['priority_fulfilled_pct'], 1)} | {given} | {_fmt(p['deferred_risk_pct'], 1)} "
             f"| {_fmt(p['clubbed_blocks'], 1)} | {optimal} |"
         )
     add("")
+
+
+def render_same_work(result: Dict[str, Any], add: Callable[[str], None]) -> None:
+    """The "Same work, less track" section."""
+    sw = result.get("same_work")
+    if not sw or not sw.get("scenarios"):
+        return
+    n = sw["scenarios"]
+    add("##### Same work, less track")
+    add("")
+    add(
+        "With at least the work the best greedy plan does, how much track time does IBPS give back? Same-work mode "
+        "(`work_floor=\"best_baseline\"`) runs the three baselines first and gives CP-SAT hard floors: critical tasks "
+        "done ≥ the best baseline's, priority fulfilled ≥ the best baseline's (in the objective's integer priority "
+        "units) and every critical task that all three baselines schedule stays scheduled. The possession-hour pass "
+        "then minimises block-hours under those floors, with no floor on the first-pass objective. "
+        "\"Hours freed\" is the strongest baseline's block-hours (the fewest of the three) minus the same-work plan's; "
+        "work changes are the same-work plan minus the best baseline on that measure; critical tasks and priority "
+        "cannot be negative (the benchmark asserts it). Task count is not floored: the plan may do fewer, "
+        "higher-priority tasks than the busiest baseline. "
+        f"A plan meeting the floors was found in {sw['feasible']} of {n} scenarios ({sw['optimal_runs']} OPTIMAL); "
+        f"infeasible: {sw['infeasible']}."
+        + (
+            f" Same work with no more track than the cheapest baseline is infeasible in {sw['needs_more_track']} "
+            f"more scenarios ({sw['needs_more_track_proven']} proven: the same-work plan is OPTIMAL, so the fewest "
+            "block-hours that meet the floors exceed the cheapest baseline's, whose plan does less work than the "
+            "floors). Those scenarios stay in the statistics below with their negative hours freed."
+            if sw.get("needs_more_track") else ""
+        )
+    )
+    add("")
+    if not sw["feasible"]:
+        return
+    add("| Measure (per scenario) | Mean | Median | 95% interval | Lowest | Same work better / equal / worse |")
+    add("|---|---:|---:|---:|---:|---:|")
+    h, c = sw["hours_freed"], sw["hours_vs_baseline"]
+    add(
+        f"| Block-hours freed vs strongest baseline (h) | **{_fmt(h['mean'], 1)}** | {_fmt(h['median'], 1)} "
+        f"| {_interval(h, 1, signed=True)} | {_fmt(h['min'], 1, signed=True)} "
+        f"| {c['better']} / {c['equal']} / {c['worse']} |"
+    )
+    for key, label, dec in (
+        ("critical_change", "Critical tasks done, change (tasks)", 1),
+        ("priority_change_pts", "Priority fulfilled, change (pts)", 1),
+        ("tasks_change", "Tasks scheduled, change (tasks; not floored)", 1),
+    ):
+        e = sw[key]
+        add(
+            f"| {label} | {_fmt(e['mean'], dec, signed=True)} | {_fmt(e['median'], dec, signed=True)} "
+            f"| {_interval(e, dec, signed=True)} | {_fmt(e['min'], dec, signed=True)} "
+            f"| {e['better']} / {e['equal']} / {e['worse']} |"
+        )
+    add("")
+    b, o = sw["baseline_block_hours"]["mean"], sw["same_work_block_hours"]["mean"]
+    share = (b - o) / b * 100 if b else 0.0
+    add(
+        f"Mean block-hours: strongest baseline {_fmt(b, 1)} h, IBPS with the same work {_fmt(o, 1)} h, "
+        f"so {_fmt(h['mean'], 1)} h ({_fmt(share, 1)}%) of possession handed back per scenario. "
+        "Blocks are possessed for whole windows here (fixed-window model), so savings come in whole-block steps."
+        + (" This is under 1 h per scenario: a small effect." if h["mean"] < 1.0 else "")
+    )
+    add("")
+    ill = sw.get("illustrative")
+    if ill:
+        if ill["feasible"]:
+            add(
+                f"Demo fixture: {_fmt(ill['same_work_block_hours'], 1)} h of possession against "
+                f"{_fmt(ill['baseline_block_hours'], 1)} h for the strongest baseline ({_fmt(ill['hours_freed'], 1)} h freed), "
+                f"{_fmt(ill['critical_tasks_done'], 0)} critical tasks done against {_fmt(ill['baseline_critical_tasks_done'], 0)}, "
+                f"priority fulfilled {_fmt(ill['priority_fulfilled_pct'], 1)}% against "
+                f"{_fmt(ill['baseline_priority_fulfilled_pct'], 1)}%; {ill['tasks_scheduled']} tasks in "
+                f"{ill['blocks_used']} blocks (solver status {ill['solver_status']})."
+            )
+        else:
+            add(f"Demo fixture: no plan meets the floors (solver status {ill['solver_status']}).")
+        add("")
 
 
 def _direction(kpi: Kpi) -> str:

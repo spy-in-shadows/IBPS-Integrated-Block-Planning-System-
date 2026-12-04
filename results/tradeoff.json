@@ -102,6 +102,22 @@
       "optimal_runs": 100
     },
     {
+      "key": "ibps_same_work",
+      "label": "IBPS, same work as best baseline",
+      "kind": "ibps_same_work",
+      "work_floor": "best_baseline",
+      "block_hours": 60.16,
+      "tasks_scheduled": 56.26,
+      "priority_fulfilled_pct": 96.8482,
+      "deferred_risk_pct": 1.3532,
+      "clubbed_blocks": 5.63,
+      "block_hours_freed": 4.32,
+      "priority_given_up_pts": 1.2612,
+      "block_hours_freed_vs_best_baseline": 2.96,
+      "optimal_runs": 100,
+      "scenarios": 100
+    },
+    {
       "key": "siloed",
       "label": "Siloed departments",
       "kind": "baseline",

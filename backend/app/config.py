@@ -220,6 +220,17 @@ def work_slack_pct(objective_retention_ratio: float) -> float:
     return round((1.0 - objective_retention_ratio) * 100.0, 6)
 
 
+# Work floor (same-work mode, P25): a lower bound on the work a plan must do.
+# "none" (default): no floor. "best_baseline": run the three greedy baselines first; the
+# plan must do at least the best baseline's work (critical tasks done, integer-scaled
+# priority fulfilled, and every critical task all three baselines schedule), and the
+# possession pass then minimises block-hours with no objective floor
+# (see app.optimization.work_floor).
+WORK_FLOOR_NONE = "none"
+WORK_FLOOR_BEST_BASELINE = "best_baseline"
+WORK_FLOOR_CHOICES = (WORK_FLOOR_NONE, WORK_FLOOR_BEST_BASELINE)
+
+
 BLOCK_TIMING_FIXED = "fixed"
 BLOCK_TIMING_FLEXIBLE = "flexible"
 
