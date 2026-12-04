@@ -212,6 +212,9 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     #  severity, criticality, safety_risk, overdue_days, duration_min, crew, resources,
     #  ready-from day, complete-by day, traffic_criticality)
     # =============================================================
+    # overdue_days obey MAX_DAYS_PAST_DUE (P26a): TASK-ENG-011 (5 -> 3), TASK-ENG-003A
+    # (8 -> 3) and TASK-SNT-002 (9 -> 4) were lowered to the most the rule allows; no
+    # other field changed.
     E, S, T = Department.ENGINEERING, Department.S_AND_T, Department.TRD
     CRIT, MAJ, MIN, ROUT = Severity.CRITICAL, Severity.MAJOR, Severity.MINOR, Severity.ROUTINE
     rows = [
@@ -249,7 +252,7 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         ("TASK-TRD-005", T, "OHE-KP-420", "TENSION_BALANCER", "KYN-PUN", "KM 76/1", "AUTO_TENSIONING_PULLEY_CLEANING",
          ROUT, 38, 30, 0, 55, 2, ["GREASING_KIT"], 0, 6, 45),
         ("TASK-ENG-011", E, "TRK-KP-142", "RAIL_WELD", "KYN-PUN", "KM 142/6", "USFD_DEFECTIVE_WELD",
-         CRIT, 88, 90, 5, 120, 4, ["WELDING_PLANT"], 0, 3, 85),
+         CRIT, 88, 90, 3, 120, 4, ["WELDING_PLANT"], 0, 3, 85),
         ("TASK-SNT-010", S, "SIG-KP-163", "SIGNAL_ASPECT", "KYN-PUN", "KM 163/2", "LED_SIGNAL_LAMP_LUX_DROP",
          MIN, 45, 40, 1, 45, 2, ["OPTICAL_LUXMETER"], 0, 6, 60),
         ("TASK-SNT-011", S, "SIG-KP-131", "TRACK_CIRCUIT", "KYN-PUN", "KM 131/4", "TRACK_CIRCUIT_INTERMITTENT_FAILURE",
@@ -259,9 +262,9 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         # ---- CSTM-KYN -----------------------------------------------------------
         # Section KM 10-20.
         ("TASK-ENG-003A", E, "TRK-CK-012", "RAIL_TRACK", "CSTM-KYN", "KM 12/0-12/8", "DEEP_SCREENING_BALLAST",
-         CRIT, 90, 88, 8, 180, 6, ["BCM_MACHINE"], 0, 3, 85),
+         CRIT, 90, 88, 3, 180, 6, ["BCM_MACHINE"], 0, 3, 85),
         ("TASK-SNT-002", S, "SIG-CK-110", "AXLE_COUNTER", "CSTM-KYN", "KM 18/4", "DIGITAL_AXLE_COUNTER_RESET_DRIFT",
-         CRIT, 94, 92, 9, 80, 2, ["DAC_CALIBRATOR"], 0, 2, 90),
+         CRIT, 94, 92, 4, 80, 2, ["DAC_CALIBRATOR"], 0, 2, 90),
         ("TASK-TRD-003", T, "OHE-CK-405", "INSULATOR", "CSTM-KYN", "KM 16/1", "PORCELAIN_INSULATOR_FLASH_MARK",
          MAJ, 70, 65, 2, 75, 2, ["LADDER_TROLLEY"], 0, 6, 80),
         # Routine Engineering work near Kalyan (KM 50-54), where no other department has work.
