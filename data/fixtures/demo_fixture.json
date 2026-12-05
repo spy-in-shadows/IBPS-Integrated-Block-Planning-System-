@@ -2,7 +2,7 @@
   "metadata": {
     "name": "IBPS SIH-26027 Deterministic Demo Fixture",
     "version": "2.0",
-    "created_at": "2026-12-03T12:31:11.307163+05:30",
+    "created_at": "2026-12-04T21:30:03.160379+05:30",
     "description": "Deterministic one-week synthetic demo fixture: 2 corridors, 3 departments, same-section work, a narrow-window critical task, crew limits, precedence, incompatible tasks and an emergency task."
   },
   "tasks": [
@@ -373,7 +373,7 @@
       "severity": "CRITICAL",
       "criticality": 88.0,
       "safety_risk": 90.0,
-      "overdue_days": 5,
+      "overdue_days": 3,
       "estimated_duration_min": 120,
       "crew_required": 4,
       "resource_requirements": [
@@ -489,7 +489,7 @@
       "severity": "CRITICAL",
       "criticality": 90.0,
       "safety_risk": 88.0,
-      "overdue_days": 8,
+      "overdue_days": 3,
       "estimated_duration_min": 180,
       "crew_required": 6,
       "resource_requirements": [
@@ -518,7 +518,7 @@
       "severity": "CRITICAL",
       "criticality": 94.0,
       "safety_risk": 92.0,
-      "overdue_days": 9,
+      "overdue_days": 4,
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [

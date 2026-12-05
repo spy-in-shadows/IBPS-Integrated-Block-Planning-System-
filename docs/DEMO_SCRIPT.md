@@ -31,7 +31,7 @@ All data is synthetic: a hand-built fixture and seeded generated scenarios. No l
 | Cross-Department Coordinated Blocks | 1 | 5 |
 | Total Track Possession Hours Used | 42.0 | 36.0 |
 | Track Availability | 85.81% | 87.84% |
-| Deferred Maintenance Risk | 1.6% | 0.9% |
+| Deferred Maintenance Risk | 1.7% | 1.0% |
 | Average Block Time Utilization | 34.2% | 39.2% |
 | Priority Score Fulfilled | 95.7% | 98.7% |
 
@@ -53,7 +53,7 @@ From the table "IBPS vs the strongest baseline" in `results/benchmark.md`: 100 s
 | Deferred maintenance risk (%; lower is better) | 2.3 | 1.1 | -1.1 pts | 86 / 5 / 9 |
 | Block time utilisation (%; higher is better) | 32.5 | 33.0 | +0.4 pts | 67 / 3 / 30 |
 | Priority score fulfilled (%; higher is better) | 96.2 | 98.1 | +1.9 pts | 88 / 4 / 8 |
-| Solve time (s; lower is better) | 0.003 | 3.221 | +3.218 s | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 3.682 | +3.679 s | n/a (timing) |
 
 These are IBPS at the default **0% work slack**: it gives up no work to save track time. From the table "Trade-off:
 work slack against track time": at 3% work slack IBPS frees 9.0 h of possession on average (55.4 h) for 3.5 pts of
@@ -63,8 +63,8 @@ Demo fixture (the data the app loads, "Illustrative scenario: demo fixture" in `
 two corridors, 29 tasks, 17 block windows, 7 critical tasks. The siloed baseline schedules 28 tasks in 11 blocks;
 IBPS schedules 28 tasks in 9 blocks. Against the strongest baseline on each KPI: 7 critical tasks done against 6;
 5 cross-department clubbed blocks against 1; 36.0 h of possession against 42.0 h (-6.0 h); track availability
-87.84% against 85.81%; deferred maintenance risk 0.9% against 1.6%; block time utilisation 39.2% against 34.2%;
-priority score fulfilled 98.7% against 95.7%; solve time 2.732 s on the benchmark machine.
+87.84% against 85.81%; deferred maintenance risk 1.0% against 1.7%; block time utilisation 39.2% against 34.2%;
+priority score fulfilled 98.7% against 95.7%; solve time 3.273 s on the benchmark machine.
 
 The two examples you will point at (`tests/api/test_api_demo_path.py` checks both on the demo path):
 
@@ -98,7 +98,7 @@ Read from the **Full KPI comparison** table:
 - **7** critical tasks done against **6**.
 - **5** cross-department clubbed blocks against **1**: one possession, several departments.
 - **36.0 h** of track possession against **42.0 h**, so track availability **87.84%** against **85.81%**.
-- Deferred maintenance risk **0.9%** against **1.6%**; priority score fulfilled **98.7%** against **95.7%**.
+- Deferred maintenance risk **1.0%** against **1.7%**; priority score fulfilled **98.7%** against **95.7%**.
 
 > "Less track time, and more of the important work done, in the same week."
 
@@ -135,7 +135,7 @@ Say the trade-off out loud. Judges trust it more:
 > "At the default setting IBPS gives up no work, so it does more work in about the same track time: **64.5 h**
 > against **63.1 h** for the best baseline (**+1.4 h**), equal in **63** scenarios and worse in **34**. If the
 > planner allows **3%** work slack, IBPS frees **9.0 h** of possession per scenario (**55.4 h**) for **3.5 pts** of
-> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.221 s** on average
+> priority score. The planner chooses the setting. And it takes seconds, not milliseconds: **3.682 s** on average
 > against **0.003 s** for a greedy pass. That is still interactive."
 
 ### [3:20–4:20] Review, approve and export
@@ -164,14 +164,14 @@ Questions to expect:
   several departments on the same section in one week, and a defect that can only be fixed on one night. Only the
   data was written for the demo; the weights and solver settings are the ones the 100-scenario benchmark uses, and
   there IBPS is not better on every measure (see the block-hours row).
-- *Is the fixture typical?* Against 100 capacity-tight scenarios (one week, more work than the windows hold; "Capacity-tight scenarios" in `results/benchmark.md`) it is not: its block-hours change sits at the **83.0** percentile (it flatters IBPS), its priority change at the **8.0** and its deferred-risk change at the **1.0** (the typical tight scenario shows IBPS ahead by more). In those scenarios the change against the best baseline is **+5.1 pts** of priority score (better in **100** of 100), deferred risk **-4.7 pts** (better in **100**) and block-hours **-3.0 h** (better in **79**), but the solver stops at its fixed budget there (FEASIBLE, gap up to **12.5%**), not at a proven optimum.
+- *Is the fixture typical?* Against 100 capacity-tight scenarios (one week, more work than the windows hold; "Capacity-tight scenarios" in `results/benchmark.md`) it is not: its block-hours change sits at the **84.0** percentile (it flatters IBPS), its priority change at the **9.0** and its deferred-risk change at the **2.0** (the typical tight scenario shows IBPS ahead by more). In those scenarios the change against the best baseline is **+5.1 pts** of priority score (better in **100** of 100), deferred risk **-4.7 pts** (better in **100**) and block-hours **-3.0 h** (better in **79**), but the solver stops at its fixed budget there (FEASIBLE, gap up to **12.5%**), not at a proven optimum.
 - *Why doesn't track time go down by default across the 100 scenarios?* At 0% work slack IBPS keeps every piece of
   work it can and only then saves possession time. With **3%** slack it frees **9.0 h** per scenario; with **5%**,
   **12.0 h**.
 - *Doesn't track availability go up just by skipping work?* That is why deferred maintenance risk sits beside it:
   the priority-weighted days of risk left by unscheduled tasks. IBPS leaves **1.1%** against **2.3%** for the best
-  baseline (better in **86** of 100); on the demo fixture it leaves **0.9%** against **1.6%**.
-- *How fast is it?* **3.221 s** mean per scenario on the benchmark machine; **2.732 s** for the demo fixture.
+  baseline (better in **86** of 100); on the demo fixture it leaves **1.0%** against **1.7%**.
+- *How fast is it?* **3.682 s** mean per scenario on the benchmark machine; **3.273 s** for the demo fixture.
 
 ## If something goes wrong
 

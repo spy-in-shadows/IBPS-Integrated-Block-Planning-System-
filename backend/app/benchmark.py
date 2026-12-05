@@ -108,8 +108,9 @@ DEFAULT_TASKS = 60
 DEFAULT_CORRIDORS = 6
 DEFAULT_WORKERS = 8
 DEFAULT_TIME_LIMIT_SECONDS = 120.0
-# CP-SAT deterministic-time budget per pass (P26). A pass that reaches it stops at the same
-# point on every run, so non-optimal (FEASIBLE) results stay reproducible. Loose-family passes
+# CP-SAT deterministic-time budget per pass (P26). It makes where a pass stops independent of
+# machine speed and load, but with several search workers the stop point (and so a FEASIBLE
+# result) can still differ slightly between runs (P26a measured this). Loose-family passes
 # prove optimality at about 5-10 units; capacity-tight passes often reach the budget (about
 # 25 s of wall time per pass with 8 workers).
 DEFAULT_DETERMINISTIC_BUDGET = 100.0
@@ -886,8 +887,8 @@ def family_description(result: Dict[str, Any]) -> str:
         f"{s['solver_workers']} workers in deterministic interleaved mode, {s['time_limit_seconds_per_pass']:g} s "
         + (
             f"limit and a deterministic-time budget of {s['deterministic_time_budget_per_pass']:g} units per pass "
-            "(a pass that reaches the budget stops at the same point on every run, so FEASIBLE results are "
-            "reproducible too). "
+            "(where a pass stops then does not depend on machine speed, but with several search workers a "
+            "FEASIBLE result can still differ slightly between runs; OPTIMAL results do not). "
             if s.get("deterministic_time_budget_per_pass") else "limit per pass. "
         )
         + f"Optimiser status: {status_text}"
@@ -1258,8 +1259,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     parser.add_argument("--time-limit", type=float, default=DEFAULT_TIME_LIMIT_SECONDS,
                         help="CP-SAT time limit per pass in seconds (results are reproducible only below it)")
     parser.add_argument("--deterministic-budget", type=float, default=DEFAULT_DETERMINISTIC_BUDGET,
-                        help="CP-SAT deterministic-time budget per pass (reproducible stop for passes that do not "
-                             f"prove optimality; default {DEFAULT_DETERMINISTIC_BUDGET:g})")
+                        help="CP-SAT deterministic-time budget per pass (a stop independent of machine speed for "
+                             f"passes that do not prove optimality; default {DEFAULT_DETERMINISTIC_BUDGET:g})")
     parser.add_argument("--slack", type=_slack_list, default=DEFAULT_SLACKS,
                         help="comma-separated IBPS work slack levels in %% for the trade-off table "
                              f"(0 to {MAX_WORK_SLACK_PCT:g}; 0 is always included; default "
@@ -1316,8 +1317,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     not_optimal = {k: v for k, v in result["optimiser_status_counts"].items() if k != "OPTIMAL"}
     if not_optimal:
         print(f"WARNING: not every optimiser run was proven optimal ({not_optimal}); those runs are "
-              "reproducible only if they stopped at the deterministic-time budget, not at the wall-clock "
-              "limit.", file=sys.stderr)
+              "not guaranteed to repeat exactly: with several search workers a pass that stops at the "
+              "deterministic-time budget can stop at a slightly different point on another run.", file=sys.stderr)
 
     if args.update_readme:
         update_readme(md_path.read_text(encoding="utf-8"))
