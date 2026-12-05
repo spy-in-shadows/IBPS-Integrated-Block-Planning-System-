@@ -178,8 +178,13 @@ def test_render_compares_flexible_with_the_strongest_trimmed_baseline():
     assert "| Solver status | greedy (no solver) | OPTIMAL | OPTIMAL |" in md
     assert "| How the passes stopped (pass 1 / pass 2) | – | optimal | optimal |" in md
     assert "| Block-hours (track possession) | 8.5 h | 12.0 h | 7.25 h |" in md
-    assert ("Against the strongest trimmed baseline (Global priority-first, 8.5 h), flexible IBPS uses 1.25 h less "
-            "track, scheduling 10 tasks against at most 10 for a baseline and 2 critical tasks against at most 2.") in md
+    assert ("Demo fixture: against the strongest trimmed baseline (Global priority-first, 8.5 h), flexible IBPS uses "
+            "1.25 h less track, scheduling 10 tasks against at most 10 for a baseline and 2 critical tasks against at "
+            "most 2.") in md
+    # The trimmed comparison leads; the saving over IBPS's own fixed windows comes after it.
+    assert md.index("Flexible timing is measured first against the trimmed baselines") < md.index(
+        "against the strongest trimmed baseline") < md.index(
+        "Against IBPS's own fixed-window plan, flexible timing possesses 4.75 h less track than fixed windows")
     assert ("Trimming alone takes the baselines from whole windows to Siloed departments 16.0 h to 9.0 h; "
             "Global priority-first 16.0 h to 8.5 h; Department round-robin 16.0 h to 8.75 h.") in md
     # Baselines are deterministic: no repeat line for them.

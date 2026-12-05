@@ -1484,10 +1484,49 @@ def render_flexible(results: List[Dict[str, Any]], add: Callable[[str], None]) -
         render_flexible_family(result, add)
 
 
+# Work KPIs listed in the flexible headline, after the track-time result.
+HEADLINE_WORK_KPIS = ("critical_tasks_done", "clubbed_blocks", "priority_fulfilled_pct", "deferred_risk_pct",
+                      "time_utilisation_pct")
+
+
+def flexible_headline(result: Dict[str, Any]) -> str:
+    """The lead of a flexible family: track time against the strongest trimmed baseline, then the work KPIs.
+
+    Every number comes from result["summary"]; the wording follows the sign (less / more track) and says when
+    the 95% interval of the block-hour change includes zero.
+    """
+    kpis = {k.key: k for k in KPIS}
+    e = result["summary"]["block_hours"]
+    d = e["difference"]
+    c = e["optimiser_vs_baseline"]
+    change = d["mean"]
+    text = (
+        f"Headline (means per scenario, IBPS with flexible timing against the strongest trimmed baseline): IBPS "
+        f"uses {_fmt(abs(change), 1)} h {'less' if change <= 0 else 'more'} track "
+        f"({_fmt(e['optimiser']['mean'], 1)} h against {_fmt(e['baseline']['mean'], 1)} h; 95% interval of the "
+        f"change {_interval(d, 1, signed=True)} h), with fewer block-hours in {c.get('better', 0)} scenarios, the "
+        f"same in {c.get('equal', 0)} and more in {c.get('worse', 0)}"
+    )
+    if d["p2_5"] <= 0 <= d["p97_5"]:
+        text += ": the interval includes zero, so the track-time difference from trimmed baselines is small"
+    text += ". Work KPIs, change (IBPS better / equal / worse): "
+    parts = []
+    for key in HEADLINE_WORK_KPIS:
+        kpi, w = kpis[key], result["summary"][key]
+        cw = w["optimiser_vs_baseline"]
+        parts.append(
+            f"{kpi.label.lower()} {_fmt(w['difference']['mean'], kpi.decimals, signed=True)} {_diff_unit(kpi)} "
+            f"({cw.get('better', 0)} / {cw.get('equal', 0)} / {cw.get('worse', 0)})"
+        )
+    return text + "; ".join(parts) + "."
+
+
 def render_flexible_family(result: Dict[str, Any], add: Callable[[str], None]) -> None:
     s, solver, trim = result["settings"], result["solver"], result["trimming"]
     n = s["scenarios"]
     add(f"##### {family_title(result)}")
+    add("")
+    add(flexible_headline(result))
     add("")
     status = ", ".join(f"{count} {name}" for name, count in solver["status_counts"].items())
     not_optimal = sum(c for name, c in solver["status_counts"].items() if name != "OPTIMAL")

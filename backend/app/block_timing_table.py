@@ -310,34 +310,42 @@ def render_markdown(result: Dict[str, Any]) -> str:
         add(f"| {name} | " + " | ".join(fn(runs[k][m]) for k, m in cols) + " |")
     add("")
     notes = []
+    if any(TRIMMED in runs[k] for k in runs):
+        # Flexible claims lead with the like-for-like comparison (baselines that also end a possession
+        # when their work is done); the saving over IBPS's own fixed-window plan comes after it.
+        notes.append(
+            "Flexible timing is measured first against the trimmed baselines; the 100-scenario version of that "
+            "comparison is [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above."
+        )
     for k in runs:
         fixed, flex = runs[k]["fixed"], runs[k]["flexible"]
         saved = fixed["block_hours"] - flex["block_hours"]
-        note = (
-            f"{labels[k]}: flexible timing possesses {_h(abs(saved))} h {'less' if saved >= 0 else 'more'} track than "
+        vs_fixed = (
+            f"flexible timing possesses {_h(abs(saved))} h {'less' if saved >= 0 else 'more'} track than "
             f"fixed windows ({_h(flex['block_hours'])} h against {_h(fixed['block_hours'])} h), with possessions of "
             f"{_h(flex['possession_hours_min'])} to {_h(flex['possession_hours_max'])} h; tasks scheduled "
             f"{flex['tasks_scheduled']} against {fixed['tasks_scheduled']}, critical tasks done "
             f"{flex['critical_tasks_done']} against {fixed['critical_tasks_done']}."
         )
-        if TRIMMED in runs[k]:
-            base = runs[k]["baselines"]
-            trim = base["strongest"]
-            diff = trim["block_hours"] - flex["block_hours"]
-            note += (
-                f" Against the strongest trimmed baseline ({BASELINE_NAMES[base['fewest_hours']]}, "
-                f"{_h(trim['block_hours'])} h), flexible IBPS uses {_h(abs(diff))} h "
-                f"{'less' if diff >= 0 else 'more'} track, scheduling {flex['tasks_scheduled']} tasks against at "
-                f"most {trim['tasks_scheduled']} for a baseline and {flex['critical_tasks_done']} critical tasks "
-                f"against at most {trim['critical_tasks_done']}. Trimming alone takes the baselines from whole "
-                "windows to "
-                + "; ".join(
-                    f"{BASELINE_NAMES[n]} {_h(b['whole_window_block_hours'])} h to {_h(b['block_hours'])} h"
-                    for n, b in base["each"].items()
-                )
-                + "."
+        if TRIMMED not in runs[k]:
+            notes.append(f"{labels[k]}: {vs_fixed}")
+            continue
+        base = runs[k]["baselines"]
+        trim = base["strongest"]
+        diff = trim["block_hours"] - flex["block_hours"]
+        notes.append(
+            f"{labels[k]}: against the strongest trimmed baseline ({BASELINE_NAMES[base['fewest_hours']]}, "
+            f"{_h(trim['block_hours'])} h), flexible IBPS uses {_h(abs(diff))} h "
+            f"{'less' if diff >= 0 else 'more'} track, scheduling {flex['tasks_scheduled']} tasks against at "
+            f"most {trim['tasks_scheduled']} for a baseline and {flex['critical_tasks_done']} critical tasks "
+            f"against at most {trim['critical_tasks_done']}. Trimming alone takes the baselines from whole "
+            "windows to "
+            + "; ".join(
+                f"{BASELINE_NAMES[n]} {_h(b['whole_window_block_hours'])} h to {_h(b['block_hours'])} h"
+                for n, b in base["each"].items()
             )
-        notes.append(note)
+            + f". Against IBPS's own fixed-window plan, {vs_fixed}"
+        )
     add(" ".join(notes))
     add("")
     same, varied = [], []
@@ -371,8 +379,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
     add(
         "The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and "
         "`tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section "
-        "matches `results/block_timing.md`. The 100-scenario comparison of flexible IBPS with trimmed baselines is "
-        "in [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above."
+        "matches `results/block_timing.md`."
     )
     return "\n".join(out) + "\n"
 

@@ -643,3 +643,38 @@ def test_committed_flexible_result_compares_with_trimmed_baselines():
     assert result["solver"] == benchmark.flexible_solver_summary(result["scenarios"])
     markdown = (out / "benchmark.md").read_text()
     assert f"#### {benchmark.FLEXIBLE_SECTION_TITLE}" in markdown
+
+
+def _headline_result(block_change, p2_5, p97_5, counts):
+    def entry(base, opt, diff, lo, hi, c):
+        return {"baseline": {"mean": base}, "optimiser": {"mean": opt},
+                "difference": {"mean": diff, "p2_5": lo, "p97_5": hi},
+                "optimiser_vs_baseline": dict(zip(("better", "equal", "worse"), c))}
+    summary = {k: entry(1.0, 1.0, 0.0, 0.0, 0.0, (0, 10, 0)) for k in benchmark.HEADLINE_WORK_KPIS}
+    summary["clubbed_blocks"] = entry(2.0, 5.0, 3.0, 1.0, 5.0, (9, 1, 0))
+    summary["block_hours"] = entry(30.0, 30.0 + block_change, block_change, p2_5, p97_5, counts)
+    return {"summary": summary}
+
+
+def test_flexible_headline_leads_with_track_time_then_work():
+    text = benchmark.flexible_headline(_headline_result(-0.6, -4.6, 3.1, (6, 1, 3)))
+    assert text.startswith("Headline (means per scenario, IBPS with flexible timing against the strongest "
+                           "trimmed baseline): IBPS uses 0.6 h less track (29.4 h against 30.0 h; 95% interval "
+                           "of the change -4.6 to +3.1 h), with fewer block-hours in 6 scenarios, the same in 1 "
+                           "and more in 3: the interval includes zero")
+    assert text.index("track") < text.index("Work KPIs")
+    assert "cross-department clubbed blocks +3.0 blocks (9 / 1 / 0)" in text
+
+
+def test_flexible_headline_says_more_track_and_drops_the_zero_note_when_the_interval_excludes_zero():
+    text = benchmark.flexible_headline(_headline_result(2.0, 0.5, 4.0, (1, 0, 9)))
+    assert "IBPS uses 2.0 h more track" in text and "more in 9" in text
+    assert "includes zero" not in text
+
+
+def test_committed_flexible_section_starts_with_the_headline():
+    out = benchmark.DEFAULT_OUTPUT_DIR
+    result = json.loads((out / benchmark.FLEXIBLE_RESULT_FILES["loose"]).read_text())
+    section = (out / "benchmark.md").read_text().split(f"#### {benchmark.FLEXIBLE_SECTION_TITLE}", 1)[1]
+    family = section.split(f"##### {benchmark.family_title(result)}\n\n", 1)[1]
+    assert family.startswith(benchmark.flexible_headline(result) + "\n")
