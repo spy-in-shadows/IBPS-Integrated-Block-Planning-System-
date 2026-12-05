@@ -6,20 +6,20 @@ The API's default profiles let the solver choose each block's start and length i
 |---|---:|---:|---:|---:|
 | Solver status | OPTIMAL | OPTIMAL | OPTIMAL | FEASIBLE |
 | How the passes stopped (pass 1 / pass 2) | optimal | optimal | optimal | budget |
-| Tasks scheduled | 28 | 28 | 142 | 183 |
+| Tasks scheduled | 28 | 28 | 142 | 185 |
 | Critical tasks done | 7 of 7 | 7 of 7 | 32 of 32 | 32 of 32 |
-| Blocks used | 9 | 9 | 36 | 59 |
-| Block-hours (track possession) | 36.0 h | 20.5 h | 144.0 h | 104.5 h |
-| Blocks shorter than 4 h | 0 of 9 | 9 of 9 | 0 of 36 | 58 of 59 |
-| Cross-department clubbed blocks | 5 | 5 | 24 | 30 |
-| Track availability | 87.84% | 93.07% | 80.33% | 85.72% |
-| Block time utilisation | 39.2% | 71.8% | 35.3% | 76.3% |
-| Priority score fulfilled | 96.5% | 96.5% | 71.0% | 91.5% |
+| Blocks used | 9 | 9 | 36 | 60 |
+| Block-hours (track possession) | 36.0 h | 20.5 h | 144.0 h | 107.75 h |
+| Blocks shorter than 4 h | 0 of 9 | 9 of 9 | 0 of 36 | 59 of 60 |
+| Cross-department clubbed blocks | 5 | 5 | 24 | 32 |
+| Track availability | 87.84% | 93.07% | 80.33% | 85.28% |
+| Block time utilisation | 39.2% | 71.8% | 35.3% | 74.6% |
+| Priority score fulfilled | 96.5% | 96.5% | 71.0% | 92.5% |
 | Train conflicts (lower-priority trains) | 0 | 0 | 0 | 0 |
-| Wall time (measured) | 3.2 s | 4.6 s | 21.2 s | 86.0 s |
+| Wall time (measured) | 2.9 s | 3.8 s | 18.6 s | 70.0 s |
 
-Demo fixture: flexible timing possesses 15.5 h less track than fixed windows (20.5 h against 36.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 28 against 28, critical tasks done 7 against 7. Full dataset: flexible timing possesses 39.5 h less track than fixed windows (104.5 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 183 against 142, critical tasks done 32 against 32.
+Demo fixture: flexible timing possesses 15.5 h less track than fixed windows (20.5 h against 36.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 28 against 28, critical tasks done 7 against 7. Full dataset: flexible timing possesses 36.25 h less track than fixed windows (107.75 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 185 against 142, critical tasks done 32 against 32.
 
-Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: tasks scheduled 183 to 185; block-hours 104.5 h to 105.25 h; clubbed blocks 30 to 31; track availability 85.62% to 85.72%; block time utilisation 75.6% to 76.3%; priority score fulfilled 91.5% to 92.5%.
+Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: block-hours 106.0 h to 107.75 h; clubbed blocks 31 to 32; track availability 85.28% to 85.52%; block time utilisation 74.6% to 75.8%.
 
 The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section matches `results/block_timing.md`.

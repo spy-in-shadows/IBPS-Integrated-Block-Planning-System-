@@ -32,18 +32,18 @@
         "time_utilisation_pct": 39.16,
         "priority_fulfilled_pct": 96.55,
         "train_conflicts": 0,
-        "wall_time_s": 3.216,
+        "wall_time_s": 2.942,
         "passes": {
           "primary": {
             "gap_pct": 0.0,
             "deterministic_time": 5.581935394196234,
-            "wall_time_s": 1.412528,
+            "wall_time_s": 1.3604200000000002,
             "stop": "optimal"
           },
           "possession": {
             "gap_pct": 0.0,
             "deterministic_time": 9.350404836537217,
-            "wall_time_s": 1.793447,
+            "wall_time_s": 1.5685980000000002,
             "stop": "optimal"
           }
         },
@@ -107,18 +107,18 @@
         "time_utilisation_pct": 71.76,
         "priority_fulfilled_pct": 96.55,
         "train_conflicts": 0,
-        "wall_time_s": 4.559,
+        "wall_time_s": 3.818,
         "passes": {
           "primary": {
             "gap_pct": 0.0,
             "deterministic_time": 9.646199610762606,
-            "wall_time_s": 1.9074330000000002,
+            "wall_time_s": 1.584812,
             "stop": "optimal"
           },
           "possession": {
             "gap_pct": 0.0,
-            "deterministic_time": 14.035259848840996,
-            "wall_time_s": 2.619377,
+            "deterministic_time": 14.035230750840993,
+            "wall_time_s": 2.2044330000000003,
             "stop": "optimal"
           }
         },
@@ -184,18 +184,18 @@
         "time_utilisation_pct": 35.32,
         "priority_fulfilled_pct": 71.0,
         "train_conflicts": 0,
-        "wall_time_s": 21.234,
+        "wall_time_s": 18.646,
         "passes": {
           "primary": {
             "gap_pct": 0.0,
             "deterministic_time": 21.609392964023385,
-            "wall_time_s": 9.641882,
+            "wall_time_s": 8.714989000000001,
             "stop": "optimal"
           },
           "possession": {
             "gap_pct": 0.0,
             "deterministic_time": 35.985799934197786,
-            "wall_time_s": 11.539689000000001,
+            "wall_time_s": 9.882626,
             "stop": "optimal"
           }
         },
@@ -246,43 +246,43 @@
       },
       "flexible": {
         "solver_status": "FEASIBLE",
-        "tasks_scheduled": 183,
+        "tasks_scheduled": 185,
         "critical_tasks_done": 32,
         "critical_tasks_total": 32,
-        "blocks_used": 59,
-        "block_hours": 104.5,
-        "blocks_shorter_than_4h": 58,
+        "blocks_used": 60,
+        "block_hours": 107.75,
+        "blocks_shorter_than_4h": 59,
         "possession_hours_min": 1.0,
         "possession_hours_max": 4.0,
-        "clubbed_blocks": 30,
-        "track_availability_pct": 85.72,
-        "time_utilisation_pct": 76.32,
-        "priority_fulfilled_pct": 91.5,
+        "clubbed_blocks": 32,
+        "track_availability_pct": 85.28,
+        "time_utilisation_pct": 74.63,
+        "priority_fulfilled_pct": 92.5,
         "train_conflicts": 0,
-        "wall_time_s": 86.031,
+        "wall_time_s": 69.995,
         "passes": {
           "primary": {
-            "gap_pct": 0.7301,
-            "deterministic_time": 101.59791081119677,
-            "wall_time_s": 40.070907000000005,
+            "gap_pct": 0.4344,
+            "deterministic_time": 101.47681507435651,
+            "wall_time_s": 30.791368000000002,
             "stop": "budget"
           },
           "possession": {
-            "gap_pct": 19.2344,
-            "deterministic_time": 103.24856702043854,
-            "wall_time_s": 45.808821,
+            "gap_pct": 19.3349,
+            "deterministic_time": 101.69959719497832,
+            "wall_time_s": 39.065999000000005,
             "stop": "budget"
           }
         },
         "repeats": [
           {
-            "tasks_scheduled": 183,
+            "tasks_scheduled": 185,
             "critical_tasks_done": 32,
-            "block_hours": 104.5,
-            "clubbed_blocks": 30,
-            "track_availability_pct": 85.72,
-            "time_utilisation_pct": 76.32,
-            "priority_fulfilled_pct": 91.5,
+            "block_hours": 107.75,
+            "clubbed_blocks": 32,
+            "track_availability_pct": 85.28,
+            "time_utilisation_pct": 74.63,
+            "priority_fulfilled_pct": 92.5,
             "solver_status": "FEASIBLE",
             "stops": [
               "budget",
@@ -292,10 +292,10 @@
           {
             "tasks_scheduled": 185,
             "critical_tasks_done": 32,
-            "block_hours": 104.75,
+            "block_hours": 106.0,
             "clubbed_blocks": 31,
-            "track_availability_pct": 85.69,
-            "time_utilisation_pct": 75.57,
+            "track_availability_pct": 85.52,
+            "time_utilisation_pct": 75.75,
             "priority_fulfilled_pct": 92.5,
             "solver_status": "FEASIBLE",
             "stops": [
@@ -304,13 +304,13 @@
             ]
           },
           {
-            "tasks_scheduled": 184,
+            "tasks_scheduled": 185,
             "critical_tasks_done": 32,
-            "block_hours": 105.25,
+            "block_hours": 106.0,
             "clubbed_blocks": 31,
-            "track_availability_pct": 85.62,
-            "time_utilisation_pct": 75.62,
-            "priority_fulfilled_pct": 92.0,
+            "track_availability_pct": 85.52,
+            "time_utilisation_pct": 75.75,
+            "priority_fulfilled_pct": 92.5,
             "solver_status": "FEASIBLE",
             "stops": [
               "budget",
@@ -321,5 +321,5 @@
       }
     }
   },
-  "total_runtime_s": 344.69
+  "total_runtime_s": 294.46
 }
