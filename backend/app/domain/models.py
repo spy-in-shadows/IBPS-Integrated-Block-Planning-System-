@@ -244,11 +244,12 @@ class BlockPlan(BaseModel):
     block_timing: str = Field(
         default="fixed",
         description="'fixed' = every used block is possessed for its whole window; "
-        "'flexible' = the optimiser chose each used block's start and length (see block_windows)",
+        "'flexible' = the optimiser chose each used block's start and length (see block_windows); "
+        "'trimmed' = a greedy baseline whose used blocks are possessed only around their tasks (see block_windows)",
     )
     block_windows: Dict[str, ChosenBlockWindow] = Field(
         default_factory=dict,
-        description="block_id -> possession chosen inside that block window (flexible plans only). "
+        description="block_id -> possession chosen inside that block window (flexible and trimmed plans only). "
         "A used block without an entry is possessed for its whole window",
     )
     work_slack_pct: float = Field(

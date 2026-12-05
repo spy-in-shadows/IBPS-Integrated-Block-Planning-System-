@@ -382,6 +382,11 @@ export interface PlanComparisonResponse {
   comparisons: MetricDetail[];
   /** Every baseline strategy compared, in tie-break order. */
   baselines: BaselineSummary[];
+  /**
+   * 'trimmed' when the optimized plan has flexible block timing: each baseline block is then possessed only
+   * from its first task start to its last task end (15-minute grid, at least 1 h, inside a traffic gap).
+   */
+  baseline_possessions?: 'whole_window' | 'trimmed';
   /** Fewest block hours of any baseline minus optimized total block hours (positive = IBPS uses fewer). */
   possession_hours_saved: number;
   human_in_the_loop_positioning: string;

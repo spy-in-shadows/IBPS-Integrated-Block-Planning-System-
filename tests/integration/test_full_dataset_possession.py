@@ -6,6 +6,12 @@ synthetic dataset and checks the acceptance claims: fewer block-hours than the
 baseline, more critical tasks cleared, more same-section clubbed blocks, and the
 whole run inside the solver's configured time budget.
 
+The optimizer runs the API default (flexible block timing) and the baseline here keeps
+every used block for its whole window, so the block-hour check guards the possession pass;
+it is not a claim about the saving from flexible timing. That saving is only claimed
+against baselines with trimmed possessions (P27), in results/block_timing.md and the
+"Flexible timing (trimmed baselines)" section of results/benchmark.md.
+
 Bounded by the two CP-SAT time limits (30 s + 30 s by default) plus model building. Deselect with `pytest -m "not slow"`.
 """
 

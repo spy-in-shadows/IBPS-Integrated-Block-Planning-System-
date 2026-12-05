@@ -116,3 +116,36 @@ def test_csv_export_has_the_chosen_possession(client):
         window = plan["block_windows"][row[block_col]]
         assert row[start_col] == window["start_time"].replace("T", " ")[:16]
         assert row[end_col] == window["end_time"].replace("T", " ")[:16]
+
+
+def test_comparison_uses_trimmed_baselines_for_a_flexible_plan(client):
+    """P27: a flexible plan's possession saving is claimed only against baselines that also end a
+    possession when their work is done (trimmed possessions); a fixed-window plan is compared with
+    whole-window baselines, as in the benchmark's main tables."""
+    client.post("/api/plans/baseline?horizon=WEEKLY")
+
+    _optimize(client, "fixed_windows")
+    whole = client.get("/api/plans/comparison").json()
+    assert whole["baseline_possessions"] == "whole_window"
+    whole_hours = {b["strategy"]: b["total_block_hours"] for b in whole["baselines"]}
+
+    _optimize(client, "balanced")
+    data = client.get("/api/plans/comparison").json()
+    assert data["baseline_possessions"] == "trimmed"
+    trimmed_hours = {b["strategy"]: b["total_block_hours"] for b in data["baselines"]}
+    assert set(trimmed_hours) == set(whole_hours)
+    for name, hours in trimmed_hours.items():
+        assert hours < whole_hours[name], name  # every baseline block ends with its work
+    # The stored (siloed) baseline is reported trimmed too, and the saving is against the trimmed ones.
+    assert data["baseline_metrics"]["total_block_hours"] == trimmed_hours["siloed"]
+    saved = min(trimmed_hours.values()) - data["optimized_metrics"]["total_block_hours"]
+    assert data["possession_hours_saved"] == pytest.approx(saved)
+    row = next(c for c in data["comparisons"] if c["metric_name"] == "total_block_hours")
+    assert row["baseline_value"] == min(trimmed_hours.values())
+    # Trimming changes possession only: the baselines do the same work.
+    for b_whole, b_trim in zip(whole["baselines"], data["baselines"]):
+        assert b_trim["scheduled_tasks_count"] == b_whole["scheduled_tasks_count"]
+
+    # The dashboard's baseline possession hours follow the same rule.
+    dash = client.get("/api/dashboard").json()
+    assert dash["blocks"]["total_possession_hours_baseline"] == trimmed_hours["siloed"]

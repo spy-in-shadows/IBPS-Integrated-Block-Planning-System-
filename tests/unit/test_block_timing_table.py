@@ -44,8 +44,8 @@ def test_committed_table_covers_both_datasets_and_modes_with_repeats(committed):
     assert s["time_limit_seconds_per_pass"] == bt.DEFAULT_TIME_LIMIT_SECONDS
     assert s["solver_workers"] == bt.DEFAULT_WORKERS and s["repeats"] == bt.REPEATS
     for runs in committed["runs"].values():
-        assert set(runs) == set(bt.MODES)
-        for r in runs.values():
+        assert set(runs) == {*bt.MODES, bt.TRIMMED, "baselines"}
+        for r in (runs[m] for m in bt.MODES):
             assert len(r["repeats"]) == bt.REPEATS
             first = r["repeats"][0]
             assert all(first[k] == r[k] for k in bt.SPREAD_KEYS)
@@ -54,6 +54,38 @@ def test_committed_table_covers_both_datasets_and_modes_with_repeats(committed):
             assert r["blocks_shorter_than_4h"] <= r["blocks_used"]
         assert runs["flexible"]["block_hours"] <= runs["fixed"]["block_hours"]
         assert runs["flexible"]["critical_tasks_done"] >= runs["fixed"]["critical_tasks_done"]
+
+
+def test_committed_trimmed_baselines_match_a_fresh_greedy_run(committed):
+    """P27: the trimmed-baseline column is the greedy baselines (deterministic, no solver) with
+    trimmed possessions; every baseline block keeps a trimmed possession (none kept whole), and
+    trimming never adds block-hours."""
+    s = committed["settings"]
+    config = bt.benchmark_config(s["solver_workers"], s["time_limit_seconds_per_pass"],
+                                 s["deterministic_time_budget_per_pass"])
+    for key, (label, data) in bt.datasets().items():
+        fresh = bt.trimmed_baselines(data, config)
+        stored = committed["runs"][key]["baselines"]
+        assert fresh["fewest_hours"] == stored["fewest_hours"]
+        for name, b in stored["each"].items():
+            f = fresh["each"][name]
+            assert {k: v for k, v in f.items() if k != "wall_time_s"} == {
+                k: v for k, v in b.items() if k != "wall_time_s"}, (key, name)
+            assert b["trimmed_fallback_blocks"] == 0
+            assert b["block_hours"] <= b["whole_window_block_hours"]
+            assert b["possession_hours_min"] >= 1.0
+        assert committed["runs"][key][bt.TRIMMED]["block_hours"] == min(
+            b["block_hours"] for b in stored["each"].values())
+
+
+def test_strongest_trimmed_baseline_is_the_best_per_row():
+    tasks, blocks, trains, goods = bt.datasets()["demo_fixture"][1]
+    out = bt.trimmed_baselines((tasks, blocks, trains, goods), bt.benchmark_config(8, 120.0, 100.0))
+    each = out["each"].values()
+    for key, higher in bt.STRONGEST_KEYS.items():
+        values = [b[key] for b in each]
+        assert out["strongest"][key] == (max(values) if higher else min(values)), key
+    assert out["strongest"]["blocks_used"] == out["each"][out["fewest_hours"]]["blocks_used"]
 
 
 def test_committed_demo_fixture_columns_match_a_fresh_solve(committed):
@@ -115,13 +147,50 @@ def _result():
 
 def test_render_reports_identical_repeats_and_savings():
     md = bt.render_markdown(_result())
-    assert "| | Demo fixture: fixed | Demo fixture: flexible |" in md
+    assert "| | Demo fixture: IBPS fixed | Demo fixture: IBPS flexible |" in md
     assert "| Block-hours (track possession) | 12.0 h | 7.25 h |" in md
     assert "| Blocks shorter than 4 h | 0 of 3 | 3 of 3 |" in md
     assert "flexible timing possesses 4.75 h less track than fixed windows (7.25 h against 12.0 h)" in md
     assert "possessions of 1.0 to 3.5 h" in md
     assert "Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible." in md
     assert "All data is synthetic." in md
+
+
+def _with_trimmed(result):
+    each = {
+        "siloed": _run(block_hours=9.0, tasks_scheduled=9, critical_tasks_done=1, whole_window_block_hours=16.0),
+        "priority_first": _run(block_hours=8.5, tasks_scheduled=8, critical_tasks_done=2, whole_window_block_hours=16.0),
+        "round_robin": _run(block_hours=8.75, tasks_scheduled=10, critical_tasks_done=1, whole_window_block_hours=16.0),
+    }
+    for b in each.values():
+        b.pop("passes"), b.pop("repeats")
+    strongest = dict(each["priority_first"], solver_status="greedy", tasks_scheduled=10)
+    run = result["runs"]["demo_fixture"]
+    run[bt.TRIMMED] = strongest
+    run["baselines"] = {"each": each, "fewest_hours": "priority_first", "strongest": strongest}
+    return result
+
+
+def test_render_compares_flexible_with_the_strongest_trimmed_baseline():
+    md = bt.render_markdown(_with_trimmed(_result()))
+    assert ("| | Demo fixture: strongest trimmed baseline | Demo fixture: IBPS fixed "
+            "| Demo fixture: IBPS flexible |") in md
+    assert "| Solver status | greedy (no solver) | OPTIMAL | OPTIMAL |" in md
+    assert "| How the passes stopped (pass 1 / pass 2) | – | optimal | optimal |" in md
+    assert "| Block-hours (track possession) | 8.5 h | 12.0 h | 7.25 h |" in md
+    assert ("Against the strongest trimmed baseline (Global priority-first, 8.5 h), flexible IBPS uses 1.25 h less "
+            "track, scheduling 10 tasks against at most 10 for a baseline and 2 critical tasks against at most 2.") in md
+    assert ("Trimming alone takes the baselines from whole windows to Siloed departments 16.0 h to 9.0 h; "
+            "Global priority-first 16.0 h to 8.5 h; Department round-robin 16.0 h to 8.75 h.") in md
+    # Baselines are deterministic: no repeat line for them.
+    assert "trimmed_baseline" not in md
+
+
+def test_render_says_more_track_when_flexible_ibps_uses_more_than_a_trimmed_baseline():
+    result = _with_trimmed(_result())
+    result["runs"]["demo_fixture"]["flexible"]["block_hours"] = 9.5
+    md = bt.render_markdown(result)
+    assert "flexible IBPS uses 1.0 h more track" in md
 
 
 def test_render_gives_the_range_when_repeats_differ():

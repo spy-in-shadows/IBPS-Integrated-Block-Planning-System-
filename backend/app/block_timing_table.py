@@ -7,7 +7,12 @@ Flexible block timing vs fixed windows (P26a): the README table, generated.
 Solves the demo fixture and the 200-task full dataset (seed 42) with the same optimiser,
 the same weights and the benchmark's solver settings (app.benchmark.benchmark_config: 8
 workers, deterministic interleaved search, a deterministic-time budget per pass and a
-wall-clock limit per pass), once with block_timing="fixed" and once with "flexible".
+wall-clock limit per pass), once with block_timing="fixed" and once with "flexible". Beside them it runs the three
+greedy baselines with trimmed possessions (P27, app.optimization.baseline.trim_possessions:
+each used block possessed from its first task start to its last task end, on the 15-minute
+grid, at least 1 h, inside a traffic gap), because a flexible possession saving is only
+claimed against baselines that also end a possession when their work is done. Tasks are
+scored with the priority engine first, as in app.benchmark.
 Writes results/block_timing.json and results/block_timing.md; --update-readme replaces the
 text between BLOCK_TIMING_START and BLOCK_TIMING_END in README.md with block_timing.md.
 --render-only re-renders the markdown (and README) from the JSON without solving.
@@ -32,16 +37,21 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.benchmark import (
+    BASELINE_NAMES,
+    BUDGET_REACHED_SHARE,
     DEFAULT_DETERMINISTIC_BUDGET,
     DEFAULT_OUTPUT_DIR,
     DEFAULT_TIME_LIMIT_SECONDS,
     DEFAULT_WORKERS,
     README_PATH,
     benchmark_config,
+    pass_stop,
 )
 from app.data.generator import generate_full_synthetic_dataset, get_demo_fixture_data
 from app.metrics.evaluator import MetricsEvaluator
+from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler, trim_possessions
 from app.optimization.optimizer import BlockPlanOptimizer
+from app.scoring.priority_engine import PriorityEngine
 
 RESULT_FILE = "block_timing.json"
 MARKDOWN_FILE = "block_timing.md"
@@ -50,9 +60,13 @@ README_END = "<!-- BLOCK_TIMING:END -->"
 FULL_DATASET_SEED = 42
 MODES = ("fixed", "flexible")
 SHORT_BLOCK_HOURS = 4.0
-# A pass whose deterministic time reaches this share of the budget stopped at the budget
-# (CP-SAT checks the limit between work units, so it can end a hair below or above it).
-BUDGET_REACHED_SHARE = 0.99
+TRIMMED = "trimmed_baseline"
+# Per-KPI direction for picking the strongest trimmed baseline (True = higher is better).
+STRONGEST_KEYS = {
+    "tasks_scheduled": True, "critical_tasks_done": True, "block_hours": False, "clubbed_blocks": True,
+    "track_availability_pct": True, "time_utilisation_pct": True, "priority_fulfilled_pct": True,
+    "train_conflicts": False, "wall_time_s": False,
+}
 # Solves per column (the first is the table value; the section reports the range).
 REPEATS = 3
 # KPIs whose spread over the repeated solves the section reports.
@@ -60,23 +74,73 @@ SPREAD_KEYS = ("tasks_scheduled", "critical_tasks_done", "block_hours", "clubbed
                "track_availability_pct", "time_utilisation_pct", "priority_fulfilled_pct")
 
 
+def _scored(tasks):
+    """Copies of the tasks with priority scores (the evaluator's priority KPI needs them)."""
+    scored = [t.model_copy(deep=True) for t in tasks]
+    PriorityEngine().score_all(scored)
+    return scored
+
+
 def datasets() -> Dict[str, Tuple[str, tuple]]:
-    """key -> (label, (tasks, blocks, trains, goods)), in table order."""
+    """key -> (label, (tasks, blocks, trains, goods)), in table order. Tasks are scored."""
     tasks, blocks, trains, goods, _ = get_demo_fixture_data()
     full = generate_full_synthetic_dataset(seed=FULL_DATASET_SEED)
     return {
-        "demo_fixture": ("Demo fixture", (tasks, blocks, trains, goods)),
-        "full_dataset": ("Full dataset", tuple(full[:4])),
+        "demo_fixture": ("Demo fixture", (_scored(tasks), blocks, trains, goods)),
+        "full_dataset": ("Full dataset", (_scored(full[0]), *full[1:4])),
     }
 
 
-def pass_stop(status_optimal: bool, deterministic_time: Optional[float], budget: Optional[float]) -> str:
-    """How one CP-SAT pass ended: optimal, budget (reproducible) or time limit."""
-    if status_optimal:
-        return "optimal"
-    if deterministic_time is not None and budget is not None and deterministic_time >= BUDGET_REACHED_SHARE * budget:
-        return "budget"
-    return "time limit"
+def _plan_values(plan, metrics, lengths: Dict[str, float], wall: float) -> Dict[str, Any]:
+    return {
+        "tasks_scheduled": metrics.scheduled_tasks_count,
+        "critical_tasks_done": metrics.critical_tasks_completed,
+        "critical_tasks_total": metrics.total_critical_tasks,
+        "blocks_used": len(plan.blocks_used),
+        "block_hours": round(metrics.total_block_hours, 4),
+        "blocks_shorter_than_4h": sum(1 for h in lengths.values() if h < SHORT_BLOCK_HOURS),
+        "possession_hours_min": round(min(lengths.values()), 4) if lengths else None,
+        "possession_hours_max": round(max(lengths.values()), 4) if lengths else None,
+        "clubbed_blocks": metrics.multi_department_clubbed_blocks_count,
+        "track_availability_pct": round(metrics.track_availability_pct, 4),
+        "time_utilisation_pct": round(metrics.average_time_utilization_pct, 4),
+        "priority_fulfilled_pct": round(metrics.priority_score_completion_pct, 4),
+        "train_conflicts": metrics.train_conflicts_count,
+        "wall_time_s": round(wall, 3),
+    }
+
+
+def trimmed_baselines(data: tuple, config) -> Dict[str, Any]:
+    """The three greedy baselines with trimmed possessions, and the strongest value per KPI.
+
+    "strongest" holds, per row of the table, the best of the three trimmed baselines (as in
+    the benchmark); the counts that are not KPIs (blocks used, blocks shorter than 4 h,
+    possession lengths) come from the baseline with the fewest block-hours, named in
+    "fewest_hours".
+    """
+    tasks, blocks, trains, goods = data
+    evaluator = MetricsEvaluator(tasks, blocks, trains, goods)
+    each: Dict[str, Dict[str, Any]] = {}
+    for strategy in BASELINE_STRATEGIES:
+        started = time.perf_counter()
+        whole = BaselineScheduler(tasks, blocks, trains, goods, strategy=strategy).solve()
+        trimmed = trim_possessions(whole, blocks, trains, config.block_timing)
+        wall = time.perf_counter() - started
+        whole_hours = evaluator.evaluate_plan(whole).total_block_hours
+        metrics = evaluator.evaluate_plan(trimmed)
+        lengths = {b: w.duration_hours for b, w in trimmed.block_windows.items()}
+        each[strategy] = {
+            **_plan_values(trimmed, metrics, lengths, wall),
+            "whole_window_block_hours": round(whole_hours, 4),
+            "trimmed_fallback_blocks": int(trimmed.objective_breakdown["trimmed_fallback_blocks"]),
+        }
+    fewest = min(BASELINE_STRATEGIES, key=lambda n: (each[n]["block_hours"], BASELINE_STRATEGIES.index(n)))
+    strongest = dict(each[fewest])
+    for key, higher in STRONGEST_KEYS.items():
+        values = [each[n][key] for n in BASELINE_STRATEGIES]
+        strongest[key] = max(values) if higher else min(values)
+    strongest["solver_status"] = "greedy"
+    return {"each": each, "fewest_hours": fewest, "strongest": strongest}
 
 
 def solve_one(data: tuple, mode: str, workers: int, time_limit: float, budget: float) -> Dict[str, Any]:
@@ -98,20 +162,7 @@ def solve_one(data: tuple, mode: str, workers: int, time_limit: float, budget: f
     pass2_gap = breakdown.get("possession_pass_gap_pct")
     return {
         "solver_status": plan.solver_status.value,
-        "tasks_scheduled": metrics.scheduled_tasks_count,
-        "critical_tasks_done": metrics.critical_tasks_completed,
-        "critical_tasks_total": metrics.total_critical_tasks,
-        "blocks_used": len(plan.blocks_used),
-        "block_hours": round(metrics.total_block_hours, 4),
-        "blocks_shorter_than_4h": sum(1 for h in lengths.values() if h < SHORT_BLOCK_HOURS),
-        "possession_hours_min": round(min(lengths.values()), 4) if lengths else None,
-        "possession_hours_max": round(max(lengths.values()), 4) if lengths else None,
-        "clubbed_blocks": metrics.multi_department_clubbed_blocks_count,
-        "track_availability_pct": round(metrics.track_availability_pct, 4),
-        "time_utilisation_pct": round(metrics.average_time_utilization_pct, 4),
-        "priority_fulfilled_pct": round(metrics.priority_score_completion_pct, 4),
-        "train_conflicts": metrics.train_conflicts_count,
-        "wall_time_s": round(wall, 3),
+        **_plan_values(plan, metrics, lengths, wall),
         "passes": {
             "primary": {
                 "gap_pct": pass1_gap,
@@ -143,6 +194,13 @@ def run(workers: int = DEFAULT_WORKERS, time_limit: float = DEFAULT_TIME_LIMIT_S
             continue
         labels[key] = label
         runs[key] = {}
+        baselines = trimmed_baselines(data, benchmark_config(workers, time_limit, budget))
+        runs[key][TRIMMED] = baselines["strongest"]
+        runs[key]["baselines"] = baselines
+        if progress:
+            progress(f"{label}, trimmed baselines: " + ", ".join(
+                f"{n} {_h(b['whole_window_block_hours'])} -> {_h(b['block_hours'])} h"
+                for n, b in baselines["each"].items()))
         for mode in MODES:
             r = solve_one(data, mode, workers, time_limit, budget)
             runs[key][mode] = r
@@ -187,12 +245,14 @@ def _h(x: float) -> str:
 
 
 def _stop_text(r: Dict[str, Any]) -> str:
+    if "passes" not in r:
+        return "–"
     p1, p2 = r["passes"]["primary"]["stop"], r["passes"]["possession"]["stop"]
     return p1 if p1 == p2 else f"{p1} / {p2}"
 
 
 ROWS: List[Tuple[str, Any]] = [
-    ("Solver status", lambda r: r["solver_status"]),
+    ("Solver status", lambda r: "greedy (no solver)" if r["solver_status"] == "greedy" else r["solver_status"]),
     ("How the passes stopped (pass 1 / pass 2)", _stop_text),
     ("Tasks scheduled", lambda r: str(r["tasks_scheduled"])),
     ("Critical tasks done", lambda r: f"{r['critical_tasks_done']} of {r['critical_tasks_total']}"),
@@ -208,6 +268,14 @@ ROWS: List[Tuple[str, Any]] = [
 ]
 
 
+COLUMN_NAMES = {TRIMMED: "strongest trimmed baseline", "fixed": "IBPS fixed", "flexible": "IBPS flexible"}
+
+
+def columns(runs: Dict[str, Any]) -> List[Tuple[str, str]]:
+    """(dataset, column) pairs in table order; results from before P27 have no baseline column."""
+    return [(k, m) for k in runs for m in ((TRIMMED,) if TRIMMED in runs[k] else ()) + MODES]
+
+
 def render_markdown(result: Dict[str, Any]) -> str:
     s, runs, labels = result["settings"], result["runs"], result["labels"]
     out: List[str] = []
@@ -221,16 +289,22 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"settings: {s['solver_workers']} workers in deterministic interleaved mode, a deterministic-time budget of "
         f"{s['deterministic_time_budget_per_pass']:g} units and a {s['time_limit_seconds_per_pass']:g} s limit per "
         f"pass. The full dataset is `generate_full_synthetic_dataset(seed={s['full_dataset_seed']})`. "
+        "A flexible possession ends when its work is done, so its saving is compared with baselines that do the same: "
+        "\"strongest trimmed baseline\" is the best of the three greedy baselines on each row, each placing its tasks "
+        "as usual and then possessing every used block only from its first task start to its last task end, on the "
+        "15-minute grid, at least 1 h, inside a traffic gap (`trim_possessions`); blocks used, blocks shorter than "
+        "4 h and possession lengths are those of the baseline with the fewest block-hours. "
         "\"How the passes stopped\": optimal = proven optimal; budget = used the whole deterministic budget; "
-        "time limit = stopped by the wall clock. Each column is solved "
+        "time limit = stopped by the wall clock. Each IBPS column is solved "
         f"{s.get('repeats', 1)} times, because a column that is not proven optimal can differ between runs (with "
         "several search workers even a budget stop is not guaranteed to repeat) and a proven optimum can be one "
-        "of several equally good plans; the table shows the first run and the range follows it. The API itself uses its own per-pass limits (see [Solver Settings and "
-        "Reporting](#solver-settings-and-reporting)), so a live solve of the full dataset can differ from this table."
+        "of several equally good plans; the table shows the first run and the range follows it. The API itself uses "
+        "its own per-pass limits (see [Solver Settings and Reporting](#solver-settings-and-reporting)), so a live "
+        "solve of the full dataset can differ from this table."
     )
     add("")
-    cols = [(k, m) for k in runs for m in MODES]
-    add("| | " + " | ".join(f"{labels[k]}: {m}" for k, m in cols) + " |")
+    cols = columns(runs)
+    add("| | " + " | ".join(f"{labels[k]}: {COLUMN_NAMES[m]}" for k, m in cols) + " |")
     add("|---|" + "---:|" * len(cols))
     for name, fn in ROWS:
         add(f"| {name} | " + " | ".join(fn(runs[k][m]) for k, m in cols) + " |")
@@ -239,13 +313,31 @@ def render_markdown(result: Dict[str, Any]) -> str:
     for k in runs:
         fixed, flex = runs[k]["fixed"], runs[k]["flexible"]
         saved = fixed["block_hours"] - flex["block_hours"]
-        notes.append(
+        note = (
             f"{labels[k]}: flexible timing possesses {_h(abs(saved))} h {'less' if saved >= 0 else 'more'} track than "
             f"fixed windows ({_h(flex['block_hours'])} h against {_h(fixed['block_hours'])} h), with possessions of "
             f"{_h(flex['possession_hours_min'])} to {_h(flex['possession_hours_max'])} h; tasks scheduled "
             f"{flex['tasks_scheduled']} against {fixed['tasks_scheduled']}, critical tasks done "
             f"{flex['critical_tasks_done']} against {fixed['critical_tasks_done']}."
         )
+        if TRIMMED in runs[k]:
+            base = runs[k]["baselines"]
+            trim = base["strongest"]
+            diff = trim["block_hours"] - flex["block_hours"]
+            note += (
+                f" Against the strongest trimmed baseline ({BASELINE_NAMES[base['fewest_hours']]}, "
+                f"{_h(trim['block_hours'])} h), flexible IBPS uses {_h(abs(diff))} h "
+                f"{'less' if diff >= 0 else 'more'} track, scheduling {flex['tasks_scheduled']} tasks against at "
+                f"most {trim['tasks_scheduled']} for a baseline and {flex['critical_tasks_done']} critical tasks "
+                f"against at most {trim['critical_tasks_done']}. Trimming alone takes the baselines from whole "
+                "windows to "
+                + "; ".join(
+                    f"{BASELINE_NAMES[n]} {_h(b['whole_window_block_hours'])} h to {_h(b['block_hours'])} h"
+                    for n, b in base["each"].items()
+                )
+                + "."
+            )
+        notes.append(note)
     add(" ".join(notes))
     add("")
     same, varied = [], []
@@ -279,7 +371,8 @@ def render_markdown(result: Dict[str, Any]) -> str:
     add(
         "The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and "
         "`tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section "
-        "matches `results/block_timing.md`."
+        "matches `results/block_timing.md`. The 100-scenario comparison of flexible IBPS with trimmed baselines is "
+        "in [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above."
     )
     return "\n".join(out) + "\n"
 
