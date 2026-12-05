@@ -187,6 +187,8 @@ The tables above run the fixed-window model, where every used block is possessed
 
 ##### Loose scenarios: 100 seeded three-day scenarios
 
+Headline (means per scenario, IBPS with flexible timing against the strongest trimmed baseline): IBPS uses 0.6 h less track (33.2 h against 33.7 h; 95% interval of the change -4.6 to +3.1 h), with fewer block-hours in 58 scenarios, the same in 3 and more in 39: the interval includes zero, so the track-time difference from trimmed baselines is small. Work KPIs, change (IBPS better / equal / worse): critical tasks done 0.0 tasks (0 / 100 / 0); cross-department clubbed blocks +3.5 blocks (97 / 3 / 0); priority score fulfilled +3.7 pts (97 / 3 / 0); deferred maintenance risk -2.3 pts (97 / 3 / 0); block time utilisation +7.5 pts (100 / 0 / 0).
+
 The same 100 scenarios (same seeds) as the loose family above. Optimiser status: 89 FEASIBLE, 11 OPTIMAL. How pass 1 (weighted objective) stopped: optimal 98, budget 2, time limit 0; pass 2 (possession hours) stopped: optimal 11, budget 89, time limit 0. Optimality gap, pass 1: mean 0.01%, largest 0.52% (over 100 runs); pass 2: mean 1.59%, largest 23.06% (over 100 runs) (proven optimal passes count as 0%). 89 of 100 runs are not proven optimal: IBPS might do better with a larger budget, and with several search workers a run that stops at the budget is not guaranteed to stop at the same plan every time. Baseline blocks whose tasks fit in no traffic gap (kept whole): 0.
 
 | KPI | Strongest trimmed baseline mean | Strongest trimmed baseline median | Strongest trimmed baseline 95% interval | IBPS flexible mean | IBPS flexible median | IBPS flexible 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
