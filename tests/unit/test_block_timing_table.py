@@ -57,8 +57,12 @@ def test_committed_table_covers_both_datasets_and_modes_with_repeats(committed):
 
 
 def test_committed_demo_fixture_columns_match_a_fresh_solve(committed):
-    """The demo fixture is solved to proven optimality in both modes, so a fresh solve with the
-    same settings gives the same KPIs (wall time aside)."""
+    """The demo fixture is solved to proven optimality in both passes and both modes, so a fresh
+    solve with the same settings reaches the same pass-2 optimum: the same block-hours (at 0% work
+    slack pass 2 minimises possession time among the best pass-1 plans). A proven optimum can be
+    one of several equally good plans, so KPIs outside the objective (utilisation, for example)
+    may differ between machines: CI gave 69.99% against a committed 71.76% for the flexible
+    fixture with identical block-hours. Those are not asserted here (decided in P26a)."""
     label, data = bt.datasets()["demo_fixture"]
     s = committed["settings"]
     for mode in bt.MODES:
@@ -66,8 +70,9 @@ def test_committed_demo_fixture_columns_match_a_fresh_solve(committed):
                              s["deterministic_time_budget_per_pass"])
         stored = committed["runs"]["demo_fixture"][mode]
         assert fresh["solver_status"] == stored["solver_status"] == "OPTIMAL"
-        for key in (*bt.SPREAD_KEYS, "blocks_used", "blocks_shorter_than_4h", "train_conflicts"):
-            assert fresh[key] == stored[key], (mode, key)
+        assert fresh["passes"]["primary"]["stop"] == fresh["passes"]["possession"]["stop"] == "optimal", mode
+        assert fresh["block_hours"] == stored["block_hours"], mode
+        assert fresh["train_conflicts"] == stored["train_conflicts"] == 0, mode
 
 
 def test_pass_stop():
