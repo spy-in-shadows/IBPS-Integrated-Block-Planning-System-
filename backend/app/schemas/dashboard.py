@@ -26,7 +26,7 @@ class BlockDashboardSummary(BaseModel):
     available: int = Field(..., description="Total available track possession windows")
     used_baseline: int = Field(..., description="Block windows activated by baseline")
     used_optimized: int = Field(..., description="Block windows activated by CP-SAT")
-    total_possession_hours_baseline: float = Field(..., description="Total closure hours in baseline")
+    total_possession_hours_baseline: float = Field(..., description="Total closure hours in the stored (siloed) baseline; trimmed to its tasks when the optimized plan has flexible block timing")
     total_possession_hours_optimized: float = Field(..., description="Total closure hours in CP-SAT")
 
 

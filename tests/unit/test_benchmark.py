@@ -318,12 +318,13 @@ def test_update_readme_replaces_only_the_generated_block(tmp_path):
 
 def test_committed_markdown_is_generated_from_committed_json():
     results = benchmark.load_results(benchmark.DEFAULT_OUTPUT_DIR)
-    assert set(results) == {"loose", "tight"}  # P26: both families are committed
+    # P26: both families are committed; P27: and the loose family with flexible timing.
+    assert set(results) == {"loose", "tight", "loose_flexible"}
     markdown = (benchmark.DEFAULT_OUTPUT_DIR / "benchmark.md").read_text()
     assert markdown == benchmark.render_markdown(*results.values())
     for result in results.values():
         assert result["settings"]["scenarios"] == 100 and result["settings"]["seed"] == 42
-        assert f"#### {benchmark.family_title(result)}" in markdown
+        assert f"{benchmark.family_title(result)}" in markdown
     assert "Demo fixture percentile in the capacity-tight family:" in markdown
 
 
@@ -513,3 +514,132 @@ def test_same_work_without_a_plan_is_split_into_proven_infeasible_and_stopped_at
     sw = benchmark.summarise_same_work(runs)
     assert (sw["scenarios"], sw["feasible"], sw["no_plan"]) == (3, 0, 3)
     assert (sw["infeasible"], sw["no_plan_within_budget"]) == (1, 2)
+
+
+# ---------------------------------------------------------------------------
+# P27: flexible timing against trimmed baselines (--block-timing flexible)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def flexible_run(smoke_run, tmp_path_factory):
+    """--block-timing flexible on 1 scenario with a small budget, into a copy of the smoke run's
+    directory (benchmark.md needs a fixed-window result beside it)."""
+    _, fixed_markdown, fixed_out = smoke_run
+    out = tmp_path_factory.mktemp("benchmark_flexible")
+    (out / "benchmark.json").write_text((fixed_out / "benchmark.json").read_text())
+    exit_code = benchmark.main([
+        "--block-timing", "flexible", "--scenarios", "1", "--seed", "42", "--deterministic-budget", "10",
+        "--output-dir", str(out), "--quiet",
+    ])
+    assert exit_code == 0
+    result = json.loads((out / "benchmark_flexible.json").read_text())
+    return result, (out / "benchmark.md").read_text(), fixed_markdown, out
+
+
+def test_flexible_run_writes_its_own_file_and_keeps_the_fixed_tables(flexible_run):
+    result, markdown, fixed_markdown, out = flexible_run
+    assert result["command"] == ("python -m app.benchmark --block-timing flexible --scenarios 1 --seed 42 "
+                                 "--deterministic-budget 10")
+    assert result["block_timing"] == "flexible" and result["settings"]["baseline_possessions"] == "trimmed"
+    s = result["settings"]
+    assert s["solver_workers"] == benchmark.DEFAULT_WORKERS and s["deterministic_search"] is True
+    assert s["deterministic_time_budget_per_pass"] == 10 and s["work_slack_pct"] == [0.0]
+    assert (s["slot_minutes"], s["min_block_minutes"]) == (15, 60)
+    # The fixed-window result is untouched and its tables render exactly as before.
+    assert json.loads((out / "benchmark.json").read_text())["command"] == (
+        "python -m app.benchmark --scenarios 2 --seed 42 --slack 0,3")
+    assert not (out / "tradeoff.json").exists()
+    head, section = markdown.split(f"#### {benchmark.FLEXIBLE_SECTION_TITLE}", 1)
+    fixed_body = fixed_markdown.split("\n", 1)[1]
+    assert head.split("\n", 1)[1] == fixed_body + "\n"
+    assert "`python -m app.benchmark --block-timing flexible --scenarios 1 --seed 42 --deterministic-budget 10`" in (
+        markdown.splitlines()[0])
+    assert markdown == benchmark.render_markdown(*benchmark.load_results(out).values())
+    assert "##### Loose scenarios: 1 seeded three-day scenarios" in section
+    assert "All data is synthetic." in markdown
+
+
+def test_flexible_run_uses_the_same_scenarios_and_trimmed_baselines(flexible_run, smoke_run):
+    result, *_ = flexible_run
+    fixed, *_ = smoke_run
+    s = result["scenarios"][0]
+    assert s["seed"] == fixed["scenarios"][0]["seed"] and s["tasks"] == fixed["scenarios"][0]["tasks"]
+    for name in BASELINES:
+        b, whole = s["baselines"][name], fixed["scenarios"][0]["baselines"][name]
+        # Same placement as the whole-window baseline: every work KPI is the same.
+        for key in ("critical_tasks_done", "clubbed_blocks", "priority_fulfilled_pct", "deferred_risk_pct",
+                    "tasks_scheduled", "blocks_used", "priority_points"):
+            assert b[key] == whole[key], (name, key)
+        assert b["whole_window_block_hours"] == whole["block_hours"]
+        assert b["block_hours"] <= whole["block_hours"]
+        assert b["trimmed_fallback_blocks"] == 0
+    for kpi in benchmark.KPIS:
+        name, value = benchmark.strongest(kpi, {n: s["baselines"][n][kpi.key] for n in BASELINES})
+        assert s["baseline"][kpi.key] == value
+
+
+def test_flexible_run_reports_status_stops_and_gaps(flexible_run):
+    result, markdown, *_ = flexible_run
+    o = result["scenarios"][0]["optimiser"]
+    assert o["solver_status"] in ("OPTIMAL", "FEASIBLE")
+    assert o["primary_pass_stop"] in benchmark.PASS_STOPS and o["possession_pass_stop"] in benchmark.PASS_STOPS
+    assert o["primary_pass_gap_pct"] is not None and o["possession_pass_gap_pct"] is not None
+    assert o["possession_hours_min"] >= 1.0
+    solver = result["solver"]
+    assert sum(solver["status_counts"].values()) == 1
+    assert sum(solver["primary_pass_stops"].values()) == 1
+    assert solver["possession_pass_gap_pct"]["runs"] == 1
+    assert solver["possession_pass_gap_pct"]["mean"] == pytest.approx(o["possession_pass_gap_pct"], abs=1e-4)
+    section = markdown.split(f"#### {benchmark.FLEXIBLE_SECTION_TITLE}", 1)[1]
+    assert "Optimiser status: " in section and "Optimality gap, pass 1: mean " in section
+    assert "a fixed budget per pass of 10 deterministic-time units" in section
+    if o["solver_status"] != "OPTIMAL":
+        assert "1 of 1 runs are not proven optimal" in section
+    ill = result["illustrative_scenario"]
+    assert ill["name"].startswith("demo fixture")
+    assert "Demo fixture, same settings:" in section
+
+
+def test_flexible_run_needs_a_fixed_result_first(tmp_path):
+    with pytest.raises(SystemExit):
+        benchmark.main(["--block-timing", "flexible", "--scenarios", "1", "--output-dir", str(tmp_path), "--quiet"])
+    with pytest.raises(SystemExit):
+        benchmark.main(["--block-timing", "trimmed", "--output-dir", str(tmp_path)])
+
+
+def test_flexible_command_line():
+    assert benchmark._command_line(100, 42, 60, 6, 8, 120.0, (0.0,), block_timing="flexible") == (
+        "python -m app.benchmark --block-timing flexible --scenarios 100 --seed 42"
+    )
+
+
+def test_pass_stop():
+    assert benchmark.pass_stop(True, 5.0, 100.0) == "optimal"
+    assert benchmark.pass_stop(False, 100.4, 100.0) == "budget"
+    assert benchmark.pass_stop(False, 40.0, 100.0) == "time limit"
+
+
+def test_committed_flexible_result_compares_with_trimmed_baselines():
+    """P27 acceptance: results/benchmark_flexible.json is the loose family's 100 scenarios with flexible
+    IBPS against trimmed baselines; its status counts and gaps are reported, and benchmark.md has the
+    "Flexible timing (trimmed baselines)" section rendered from it."""
+    out = benchmark.DEFAULT_OUTPUT_DIR
+    result = json.loads((out / benchmark.FLEXIBLE_RESULT_FILES["loose"]).read_text())
+    loose = json.loads((out / benchmark.RESULT_FILES["loose"]).read_text())
+    assert result["command"] == "python -m app.benchmark --block-timing flexible --scenarios 100 --seed 42"
+    s = result["settings"]
+    assert s["deterministic_search"] is True and s["solver_workers"] == benchmark.DEFAULT_WORKERS
+    assert s["deterministic_time_budget_per_pass"] == benchmark.DEFAULT_DETERMINISTIC_BUDGET
+    assert [x["seed"] for x in result["scenarios"]] == [x["seed"] for x in loose["scenarios"]]
+    assert sum(result["optimiser_status_counts"].values()) == 100
+    assert result["solver"]["status_counts"] == result["optimiser_status_counts"]
+    for x, fixed in zip(result["scenarios"], loose["scenarios"]):
+        for name in BASELINES:
+            b = x["baselines"][name]
+            assert b["whole_window_block_hours"] == fixed["baselines"][name]["block_hours"]
+            assert b["tasks_scheduled"] == fixed["baselines"][name]["tasks_scheduled"]
+            assert b["block_hours"] <= b["whole_window_block_hours"]
+    assert result["summary"] == benchmark.summarise_kpis(result["scenarios"])
+    assert result["solver"] == benchmark.flexible_solver_summary(result["scenarios"])
+    markdown = (out / "benchmark.md").read_text()
+    assert f"#### {benchmark.FLEXIBLE_SECTION_TITLE}" in markdown

@@ -252,7 +252,7 @@ export default function PlanningPage() {
 
       {comparison && (
         <Card>
-          <CardHeader title="Plan Comparison Analysis" sub={`Best of ${comparison.baselines.length || 1} baselines on each measure vs ${comparison.optimized_plan_id}`} />
+          <CardHeader title="Plan Comparison Analysis" sub={`Best of ${comparison.baselines.length || 1} baselines on each measure vs ${comparison.optimized_plan_id}${comparison.baseline_possessions === 'trimmed' ? ' (baseline possessions trimmed to their tasks, as flexible timing does)' : ''}`} />
           <Suspense fallback={<Loader label="Loading chart..." />}>
             <MetricComparisonChart comparisons={comparison.comparisons} />
           </Suspense>

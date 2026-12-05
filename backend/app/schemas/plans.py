@@ -223,7 +223,16 @@ class PlanComparisonResponse(BaseModel):
     """IBPS optimized plan compared, per KPI, with the strongest of the greedy baselines."""
     baseline_plan_id: str = Field(..., description="The stored (siloed) baseline plan")
     optimized_plan_id: str
-    baseline_metrics: PlanMetrics = Field(..., description="Metrics of the stored (siloed) baseline plan")
+    baseline_metrics: PlanMetrics = Field(
+        ...,
+        description="Metrics of the stored (siloed) baseline plan, with trimmed possessions when baseline_possessions is 'trimmed'",
+    )
+    baseline_possessions: Literal["whole_window", "trimmed"] = Field(
+        default="whole_window",
+        description="'whole_window': every baseline block is possessed for its whole window (fixed-window plans); "
+        "'trimmed': the optimized plan has flexible block timing, so each baseline block is possessed only from its "
+        "first task start to its last task end (15-minute grid, at least 1 h, inside a traffic gap)",
+    )
     optimized_metrics: PlanMetrics
     comparisons: List[MetricDetail] = Field(
         ...,
@@ -234,7 +243,8 @@ class PlanComparisonResponse(BaseModel):
     )
     possession_hours_saved: float = Field(
         ...,
-        description="Fewest block hours of any baseline minus optimized total block hours (positive = IBPS uses fewer possession hours)",
+        description="Fewest block hours of any baseline (trimmed when baseline_possessions is 'trimmed') minus "
+        "optimized total block hours (positive = IBPS uses fewer possession hours)",
     )
     human_in_the_loop_positioning: str = (
         "IBPS provides AI-assisted decision support for maintenance block planning. "

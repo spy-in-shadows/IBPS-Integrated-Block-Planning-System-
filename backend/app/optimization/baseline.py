@@ -20,6 +20,14 @@ share a block (in either direction of the ``incompatible_tasks`` lists), and pre
 A task whose predecessor has not been considered yet waits until it has been, so no
 strategy loses a task merely because of the order it walks the queue in; a task whose
 predecessor could not be scheduled stays unscheduled.
+
+Trimmed possessions (P27): a greedy baseline possesses every used block for its whole
+window. ``trim_possessions`` gives any baseline plan a variant that, like flexible IBPS,
+ends a possession when its work is done: each used block is possessed from its first task
+start to its last task end, snapped out to the slot grid, lengthened to the minimum
+possession, and kept inside one traffic gap (``app.optimization.traffic_gaps``). Which
+tasks go where, and when, does not change. Flexible IBPS is compared with these trimmed
+baselines, so a possession saving is not just the saving from ending a block early.
 """
 
 from datetime import datetime, timedelta
@@ -35,11 +43,20 @@ from app.domain.models import (
     ScheduledTask,
     BlockPlan,
     PlanMetrics,
+    ChosenBlockWindow,
     is_critical,
 )
+from app.config import BLOCK_TIMING_TRIMMED, BlockTimingSettings
 from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
 from app.optimization.block_timing import Placed, earliest_start
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.traffic_gaps import (
+    Interval,
+    build_block_slot_grid,
+    ceil_to_grid,
+    corridor_traffic_gaps,
+    floor_to_grid,
+)
 from app.scoring.priority_engine import PriorityEngine
 
 BASELINE_SILOED = "siloed"
@@ -273,3 +290,73 @@ def solve_all_baselines(
         s: BaselineScheduler(tasks, blocks, trains, goods, strategy=s).solve(horizon=horizon)
         for s in (strategies or BASELINE_STRATEGIES)
     }
+
+
+def trimmed_interval(
+    task_span: Interval, gaps: List[Interval], min_block_minutes: int, slot_minutes: int
+) -> Optional[Interval]:
+    """Possession that covers `task_span` (first task start, last task end): the span snapped
+    out to the slot grid, lengthened to `min_block_minutes` inside the same traffic gap, or
+    None when no gap in `gaps` (usable gaps of the block, on the grid) holds the snapped span.
+    """
+    start = floor_to_grid(task_span[0], slot_minutes)
+    end = ceil_to_grid(task_span[1], slot_minutes)
+    min_len = timedelta(minutes=slot_minutes * max(1, -(-min_block_minutes // slot_minutes)))
+    for gap_start, gap_end in gaps:
+        if gap_start <= start and end <= gap_end:
+            if end - start < min_len:
+                end = min(gap_end, start + min_len)
+                start = max(gap_start, end - min_len)
+            return start, end
+    return None
+
+
+def trim_possessions(
+    plan: BlockPlan,
+    blocks: List[BlockWindow],
+    trains: List[TrainMovement],
+    timing: Optional[BlockTimingSettings] = None,
+) -> BlockPlan:
+    """Copy of a baseline plan in which each used block is possessed only around its tasks.
+
+    The tasks, their blocks and their times are unchanged. For each used block the
+    possession runs from its first task start to its last task end, snapped out to the
+    `timing.slot_minutes` grid, lengthened to at least `timing.min_block_minutes` and
+    inside one traffic gap of at least that length (the gaps flexible IBPS may use). A
+    block whose snapped task span fits in no gap (a window off the grid, or shorter than
+    the minimum possession) keeps its whole window; `trimmed_fallback_blocks` in
+    `objective_breakdown` counts them. Metrics are not recomputed: run the evaluator.
+    """
+    timing = timing or BlockTimingSettings()
+    block_map = {b.block_id: b for b in blocks}
+    corridor_gaps = corridor_traffic_gaps(blocks, trains)
+    spans: Dict[str, Interval] = {}
+    for st in plan.scheduled_tasks:
+        lo, hi = spans.get(st.block_id, (st.scheduled_start, st.scheduled_end))
+        spans[st.block_id] = (min(lo, st.scheduled_start), max(hi, st.scheduled_end))
+
+    windows: Dict[str, ChosenBlockWindow] = {}
+    fallback = 0
+    for block_id in sorted(spans):
+        block = block_map[block_id]
+        grid = build_block_slot_grid(
+            block, trains, [], corridor_gaps,
+            slot_minutes=timing.slot_minutes, min_block_minutes=timing.min_block_minutes,
+        )
+        chosen = trimmed_interval(spans[block_id], grid.gap_windows(), timing.min_block_minutes, timing.slot_minutes)
+        if chosen is None:
+            fallback += 1
+            chosen = (block.start_time, block.end_time)
+        windows[block_id] = ChosenBlockWindow(block_id=block_id, start_time=chosen[0], end_time=chosen[1])
+
+    trimmed = plan.model_copy(deep=True)
+    trimmed.plan_id = f"{plan.plan_id}-TRIM"
+    trimmed.block_timing = BLOCK_TIMING_TRIMMED
+    trimmed.block_windows = windows
+    trimmed.objective_breakdown = {**(plan.objective_breakdown or {}), "trimmed_fallback_blocks": float(fallback)}
+    trimmed.warnings = [
+        *plan.warnings,
+        f"Possessions trimmed to the tasks (first start to last end, {timing.slot_minutes}-minute grid, at least "
+        f"{timing.min_block_minutes} min, inside a traffic gap); task placement unchanged.",
+    ]
+    return trimmed

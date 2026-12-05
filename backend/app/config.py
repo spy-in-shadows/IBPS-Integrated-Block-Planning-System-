@@ -244,6 +244,11 @@ WORK_FLOOR_CHOICES = (WORK_FLOOR_NONE, WORK_FLOOR_BEST_BASELINE)
 
 BLOCK_TIMING_FIXED = "fixed"
 BLOCK_TIMING_FLEXIBLE = "flexible"
+# Baseline plans only (P27): the greedy baseline placed its tasks in whole windows, then each
+# used block is possessed only from its first task start to its last task end, snapped out
+# to the slot grid, at least the minimum length, inside a traffic gap (see
+# app.optimization.baseline.trim_possessions).
+BLOCK_TIMING_TRIMMED = "trimmed"
 
 
 class BlockTimingSettings(BaseModel):

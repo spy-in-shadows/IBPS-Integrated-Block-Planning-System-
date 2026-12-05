@@ -47,20 +47,21 @@ The free Render instance sleeps when idle, so the first visit can take up to a m
 
 ## Key Results
 
-Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with three greedy first-fit baselines (siloed departments, global priority-first, department round-robin) on seeded synthetic scenarios and on the demo fixture. On every KPI, IBPS is measured against the **strongest** of the three in that scenario, so a sceptical reader cannot say the comparison picked a weak opponent; a second table lists each baseline separately. There are two scenario families, both shown below. **Loose scenarios lead**: three days, every task ready at the start, far more window capacity than work, and every run proven OPTIMAL. **Capacity-tight scenarios** follow: one week, more requested crew-hours than the windows offer, ready and complete-by days inside the week; there the optimiser stops at a fixed deterministic-time budget per pass (status FEASIBLE, gap reported) and IBPS's lead over the strongest baseline is larger. Each family ends with a line giving the demo fixture's percentile within it. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json` and `results/benchmark_tight.json`); a test fails if they differ. To regenerate the files and this section (the loose family takes about 30 minutes on a 10-core laptop, the tight family several hours; each JSON records its `total_runtime_s`):
+Every number in this section is produced by one script, `backend/app/benchmark.py`, which compares the IBPS CP-SAT optimizer with three greedy first-fit baselines (siloed departments, global priority-first, department round-robin) on seeded synthetic scenarios and on the demo fixture. On every KPI, IBPS is measured against the **strongest** of the three in that scenario, so a sceptical reader cannot say the comparison picked a weak opponent; a second table lists each baseline separately. There are two scenario families, both shown below. **Loose scenarios lead**: three days, every task ready at the start, far more window capacity than work, and every run proven OPTIMAL. **Capacity-tight scenarios** follow: one week, more requested crew-hours than the windows offer, ready and complete-by days inside the week; there the optimiser stops at a fixed deterministic-time budget per pass (status FEASIBLE, gap reported) and IBPS's lead over the strongest baseline is larger. Each family ends with a line giving the demo fixture's percentile within it. Those tables use whole-window possessions for IBPS and the baselines alike; **Flexible timing (trimmed baselines)** at the end compares IBPS with flexible block timing (the API default) against the same baselines with their possessions trimmed to their tasks, on the loose scenarios. The tables between the markers below are copied verbatim from `results/benchmark.md` (full per-scenario data in `results/benchmark.json`, `results/benchmark_tight.json` and `results/benchmark_flexible.json`); a test fails if they differ. To regenerate the files and this section (the loose family takes about 30 minutes on a 10-core laptop, the tight family several hours; each JSON records its `total_runtime_s`):
 
 ```bash
 cd backend
 ../.venv/bin/python -m app.benchmark --scenarios 100 --seed 42
-../.venv/bin/python -m app.benchmark --family tight --scenarios 100 --seed 42 --update-readme
+../.venv/bin/python -m app.benchmark --family tight --scenarios 100 --seed 42
+../.venv/bin/python -m app.benchmark --block-timing flexible --scenarios 100 --seed 42 --update-readme
 ```
 
 `--render-only --update-readme` rebuilds `results/benchmark.md` and this section from the JSON files without re-running anything.
 
-The same seed gives identical loose-family numbers on every run, except the solve times (every run is proven optimal). Tight-family passes stop at the deterministic-time budget (`--deterministic-budget`), so where they stop does not depend on machine speed, but with several search workers that stop is not guaranteed to land on the same plan every run: a re-run can move individual tight scenarios slightly (P26a measured this against the P26 run; see the pull request). The benchmark runs the **fixed-window** model (`block_timing = "fixed"`: every used block is possessed for its whole window, the `fixed_windows` API profile), because with flexible block timing the possession pass on these scenarios does not finish its proof within the per-pass limit, and the deterministic results below would no longer be reproducible. Flexible timing is compared with fixed windows in [Flexible block timing vs fixed windows](#flexible-block-timing-vs-fixed-windows) below. Drop `--update-readme` to write only `results/`; `--family` picks the scenario family, and `--tasks` (loose only), `--corridors` (loose only), `--workers`, `--time-limit` and `--deterministic-budget` change the scenario size and solver settings (see `--help`).
+The same seed gives identical loose-family numbers on every run, except the solve times (every run is proven optimal). Tight-family passes stop at the deterministic-time budget (`--deterministic-budget`), so where they stop does not depend on machine speed, but with several search workers that stop is not guaranteed to land on the same plan every run: a re-run can move individual tight scenarios slightly (P26a measured this against the P26 run; see the pull request). The benchmark runs the **fixed-window** model (`block_timing = "fixed"`: every used block is possessed for its whole window, the `fixed_windows` API profile), because with flexible block timing the possession pass on these scenarios does not finish its proof within the per-pass limit, and the deterministic results below would no longer be reproducible. `--block-timing flexible` runs IBPS with flexible timing on the same seeded scenarios, with the same fixed deterministic budget per pass, and reports its solver status counts, how each pass stopped and its optimality gaps instead of hiding them. Its saving in track possession is measured only against baselines that also end a possession when their work is done: each baseline places the same tasks as in the main tables, and each used block is then possessed from its first task start to its last task end, snapped out to the 15-minute grid, at least 1 h, inside a traffic gap (`trim_possessions` in `backend/app/optimization/baseline.py`). A whole-window baseline cannot end a possession early, so a saving against it would mostly be the saving from trimming. Flexible timing is also compared with fixed windows on the demo fixture and the full dataset in [Flexible block timing vs fixed windows](#flexible-block-timing-vs-fixed-windows) below. Drop `--update-readme` to write only `results/`; `--family` picks the scenario family, and `--tasks` (loose only), `--corridors` (loose only), `--workers`, `--time-limit` and `--deterministic-budget` change the scenario size and solver settings (see `--help`).
 
 <!-- BENCHMARK:START (generated by `python -m app.benchmark`; do not edit by hand) -->
-Generated by `python -m app.benchmark --scenarios 100 --seed 42` and `python -m app.benchmark --family tight --scenarios 100 --seed 42` (run from `backend/`). Do not edit by hand. All data is synthetic.
+Generated by `python -m app.benchmark --scenarios 100 --seed 42`, `python -m app.benchmark --family tight --scenarios 100 --seed 42` and `python -m app.benchmark --block-timing flexible --scenarios 100 --seed 42` (run from `backend/`). Do not edit by hand. All data is synthetic.
 
 Three greedy first-fit baselines (`backend/app/optimization/baseline.py`) run on every scenario under the same hard rules as IBPS (candidate checks, task slots, crew over time, incompatible tasks, precedence): **siloed departments** (Engineering, then S&T, then TRD, each by priority), **global priority-first** (one queue over all departments, highest priority first) and **department round-robin** (departments take turns placing their next-highest-priority task).
 
@@ -242,6 +243,61 @@ The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows
 | Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
 | Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
 | Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **3.273 s** | +3.272 s |
+
+#### Flexible timing (trimmed baselines)
+
+The tables above run the fixed-window model, where every used block is possessed for its whole window, by IBPS and by the baselines alike. The API's default profiles use flexible block timing instead: the solver picks each possession's start and length inside the traffic gaps. A baseline that keeps every block for its whole window cannot end a possession early, so measuring flexible IBPS against it would mostly count the saving from ending a block when its work is done. Here the baselines end their possessions too: each of the three greedy baselines places exactly the same tasks at the same times as above, and then each used block is possessed only from its first task start to its last task end, snapped out to the 15-minute grid, at least 1 h long and inside a traffic gap with no premium train (`trim_possessions` in `backend/app/optimization/baseline.py`; a block whose tasks fit in no gap would keep its whole window and is counted below). IBPS runs with `block_timing="flexible"` at 0% work slack (no work-slack levels or same-work run in this mode), 8 workers in deterministic interleaved mode, a fixed budget per pass of 100 deterministic-time units (a stop that does not depend on machine speed) with a 120 s wall-clock limit as a backstop. "Strongest baseline" is the best of the three trimmed baselines on each KPI, as above.
+
+##### Loose scenarios: 100 seeded three-day scenarios
+
+The same 100 scenarios (same seeds) as the loose family above. Optimiser status: 89 FEASIBLE, 11 OPTIMAL. How pass 1 (weighted objective) stopped: optimal 98, budget 2, time limit 0; pass 2 (possession hours) stopped: optimal 11, budget 89, time limit 0. Optimality gap, pass 1: mean 0.01%, largest 0.52% (over 100 runs); pass 2: mean 1.59%, largest 23.06% (over 100 runs) (proven optimal passes count as 0%). 89 of 100 runs are not proven optimal: IBPS might do better with a larger budget, and with several search workers a run that stops at the budget is not guaranteed to stop at the same plan every time. Baseline blocks whose tasks fit in no traffic gap (kept whole): 0.
+
+| KPI | Strongest trimmed baseline mean | Strongest trimmed baseline median | Strongest trimmed baseline 95% interval | IBPS flexible mean | IBPS flexible median | IBPS flexible 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Critical tasks done (tasks; higher is better) | 9.1 | 9.0 | 4.0 to 14.5 | **9.1** | 9.0 | 4.0 to 14.5 | 0.0 tasks | 0.0 to 0.0 | 0 / 100 / 0 |
+| Cross-department clubbed blocks (blocks; higher is better) | 2.7 | 3.0 | 0.0 to 5.0 | **6.2** | 6.0 | 2.5 to 10.0 | +3.5 blocks | +0.5 to +6.0 | 97 / 3 / 0 |
+| Block-hours (track possession) (h; lower is better) | 33.7 | 33.5 | 28.2 to 39.7 | **33.2** | 33.2 | 28.8 to 39.6 | -0.6 h | -4.6 to +3.1 | 58 / 3 / 39 |
+| Track availability (%; higher is better) | 90.78 | 90.85 | 89.16 to 92.29 | **90.93** | 90.92 | 89.17 to 92.14 | +0.15 pts | -0.86 to +1.27 | 58 / 3 / 39 |
+| Deferred maintenance risk (%; lower is better) | 2.3 | 2.1 | 0.1 to 5.2 | **0.0** | 0.0 | 0.0 to 0.4 | -2.3 pts | -4.7 to -0.1 | 97 / 3 / 0 |
+| Block time utilisation (%; higher is better) | 61.4 | 61.5 | 54.6 to 68.8 | **68.9** | 69.3 | 62.3 to 74.8 | +7.5 pts | +3.0 to +12.5 | 100 / 0 / 0 |
+| Priority score fulfilled (%; higher is better) | 96.2 | 96.3 | 91.8 to 99.7 | **99.9** | 100.0 | 99.2 to 100.0 | +3.7 pts | +0.3 to +7.7 | 97 / 3 / 0 |
+| Solve time (s; lower is better) | 0.004 | 0.004 | 0.004 to 0.005 | **28.261** | 28.327 | 11.413 to 42.876 | +28.256 s | +11.409 to +42.872 | n/a (timing) |
+
+How much of the possession saving is just trimming: mean block-hours per scenario with whole windows and with trimmed possessions, for each baseline and for the strongest one (the fewest block-hours of the three in each scenario), against IBPS with flexible timing.
+
+| Planner | Whole windows (h) | Trimmed (h) | Blocks kept whole |
+|---|---:|---:|---:|
+| Siloed departments | 64.0 | 35.2 | 0 |
+| Global priority-first | 64.0 | 34.5 | 0 |
+| Department round-robin | 63.8 | 34.8 | 0 |
+| Strongest baseline | 63.1 | 33.7 | – |
+| **IBPS, flexible timing** | – | **33.2** | – |
+
+All three trimmed baselines, mean per KPI across scenarios:
+
+| KPI | Siloed departments (trimmed) mean | Global priority-first (trimmed) mean | Department round-robin (trimmed) mean | IBPS flexible mean | Strongest in (Siloed departments / Global priority-first / Department round-robin) |
+|---|---:|---:|---:|---:|---:|
+| Critical tasks done (tasks; higher is better) | 8.8 | 9.1 | 9.1 | **9.1** | 76 / 24 / 0 |
+| Cross-department clubbed blocks (blocks; higher is better) | 1.4 | 2.0 | 2.3 | **6.2** | 31 / 36 / 33 |
+| Block-hours (track possession) (h; lower is better) | 35.2 | 34.5 | 34.8 | **33.2** | 24 / 50 / 26 |
+| Track availability (%; higher is better) | 90.39 | 90.57 | 90.50 | **90.93** | 24 / 50 / 26 |
+| Deferred maintenance risk (%; lower is better) | 5.2 | 2.6 | 3.0 | **0.0** | 16 / 59 / 25 |
+| Block time utilisation (%; higher is better) | 59.8 | 60.0 | 59.8 | **68.9** | 39 / 31 / 30 |
+| Priority score fulfilled (%; higher is better) | 94.2 | 95.7 | 95.3 | **99.9** | 21 / 56 / 23 |
+| Solve time (s; lower is better) | 0.004 | 0.004 | 0.004 | **28.261** | n/a (timing) |
+
+Demo fixture, same settings: Siloed departments 28 tasks in 11 blocks, 42.00 h whole windows, 24.75 h trimmed; Global priority-first 28 tasks in 12 blocks, 44.00 h whole windows, 26.50 h trimmed; Department round-robin 28 tasks in 12 blocks, 44.00 h whole windows, 27.00 h trimmed. IBPS with flexible timing schedules 28 tasks in 9 blocks, 20.50 h (solver status OPTIMAL; passes stopped: optimal / optimal).
+
+| KPI | Siloed departments (trimmed) | Global priority-first (trimmed) | Department round-robin (trimmed) | Strongest trimmed baseline | IBPS flexible | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| Critical tasks done | 6 tasks | 6 tasks | 6 tasks | 6 tasks | **7 tasks** | +1 tasks |
+| Cross-department clubbed blocks | 0 blocks | 1 blocks | 1 blocks | 1 blocks | **5 blocks** | +4 blocks |
+| Block-hours (track possession) | 24.75 h | 26.50 h | 27.00 h | 24.75 h | **20.50 h** | -4.25 h |
+| Track availability | 91.64% | 91.05% | 90.88% | 91.64% | **93.07%** | +1.43 pts |
+| Deferred maintenance risk | 1.7% | 1.7% | 1.7% | 1.7% | **1.0%** | -0.8 pts |
+| Block time utilisation | 52.9% | 53.2% | 51.8% | 53.2% | **71.8%** | +18.6 pts |
+| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
+| Solve time | 0.008 s | 0.009 s | 0.009 s | 0.008 s | **3.835 s** | +3.827 s |
 <!-- BENCHMARK:END -->
 
 #### Flexible block timing vs fixed windows
@@ -249,29 +305,29 @@ The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows
 <!-- BLOCK_TIMING:START (generated by `python -m app.block_timing_table`; do not edit by hand) -->
 Generated by `python -m app.block_timing_table` (run from `backend/`). Do not edit by hand. All data is synthetic.
 
-The API's default profiles let the solver choose each block's start and length inside the traffic gaps (see [Flexible Block Timing](#flexible-block-timing)). Same optimiser, same weights, same work slack (0%), `block_timing="fixed"` vs `"flexible"`, with the benchmark's solver settings: 8 workers in deterministic interleaved mode, a deterministic-time budget of 100 units and a 120 s limit per pass. The full dataset is `generate_full_synthetic_dataset(seed=42)`. "How the passes stopped": optimal = proven optimal; budget = used the whole deterministic budget; time limit = stopped by the wall clock. Each column is solved 3 times, because a column that is not proven optimal can differ between runs (with several search workers even a budget stop is not guaranteed to repeat) and a proven optimum can be one of several equally good plans; the table shows the first run and the range follows it. The API itself uses its own per-pass limits (see [Solver Settings and Reporting](#solver-settings-and-reporting)), so a live solve of the full dataset can differ from this table.
+The API's default profiles let the solver choose each block's start and length inside the traffic gaps (see [Flexible Block Timing](#flexible-block-timing)). Same optimiser, same weights, same work slack (0%), `block_timing="fixed"` vs `"flexible"`, with the benchmark's solver settings: 8 workers in deterministic interleaved mode, a deterministic-time budget of 100 units and a 120 s limit per pass. The full dataset is `generate_full_synthetic_dataset(seed=42)`. A flexible possession ends when its work is done, so its saving is compared with baselines that do the same: "strongest trimmed baseline" is the best of the three greedy baselines on each row, each placing its tasks as usual and then possessing every used block only from its first task start to its last task end, on the 15-minute grid, at least 1 h, inside a traffic gap (`trim_possessions`); blocks used, blocks shorter than 4 h and possession lengths are those of the baseline with the fewest block-hours. "How the passes stopped": optimal = proven optimal; budget = used the whole deterministic budget; time limit = stopped by the wall clock. Each IBPS column is solved 3 times, because a column that is not proven optimal can differ between runs (with several search workers even a budget stop is not guaranteed to repeat) and a proven optimum can be one of several equally good plans; the table shows the first run and the range follows it. The API itself uses its own per-pass limits (see [Solver Settings and Reporting](#solver-settings-and-reporting)), so a live solve of the full dataset can differ from this table.
 
-| | Demo fixture: fixed | Demo fixture: flexible | Full dataset: fixed | Full dataset: flexible |
-|---|---:|---:|---:|---:|
-| Solver status | OPTIMAL | OPTIMAL | OPTIMAL | FEASIBLE |
-| How the passes stopped (pass 1 / pass 2) | optimal | optimal | optimal | budget |
-| Tasks scheduled | 28 | 28 | 142 | 185 |
-| Critical tasks done | 7 of 7 | 7 of 7 | 32 of 32 | 32 of 32 |
-| Blocks used | 9 | 9 | 36 | 60 |
-| Block-hours (track possession) | 36.0 h | 20.5 h | 144.0 h | 107.75 h |
-| Blocks shorter than 4 h | 0 of 9 | 9 of 9 | 0 of 36 | 59 of 60 |
-| Cross-department clubbed blocks | 5 | 5 | 24 | 32 |
-| Track availability | 87.84% | 93.07% | 80.33% | 85.28% |
-| Block time utilisation | 39.2% | 71.8% | 35.3% | 74.6% |
-| Priority score fulfilled | 96.5% | 96.5% | 71.0% | 92.5% |
-| Train conflicts (lower-priority trains) | 0 | 0 | 0 | 0 |
-| Wall time (measured) | 2.9 s | 3.8 s | 18.6 s | 70.0 s |
+| | Demo fixture: strongest trimmed baseline | Demo fixture: IBPS fixed | Demo fixture: IBPS flexible | Full dataset: strongest trimmed baseline | Full dataset: IBPS fixed | Full dataset: IBPS flexible |
+|---|---:|---:|---:|---:|---:|---:|
+| Solver status | greedy (no solver) | OPTIMAL | OPTIMAL | greedy (no solver) | OPTIMAL | FEASIBLE |
+| How the passes stopped (pass 1 / pass 2) | – | optimal | optimal | – | optimal | budget |
+| Tasks scheduled | 28 | 28 | 28 | 142 | 142 | 185 |
+| Critical tasks done | 6 of 7 | 7 of 7 | 7 of 7 | 32 of 32 | 32 of 32 | 32 of 32 |
+| Blocks used | 11 | 9 | 9 | 36 | 36 | 60 |
+| Block-hours (track possession) | 24.75 h | 36.0 h | 20.5 h | 75.0 h | 144.0 h | 106.0 h |
+| Blocks shorter than 4 h | 11 of 11 | 0 of 9 | 9 of 9 | 36 of 36 | 0 of 36 | 58 of 60 |
+| Cross-department clubbed blocks | 1 | 5 | 5 | 10 | 24 | 31 |
+| Track availability | 91.64% | 87.84% | 93.07% | 89.75% | 80.33% | 85.52% |
+| Block time utilisation | 53.2% | 39.2% | 71.8% | 70.3% | 35.3% | 75.8% |
+| Priority score fulfilled | 95.7% | 98.7% | 98.7% | 80.3% | 80.9% | 96.1% |
+| Train conflicts (lower-priority trains) | 1 | 0 | 0 | 0 | 0 | 0 |
+| Wall time (measured) | 0.0 s | 2.8 s | 3.8 s | 0.0 s | 19.1 s | 82.6 s |
 
-Demo fixture: flexible timing possesses 15.5 h less track than fixed windows (20.5 h against 36.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 28 against 28, critical tasks done 7 against 7. Full dataset: flexible timing possesses 36.25 h less track than fixed windows (107.75 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 185 against 142, critical tasks done 32 against 32.
+Demo fixture: flexible timing possesses 15.5 h less track than fixed windows (20.5 h against 36.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 28 against 28, critical tasks done 7 against 7. Against the strongest trimmed baseline (Siloed departments, 24.75 h), flexible IBPS uses 4.25 h less track, scheduling 28 tasks against at most 28 for a baseline and 7 critical tasks against at most 6. Trimming alone takes the baselines from whole windows to Siloed departments 42.0 h to 24.75 h; Global priority-first 44.0 h to 26.5 h; Department round-robin 44.0 h to 27.0 h. Full dataset: flexible timing possesses 38.0 h less track than fixed windows (106.0 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 185 against 142, critical tasks done 32 against 32. Against the strongest trimmed baseline (Department round-robin, 75.0 h), flexible IBPS uses 31.0 h more track, scheduling 185 tasks against at most 142 for a baseline and 32 critical tasks against at most 32. Trimming alone takes the baselines from whole windows to Siloed departments 144.0 h to 85.75 h; Global priority-first 144.0 h to 76.25 h; Department round-robin 144.0 h to 75.0 h.
 
-Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: block-hours 106.0 h to 107.75 h; clubbed blocks 31 to 32; track availability 85.28% to 85.52%; block time utilisation 74.6% to 75.8%.
+Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: tasks scheduled 182 to 185; block-hours 106.0 h to 107.25 h; clubbed blocks 30 to 31; track availability 85.35% to 85.52%; block time utilisation 74.1% to 75.8%; priority score fulfilled 95.5% to 96.1%.
 
-The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section matches `results/block_timing.md`.
+The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section matches `results/block_timing.md`. The 100-scenario comparison of flexible IBPS with trimmed baselines is in [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above.
 <!-- BLOCK_TIMING:END -->
 
 #### How the KPIs are computed
@@ -337,7 +393,7 @@ IBPS-Integrated-Block-Planning-System/
 │   │   ├── services/               # Business logic & state management
 │   │   ├── optimization/
 │   │   │   ├── optimizer.py        # CP-SAT formulation (constraints + objective)
-│   │   │   ├── baseline.py         # Greedy first-fit baselines (siloed, priority-first, round-robin)
+│   │   │   ├── baseline.py         # Greedy first-fit baselines (siloed, priority-first, round-robin) and trimmed possessions
 │   │   │   ├── traffic_gaps.py     # Traffic gaps and per-slot costs for flexible block timing
 │   │   │   └── candidate_model.py  # Pre-solve feasibility pruning
 │   │   ├── scoring/
@@ -371,6 +427,7 @@ IBPS-Integrated-Block-Planning-System/
 ├── results/
 │   ├── benchmark.json              # Benchmark output: settings, per-scenario KPIs, summary
 │   ├── benchmark_tight.json        # Same for the capacity-tight family (--family tight)
+│   ├── benchmark_flexible.json     # Flexible IBPS vs trimmed baselines (--block-timing flexible)
 │   ├── benchmark.md                # Benchmark tables embedded in Key Results
 │   ├── block_timing.json           # Flexible vs fixed block timing (app.block_timing_table)
 │   └── block_timing.md             # Its table, embedded in Key Results
@@ -488,7 +545,8 @@ PYTHON=../../.venv/bin/python npx playwright test
 
 # Benchmark: regenerate results/ and the Key Results tables (run times: see Key Results)
 cd backend && ../.venv/bin/python -m app.benchmark --scenarios 100 --seed 42 \
-  && ../.venv/bin/python -m app.benchmark --family tight --scenarios 100 --seed 42 --update-readme
+  && ../.venv/bin/python -m app.benchmark --family tight --scenarios 100 --seed 42 \
+  && ../.venv/bin/python -m app.benchmark --block-timing flexible --scenarios 100 --seed 42 --update-readme
 
 # Flexible vs fixed block timing: regenerate results/block_timing.* and its Key Results section
 # (--render-only re-renders from the committed JSON without solving)
@@ -538,7 +596,8 @@ The suite covers:
 - Benchmark script (2-scenario smoke run, same-seed reproducibility, README tables match `results/benchmark.md`, both families and the demo fixture's percentile line present, committed tight results match their generator)
 - Scenario generators (`tests/unit/test_scenario_generators.py`: overdue days agree with the deadline in every generator; the capacity-tight generator's demand/capacity ratio, week, corridors, windows, shared sections, precedence and incompatible pairs)
 - Overdue/deadline rule in the data (`tests/unit/test_overdue_rule_data.py`: every task in the demo fixture and the full dataset, from code and from the committed JSON, obeys `MAX_DAYS_PAST_DUE`)
-- Flexible vs fixed table (`tests/unit/test_block_timing_table.py`: the README section is exactly `results/block_timing.md`, rendered from `results/block_timing.json`; a fresh demo-fixture solve is proven optimal with the committed block-hours; ranges are shown when repeated solves differ)
+- Flexible vs fixed table (`tests/unit/test_block_timing_table.py`: the README section is exactly `results/block_timing.md`, rendered from `results/block_timing.json`; a fresh demo-fixture solve is proven optimal with the committed block-hours; the trimmed-baseline column matches a fresh greedy run and is the best of the three per row; ranges are shown when repeated solves differ)
+- Trimmed baselines (`tests/unit/test_trimmed_baselines.py`: on the demo fixture, the full dataset and loose and tight scenarios, every trimmed baseline block's possession covers all its tasks, lies inside a traffic gap with no premium train, is on the 15-minute grid, at least 1 h and never longer than its window; task placement and work KPIs do not change; a block whose tasks fit in no gap keeps its whole window and is counted) and the flexible benchmark (`tests/unit/test_benchmark.py`: same scenarios as the loose family, trimmed baselines, status counts, pass stops and gaps reported, fixed-window tables unchanged; `tests/api/test_api_block_timing.py`: the Comparison page and dashboard compare a flexible plan with trimmed baselines and a fixed-window plan with whole windows)
 - Planning horizon and rolling re-plans (a weekly plan never uses a block outside its 7 days and leaves out tasks that cannot start in them, a monthly plan reaches 30 days, frozen blocks keep the same tasks, task times and possession after a rolling re-plan and after re-optimising it, planner edits cannot touch frozen blocks or leave the horizon, `409`/`422` errors)
 - Flexible block timing (traffic gaps from premium trains, 15-minute grid and 1 h minimum, interval-dependent train/goods penalties, shorter possessions and fewer block-hours than fixed windows on the demo fixture, full dataset feasible within the time limits, planner moves widening a chosen possession, `/api/blocks` and `/api/trains` fields)
 
@@ -596,6 +655,8 @@ A block window is the envelope the division can grant, not a fixed possession. T
 - Settings: `block_timing.mode` (`"flexible"` default, `"fixed"`), `slot_minutes` (15), `min_block_minutes` (60) in `backend/app/config.py`; `BlockPlanOptimizer.solve(block_timing=...)` overrides the mode per solve.
 - Exception for the demo: when the demo fixture loads (a new workspace or **Reset to Demo Fixture**), the plan generated with it uses the `fixed_windows` profile ("Fixed Windows (benchmark settings)": balanced weights, whole-window possessions). The fixture is built so that every optimal plan has the same KPIs (whichever the solver finds), so the Comparison page shows the "Illustrative scenario: demo fixture" row of `results/benchmark.md` with no manual step (`tests/api/test_api_demo_path.py`). The Schedule Planning page starts its profile selector on the loaded plan's profile, and the Diagnostics page re-solves with the active plan's block timing. The full dataset and uploaded data keep the default profile.
 
+- Comparisons with the greedy baselines are like for like: a flexible plan is compared with baselines whose possessions are trimmed to their tasks (`trim_possessions` in `backend/app/optimization/baseline.py`: first task start to last task end, snapped out to the 15-minute grid, at least 1 h, inside a traffic gap; the tasks they place do not change), and a fixed-window plan with whole-window baselines. This holds for the benchmark's [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) section, the [Flexible block timing vs fixed windows](#flexible-block-timing-vs-fixed-windows) table, the Comparison page and the dashboard.
+
 Plans carry `block_timing` and `block_windows` (block_id → chosen `start_time`/`end_time`). All possession KPIs (block-hours, track availability, time utilisation, train conflicts, goods exposure) use the chosen interval. `GET /api/blocks` returns each block's `possession_start_time`/`possession_end_time`/`possession_hours`, `timing_chosen_by_solver` and `traffic_gaps`; the dispatch CSV has `Possession Start`/`Possession End` columns. The Blocks page Gantt draws each window as an outline, the chosen possession as a solid bar inside it, and the train paths (`GET /api/trains`; premium trains hatched) on the same time axis.
 
 ### Track Sections and Clubbing
@@ -616,7 +677,7 @@ where $Z^*_1$ is the pass-1 objective and $\rho$ is `possession_pass.objective_r
 
 `objective_profile` values `balanced` (default), `high_safety`, `high_traffic_penalty` and `fixed_windows` run the second pass; `pure_csp` (feasibility only, no objective) does not. `balanced`, `high_safety` and `high_traffic_penalty` use flexible block timing; `fixed_windows` is `balanced` with the old fixed-window model (every used block possessed for its whole window), and `pure_csp` also uses whole windows. With flexible timing, pass 2 minimises the possessed minutes $\sum_j 15\,\ell_j$ instead of whole-window minutes. Re-optimising a plan and what-if replans keep the block timing mode of the plan they start from.
 
-`tests/integration/test_full_dataset_possession.py` (marked `slow`; it runs the default flexible block timing and the default 0% work slack) checks on the full 200-task dataset that the optimizer uses fewer block-hours than the siloed baseline, clears more critical tasks, clubs more departments in the same section, keeps the pass-1 objective floor (at 0% work slack: the pass-1 objective itself), stays within 5 points of the baseline's priority-% and finishes inside the two configured CP-SAT time limits plus 10 s (70 s by default). The time check follows the solver limits rather than a fixed 60 s because pass 2 does not close its proof on this dataset and runs to its limit: with 4 search workers (a GitHub runner) pass 1 can run to its limit too. Skip it with `pytest -m "not slow"`.
+`tests/integration/test_full_dataset_possession.py` (marked `slow`; it runs the default flexible block timing and the default 0% work slack) checks on the full 200-task dataset that the optimizer uses fewer block-hours than the siloed baseline with whole-window possessions (a guard on the possession pass, not a measure of the flexible-timing saving: against baselines with trimmed possessions see [Flexible block timing vs fixed windows](#flexible-block-timing-vs-fixed-windows)), clears more critical tasks, clubs more departments in the same section, keeps the pass-1 objective floor (at 0% work slack: the pass-1 objective itself), stays within 5 points of the baseline's priority-% and finishes inside the two configured CP-SAT time limits plus 10 s (70 s by default). The time check follows the solver limits rather than a fixed 60 s because pass 2 does not close its proof on this dataset and runs to its limit: with 4 search workers (a GitHub runner) pass 1 can run to its limit too. Skip it with `pytest -m "not slow"`.
 
 ### Solver Settings and Reporting
 
@@ -786,7 +847,7 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 | `GET` | `/api/trains` | Timetabled train paths (optional `?corridor=`), for drawing blocks over train paths |
 | `POST` | `/api/plans/baseline` | Generate the siloed greedy baseline plan (the one stored and exported) (`?horizon=WEEKLY` or `MONTHLY`, optional `plan_start`) |
 | `POST` | `/api/plans/optimize` | Run CP-SAT optimizer (`objective_profile`: `balanced` (default), `high_safety`, `high_traffic_penalty`, `fixed_windows`, `pure_csp`; `horizon`: `WEEKLY` (default) or `MONTHLY`; optional `plan_start`); the plan includes `block_timing`, `block_windows`, `plan_start` and `horizon_end`. With `rolling: true` (optional `freeze_days`, default 2, and `source_plan_id`) it rolls the latest approved plan forward, see [Planning Horizon and Rolling Re-plans](#planning-horizon-and-rolling-re-plans) |
-| `GET` | `/api/plans/comparison` | Optimized plan vs the strongest of three greedy baselines per KPI: each row's `baseline_value` is the best baseline value, `baseline_name` says which baseline, `baseline_values` lists all three; `baselines` summarises each; `possession_hours_saved` = fewest baseline block hours − optimized block hours. `baseline_plan_id` / `baseline_metrics` are the stored siloed baseline |
+| `GET` | `/api/plans/comparison` | Optimized plan vs the strongest of three greedy baselines per KPI: each row's `baseline_value` is the best baseline value, `baseline_name` says which baseline, `baseline_values` lists all three; `baselines` summarises each; `possession_hours_saved` = fewest baseline block hours − optimized block hours. `baseline_plan_id` / `baseline_metrics` are the stored siloed baseline. For a plan with flexible block timing, every baseline is compared with trimmed possessions (`baseline_possessions: "trimmed"`: each block possessed only from its first task start to its last task end, 15-minute grid, at least 1 h, inside a traffic gap); for a fixed-window plan with whole windows (`"whole_window"`). The dashboard's baseline possession hours follow the same rule |
 | `POST` | `/api/plans/what-if` | Emergency task replanning with diff. `task.department` must be `ENGINEERING`, `S&T` or `TRD` (enum names such as `S_AND_T` are also accepted, case-insensitive) and `task.severity` one of `CRITICAL`, `MAJOR`, `MINOR`, `ROUTINE`; anything else returns `422` |
 | `POST` | `/api/plans/contingency` | Contingency scenario simulation (same payload and validation as `/api/plans/what-if`) |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |

@@ -22,6 +22,7 @@ from app.config import (
     WORK_FLOOR_BEST_BASELINE,
     WORK_FLOOR_NONE,
     AppConfig,
+    BlockTimingSettings,
     OptimizationObjectiveWeights,
     retention_ratio_for_slack,
 )
@@ -39,6 +40,7 @@ from app.optimization.baseline import (
     BASELINE_ROUND_ROBIN,
     BASELINE_SILOED,
     BaselineScheduler,
+    trim_possessions,
 )
 from app.optimization.horizon import HorizonScope, default_plan_start, horizon_days, scope_for_horizon
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -409,6 +411,12 @@ class PlanService:
             return PlanService._to_plan_response(state.optimized_plan, "optimized")
 
     @staticmethod
+    def baseline_possessions(optimized: BlockPlan) -> str:
+        """How the baselines are possessed in a comparison with `optimized`: "trimmed" for a
+        flexible plan, else "whole_window"."""
+        return "trimmed" if optimized.block_timing == BLOCK_TIMING_FLEXIBLE else "whole_window"
+
+    @staticmethod
     def strongest_baseline_comparison(state: StateService) -> Tuple[List[MetricDetail], Dict[str, BlockPlan]]:
         """Compare the active optimised plan with the strongest of the three baselines per KPI.
 
@@ -417,6 +425,13 @@ class PlanService:
         says which baseline supplied it. The stored baseline is the siloed one; the other
         strategies are re-run on the same horizon. The Dashboard and the Comparison page both
         use this, so they always show the same numbers. Needs both plans to exist.
+
+        When the optimised plan has flexible block timing, every baseline (the stored one
+        included) is compared with trimmed possessions (`trim_possessions`: each used block
+        possessed only from its first task start to its last task end, on the 15-minute
+        grid, at least 1 h, inside a traffic gap), so a possession saving is never just the
+        saving from ending a block when its work is done. Fixed-window plans are compared
+        with whole-window baselines, as in the benchmark's main tables.
         """
         baseline = state.baseline_plan
         optimized = state.optimized_plan
@@ -430,6 +445,12 @@ class PlanService:
             _stamp_horizon(plan, scope)
             evaluator.evaluate_plan(plan)
             baselines[strategy] = plan
+        if PlanService.baseline_possessions(optimized) == "trimmed":
+            timing = BlockTimingSettings()
+            for strategy, plan in list(baselines.items()):
+                trimmed = trim_possessions(plan, scope.blocks, state.trains, timing)
+                evaluator.evaluate_plan(trimmed)
+                baselines[strategy] = trimmed
         comparisons = evaluator.compare_with_strongest(baselines, optimized)
 
         metric_details = []
@@ -466,8 +487,9 @@ class PlanService:
         return PlanComparisonResponse(
             baseline_plan_id=baseline.plan_id,
             optimized_plan_id=optimized.plan_id,
-            baseline_metrics=baseline.metrics,
+            baseline_metrics=baselines[BASELINE_SILOED].metrics,
             optimized_metrics=optimized.metrics,
+            baseline_possessions=PlanService.baseline_possessions(optimized),
             comparisons=metric_details,
             baselines=[
                 BaselineSummary(

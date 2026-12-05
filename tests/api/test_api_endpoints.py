@@ -300,10 +300,12 @@ def test_api_dataset_switching(client):
 
 
 def test_api_plan_comparison_reports_possession_hours_saved(client):
-    """The balanced profile runs the possession-minimising pass and uses no more block-hours than the baseline.
+    """The balanced profile runs the possession-minimising pass and uses fewer block-hours than the baselines.
 
-    On the one-week fixture the greedy baselines open a separate night possession per
-    department for work on the same section, so the optimiser saves block-hours.
+    The balanced profile has flexible block timing, so the baselines are compared with trimmed
+    possessions (P27: each block possessed only around its tasks). On the one-week fixture the
+    greedy baselines still open a separate possession per department for work on the same
+    section, so the optimiser saves block-hours.
     """
     client.post("/api/plans/baseline?horizon=WEEKLY")
     opt = client.post("/api/plans/optimize", json={"horizon": "WEEKLY", "objective_profile": "balanced"}).json()

@@ -297,6 +297,28 @@ describe('PlanningPage', () => {
     expect(screen.getAllByRole('link', { name: /Rolling Block Programme/ })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: /Download Schedule \(CSV\)/ })).toHaveLength(2);
   });
+  it('says when the baselines are compared with trimmed possessions (flexible plans)', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan(),
+    );
+    vi.mocked(plansApi.fetchPlanComparison).mockResolvedValue({ ...COMPARISON, baseline_possessions: 'trimmed' });
+
+    renderPage(<PlanningPage />);
+
+    expect(await screen.findByText(/baseline possessions trimmed to their tasks/)).toBeInTheDocument();
+  });
+
+  it('adds no trimming note for whole-window baselines', async () => {
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : plan(),
+    );
+    vi.mocked(plansApi.fetchPlanComparison).mockResolvedValue({ ...COMPARISON, baseline_possessions: 'whole_window' });
+
+    renderPage(<PlanningPage />);
+
+    expect(await screen.findByText(/Plan Comparison Analysis/)).toBeInTheDocument();
+    expect(screen.queryByText(/baseline possessions trimmed/)).not.toBeInTheDocument();
+  });
 });
 
 describe('ComparisonPage', () => {

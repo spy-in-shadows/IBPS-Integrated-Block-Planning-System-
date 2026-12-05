@@ -112,7 +112,7 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
 ## Planning engine
 
 - `backend/app/scoring/priority_engine.py`: explainable 0-100 priority score and band.
-- `backend/app/optimization/baseline.py`: greedy baseline strategies used for comparison.
+- `backend/app/optimization/baseline.py`: greedy baseline strategies used for comparison, and `trim_possessions`, which possesses each used baseline block only around its tasks (15-minute grid, at least 1 h, inside a traffic gap) so flexible IBPS is compared with baselines that also end a possession when their work is done.
 - `backend/app/optimization/candidate_model.py`: which task can go in which block (corridor,
   section, department, duration, time window, premium-train conflicts).
 - `backend/app/optimization/optimizer.py`: OR-Tools CP-SAT model. Pass 1 maximises the
