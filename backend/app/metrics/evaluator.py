@@ -37,6 +37,8 @@ from app.domain.models import (
     is_critical,
 )
 from app.domain.enums import Department
+from app.domain.enums import Line
+from app.domain.lines import line_share, train_hits_block
 from app.domain.location import is_clubbed
 
 
@@ -141,6 +143,11 @@ def compute_track_availability(
     its blocks; possession hours are the union of the used blocks' windows on it
     (a block in `possession_windows` counts with that interval instead of its window).
     Overall = (sum corridor-hours - sum possession hours) / sum corridor-hours.
+
+    Lines (P29): the union is taken per line of the double-line corridor (a BOTH block
+    takes both lines) and the two lines' unions are averaged, so a single-line block
+    takes half the corridor (app.domain.lines.line_share). With every block on BOTH
+    this is the plain union, as before.
     """
     used = set(used_block_ids)
     windows = possession_windows or {}
@@ -155,9 +162,15 @@ def compute_track_availability(
         corridor_blocks = by_corridor[corridor_id]
         start, end = planning_horizon(corridor_blocks)
         horizon_h = (end - start).total_seconds() / 3600.0
-        possession_h = _merged_hours(
-            windows.get(b.block_id, (b.start_time, b.end_time)) for b in corridor_blocks if b.block_id in used
-        )
+        per_line = [
+            _merged_hours(
+                windows.get(b.block_id, (b.start_time, b.end_time))
+                for b in corridor_blocks
+                if b.block_id in used and b.line in (line, Line.BOTH)
+            )
+            for line in (Line.UP, Line.DN)
+        ]
+        possession_h = (per_line[0] + per_line[1]) / 2.0
         total_horizon += horizon_h
         total_possession += possession_h
         per_corridor[corridor_id] = (
@@ -265,7 +278,8 @@ class MetricsEvaluator:
         blocks_used_ids = sorted(list({st.block_id for st in scheduled_tasks}))
         windows = self.possession_windows(plan, blocks_used_ids)
         total_block_hours = sum(
-            (end - start).total_seconds() / 3600.0 for start, end in windows.values()
+            (end - start).total_seconds() / 3600.0 * (line_share(self.blocks[b_id].line) if b_id in self.blocks else 1.0)
+            for b_id, (start, end) in windows.items()
         )
 
         # Operational Train Disruption on Used Blocks
@@ -277,7 +291,7 @@ class MetricsEvaluator:
             block = self.blocks[b_id]
             b_start, b_end = windows[b_id]
             for trn in self.trains:
-                if trn.corridor_id == block.corridor_id:
+                if train_hits_block(trn, block):
                     if max(b_start, trn.start_time) < min(b_end, trn.end_time):
                         train_conflicts_count += 1
                         total_train_disruption_penalty += trn.disruption_penalty
@@ -300,14 +314,15 @@ class MetricsEvaluator:
 
         # Block Capacity Utilization & Clubbing
         # A block counts as clubbed when two or more departments work in the same track
-        # section of it; departments in the same block but far apart do not count.
+        # section of it on compatible lines; departments in the same block but far apart,
+        # or on the UP and the DN line of one section, do not count.
         block_dept_sections: Dict[str, List[tuple]] = {b_id: [] for b_id in blocks_used_ids}
         block_slots_map: Dict[str, int] = {b_id: 0 for b_id in blocks_used_ids}
 
         for st in scheduled_tasks:
             if st.block_id in block_dept_sections and st.task_id in self.tasks:
                 task = self.tasks[st.task_id]
-                block_dept_sections[st.block_id].append((task.department, task.section_id))
+                block_dept_sections[st.block_id].append((task.department, task.section_id, task.line))
                 block_slots_map[st.block_id] += 1
 
         multi_dept_clubbed_count = sum(1 for pairs in block_dept_sections.values() if is_clubbed(pairs))

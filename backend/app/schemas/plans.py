@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.core.clock import ISTDatetime
 
 from app.config import MAX_WORK_SLACK_PCT
-from app.domain.enums import PlanHorizon, PlanStatus, SolverStatus
+from app.domain.enums import Line, PlanHorizon, PlanStatus, SolverStatus
 from app.domain.models import ChosenBlockWindow, ScheduledTask, PlanMetrics, PlanAuditEntry
 from app.schemas.common import MetricDetail
 
@@ -202,6 +202,7 @@ class FeasibleBlockOption(BaseModel):
     """One block and whether the task could be moved there in this plan."""
     block_id: str
     corridor_id: str
+    line: Line = Line.BOTH
     start_time: ISTDatetime
     end_time: ISTDatetime
     feasible: bool

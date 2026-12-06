@@ -7,7 +7,7 @@ import { Card, CardHeader, DeptBadge, ErrorState, Loader, PriorityBadge, SystemI
 import { useAsync } from '../hooks/useAsync';
 import { groupBy } from '../lib/collections';
 import { RAILWAY_TIME_ZONE, formatDateTime, formatTime } from '../lib/format';
-import { departmentCode, humanizeDefect } from '../lib/labels';
+import { departmentCode, humanizeDefect, lineLabel } from '../lib/labels';
 
 export default function BlocksPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -39,6 +39,7 @@ export default function BlocksPage() {
               <tr>
                 <th>Block ID</th>
                 <th>Corridor</th>
+                <th>Line</th>
                 <th>Time Window</th>
                 <th>Possession</th>
                 <th>Departments</th>
@@ -54,6 +55,7 @@ export default function BlocksPage() {
                 <tr key={block.block_id} onClick={() => setSelectedId(block.block_id)} className="clickable-row">
                   <td className="mono strong">{block.block_id}</td>
                   <td className="mono">{block.corridor_id}</td>
+                  <td className="mono">{lineLabel(block.line)}</td>
                   <td>{formatDateTime(block.start_time)}-{formatTime(block.end_time)}</td>
                   <td className="mono">
                     {block.possession_start_time && block.possession_end_time
@@ -165,7 +167,7 @@ function OperationalGantt({
                   className={`gantt-window${hasPossession ? ' is-used' : ''}`}
                   style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   onClick={() => onSelectBlock(block.block_id)}
-                  title={`${block.block_id} (${block.corridor_id})\nWindow: ${formatDateTime(block.start_time)} - ${formatTime(block.end_time)}\n${possessionText}\nTasks: ${block.scheduled_tasks_count}\nUtilization: ${block.slot_utilization_pct.toFixed(0)}%`}
+                  title={`${block.block_id} (${block.corridor_id}, line ${lineLabel(block.line)})\nWindow: ${formatDateTime(block.start_time)} - ${formatTime(block.end_time)}\n${possessionText}\nTasks: ${block.scheduled_tasks_count}\nUtilization: ${block.slot_utilization_pct.toFixed(0)}%`}
                 >
                   {hasPossession && (
                     <span className="gantt-chip gantt-possession" style={{ left: `${innerLeft}%`, width: `${innerWidth}%` }}>
@@ -187,7 +189,7 @@ function OperationalGantt({
                   key={train.train_id}
                   className={`gantt-train${premium ? ' is-premium' : ''}`}
                   style={{ left: `${pctOf(tStart)}%`, width: `${Math.max(0.3, ((tEnd - tStart) / totalDuration) * 100)}%` }}
-                  title={`${train.train_id} (${train.train_type}, ${train.direction})\n${formatDateTime(train.start_time)} - ${formatTime(train.end_time)}\nPriority ${train.operational_priority}${premium ? ' (premium: blocks may not overlap)' : ''}\nDisruption penalty: ${train.disruption_penalty.toFixed(0)}`}
+                  title={`${train.train_id} (${train.train_type}, ${train.direction})\n${formatDateTime(train.start_time)} - ${formatTime(train.end_time)}\nPriority ${train.operational_priority}${premium ? ' (premium: blocks on its line may not overlap)' : ''}\nDisruption penalty: ${train.disruption_penalty.toFixed(0)}`}
                 />
               );
             })}
@@ -215,6 +217,7 @@ function BlockDetailContent({ detail }: { detail: BlockDetailResponse }) {
     <div className="drawer-stack">
       <div className="detail-grid">
         <Info label="Corridor" value={block.corridor_id} />
+        <Info label="Line" value={lineLabel(block.line)} />
         <Info label="Window" value={`${formatDateTime(block.start_time)}-${formatTime(block.end_time)}`} />
         <Info label="Departments" value={<div className="dept-stack">{block.assigned_departments.map((dept) => <DeptBadge key={dept} dept={dept} />)}</div>} />
         <Info label="Utilization" value={`${block.slot_utilization_pct.toFixed(0)}% slots, ${block.crew_utilization_pct.toFixed(0)}% crew`} />
@@ -230,6 +233,7 @@ function BlockDetailContent({ detail }: { detail: BlockDetailResponse }) {
             <tr>
               <th>Task ID</th>
               <th>Dept</th>
+              <th>Line</th>
               <th>Defect</th>
               <th>Priority</th>
             </tr>
@@ -239,6 +243,7 @@ function BlockDetailContent({ detail }: { detail: BlockDetailResponse }) {
               <tr key={task.task_id}>
                 <td className="mono">{task.task_id}</td>
                 <td><DeptBadge dept={task.department} /></td>
+                <td className="mono">{lineLabel(task.line)}</td>
                 <td>{humanizeDefect(task.defect_type)}</td>
                 <td><PriorityBadge band={task.priority_band} /></td>
               </tr>

@@ -5,11 +5,13 @@ import ComparisonPage from '../pages/ComparisonPage';
 import DashboardPage from '../pages/DashboardPage';
 import IngestionPage from '../pages/IngestionPage';
 import PlanningPage from '../pages/PlanningPage';
+import BlocksPage from '../pages/BlocksPage';
+import * as blocksApi from '../api/blocks';
 import * as benchmarkApi from '../api/benchmark';
 import * as dashboardApi from '../api/dashboard';
 import * as ingestionApi from '../api/ingestion';
 import * as plansApi from '../api/plans';
-import type { DashboardSummaryResponse } from '../api/types';
+import type { BlockItemResponse, DashboardSummaryResponse } from '../api/types';
 import { COMPARISON, plan, TRADEOFF } from './fixtures';
 import { renderPage } from './renderPage';
 
@@ -318,6 +320,63 @@ describe('PlanningPage', () => {
 
     expect(await screen.findByText(/Plan Comparison Analysis/)).toBeInTheDocument();
     expect(screen.queryByText(/baseline possessions trimmed/)).not.toBeInTheDocument();
+  });
+});
+
+function block(overrides: Partial<BlockItemResponse>): BlockItemResponse {
+  return {
+    block_id: 'BLK-X', corridor_id: 'KYN-PUN', line: 'BOTH',
+    start_time: '2026-09-01T00:30:00+05:30', end_time: '2026-09-01T04:30:00+05:30',
+    duration_minutes: 240, duration_hours: 4, available_capacity: 4, resource_capacity: 12,
+    safety_constraints: [], permitted_departments: ['ENGINEERING'], traffic_density: 'LOW',
+    used_slots: 0, used_crew: 0, slot_utilization_pct: 0, crew_utilization_pct: 0,
+    assigned_departments: [], is_multi_department_clubbed: false, scheduled_tasks_count: 0,
+    train_disruption_cost: 0,
+    ...overrides,
+  };
+}
+
+describe('Lines (P29)', () => {
+  const BLOCKS = [
+    block({ block_id: 'BLK-KP-NIGHT-01-UP', line: 'UP' }),
+    block({ block_id: 'BLK-KP-NIGHT-01-DN', line: 'DN' }),
+    block({ block_id: 'BLK-KP-NIGHT-01', line: 'BOTH' }),
+  ];
+
+  it('shows the line of each task\'s block on the Planning page', async () => {
+    vi.mocked(blocksApi.fetchBlocks).mockResolvedValue(BLOCKS);
+    const withTasks = plan({
+      status: 'DRAFT',
+      scheduled_tasks: [
+        { task_id: 'TASK-A', block_id: 'BLK-KP-NIGHT-01-DN', scheduled_start: '2026-09-01T01:00:00+05:30', scheduled_end: '2026-09-01T02:00:00+05:30', explanation: '' },
+        { task_id: 'TASK-B', block_id: 'BLK-KP-NIGHT-01', scheduled_start: '2026-09-01T01:00:00+05:30', scheduled_end: '2026-09-01T02:00:00+05:30', explanation: '' },
+      ],
+      unscheduled_tasks: ['TASK-C'],
+    });
+    vi.mocked(plansApi.fetchLatestPlan).mockImplementation(async (type) =>
+      type === 'baseline' ? plan({ plan_id: 'PLAN-BASE-1', plan_type: 'baseline' }) : withTasks,
+    );
+
+    renderPage(<PlanningPage />);
+
+    // The review table: Task ID | Block | Line | Pinned | Actions.
+    const rowOf = (taskId: string) =>
+      screen.getAllByText(taskId, { selector: 'td' }).map((cell) => cell.closest('tr') as HTMLElement)
+        .find((row) => within(row).queryByText(/^BLK-|Unscheduled/) !== null) as HTMLElement;
+    await screen.findAllByText('TASK-A', { selector: 'td' });
+    expect(screen.getAllByRole('columnheader', { name: 'Line' }).length).toBeGreaterThan(0);
+    await waitFor(() => expect(within(rowOf('TASK-A')).getByText('DN')).toBeInTheDocument());
+    expect(within(rowOf('TASK-B')).getByText('UP+DN')).toBeInTheDocument();
+  });
+
+  it('lists the line of every block on the Block Timetable', async () => {
+    vi.mocked(blocksApi.fetchBlocks).mockResolvedValue(BLOCKS);
+    renderPage(<BlocksPage />);
+    const row = (await screen.findByText('BLK-KP-NIGHT-01-UP', { selector: 'td' })).closest('tr') as HTMLElement;
+    expect(within(row).getByText('UP')).toBeInTheDocument();
+    const both = screen.getByText('BLK-KP-NIGHT-01', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(both).getByText('UP+DN')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Line' })).toBeInTheDocument();
   });
 });
 

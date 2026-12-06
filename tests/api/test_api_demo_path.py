@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import benchmark
+from app.domain.enums import Line
 from app.domain.models import PlanMetrics
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER
@@ -28,6 +29,15 @@ pytestmark = pytest.mark.serial
 
 BENCHMARK_JSON = Path(__file__).resolve().parents[2] / "results" / "benchmark.json"
 PLAN_KPIS = [k for k in benchmark.KPIS if not k.timing]
+
+# The walkthrough examples (docs/DEMO_SCRIPT.md). Night 4's UP-line block on CSTM-KYN
+# serves the critical point machine and Engineering work at KM 40-50; the three
+# departments' DN-line work at CSTM-KYN KM 30-40 shares one DN-line block (which night is
+# a solver tie-break).
+NIGHT_4 = "BLK-CK-NIGHT-04-UP"
+NIGHT_4_TASKS = ("TASK-SNT-009", "TASK-ENG-012")
+CLUBBED_TASKS = ("TASK-ENG-007", "TASK-SNT-005", "TASK-TRD-006")
+LEFT_FOR_TRAINS = ("TASK-SNT-001", "TASK-TRD-001")
 
 
 @pytest.fixture
@@ -85,20 +95,29 @@ def test_reset_to_demo_fixture_shows_the_benchmark_fixture_row(client, fixture_r
 def test_demo_plan_has_the_two_walkthrough_examples(client):
     plan = client.get("/api/plans/latest").json()
     block_of = {st["task_id"]: st["block_id"] for st in plan["scheduled_tasks"]}
-    # One shared possession for Engineering, S&T and TRD work at KYN-PUN KM 100-110.
-    for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
-        assert block_of[task_id] == "BLK-KP-NIGHT-05"
+    # One shared DN-line possession for Engineering, S&T and TRD work at CSTM-KYN KM 30-40.
+    assert len({block_of[t] for t in CLUBBED_TASKS}) == 1
+    assert block_of[CLUBBED_TASKS[0]].startswith("BLK-CK-NIGHT-") and block_of[CLUBBED_TASKS[0]].endswith("-DN")
+    for task_id in NIGHT_4_TASKS:
+        assert block_of[task_id] == NIGHT_4
+    # Traffic-aware (P29): the S&T job and the TRD power block at KYN-PUN KM 100-110 need
+    # the full traffic block on both lines, through the real KYN-KJT trains; the fixed-
+    # window plan leaves them for a later week. The baseline books them.
+    for task_id in LEFT_FOR_TRAINS:
+        assert task_id in plan["unscheduled_tasks"]
     # The critical point machine every greedy baseline leaves out is done on night 4.
-    assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04"
+    assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04-UP"
     baseline = client.get("/api/plans/latest", params={"plan_type": "baseline"}).json()
     assert "TASK-SNT-009" in baseline["unscheduled_tasks"]
     # Every baseline gives night 4 to the rail renewal; IBPS moves it to a later night (which
     # one depends on solver tie-breaks), still before its deadline.
     baseline_block_of = {st["task_id"]: st["block_id"] for st in baseline["scheduled_tasks"]}
-    assert baseline_block_of["TASK-ENG-010"] == "BLK-CK-NIGHT-04"
+    assert baseline_block_of["TASK-ENG-010"] == "BLK-CK-NIGHT-04-UP"
+    for task_id in LEFT_FOR_TRAINS:
+        assert task_id in baseline_block_of
     blocks = {b["block_id"]: b for b in client.get("/api/blocks").json()}
     task = next(t for t in client.get("/api/tasks").json() if t["task_id"] == "TASK-ENG-010")
-    night_4 = blocks["BLK-CK-NIGHT-04"]
+    night_4 = blocks["BLK-CK-NIGHT-04-UP"]
     renewal_block = blocks[block_of["TASK-ENG-010"]]
     assert datetime.fromisoformat(renewal_block["start_time"]) >= datetime.fromisoformat(night_4["end_time"])
     assert datetime.fromisoformat(renewal_block["end_time"]) <= datetime.fromisoformat(task["deadline"])
@@ -107,7 +126,7 @@ def test_demo_plan_has_the_two_walkthrough_examples(client):
 def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
     """The screen cannot depend on how the solver breaks ties (it differs between machines):
     whichever optimal plan CP-SAT finds for the fixture, its KPIs are the benchmark's."""
-    from app.data.generator import get_demo_fixture_data
+    from app.data.generator import get_demo_fixture_data, get_demo_fixture_resources
     from app.metrics.evaluator import MetricsEvaluator
     from app.optimization.optimizer import BlockPlanOptimizer
     from app.scoring.priority_engine import PriorityEngine
@@ -122,17 +141,23 @@ def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
     for seed in (1, 7, 23):
         config, _, block_timing = _profile_settings("fixed_windows")
         config.solver_settings = config.solver_settings.model_copy(update={"random_seed": seed})
-        plan = BlockPlanOptimizer(tasks, blocks, trains, goods, config=config).solve(block_timing=block_timing)
+        plan = BlockPlanOptimizer(
+            tasks, blocks, trains, goods, config=config, resources=get_demo_fixture_resources()
+        ).solve(block_timing=block_timing)
         metrics = evaluator.evaluate_plan(plan)
         assert {k.key: round(float(k.extract(metrics)), 4) for k in PLAN_KPIS} == expected, seed
         # The two walkthrough examples hold in every optimal plan too.
         block_of = {st.task_id: st.block_id for st in plan.scheduled_tasks}
-        for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
-            assert block_of[task_id] == "BLK-KP-NIGHT-05", seed
-        assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04", seed
+        assert len({block_of[t] for t in CLUBBED_TASKS}) == 1, seed
+        assert block_by_id[block_of[CLUBBED_TASKS[0]]].line == Line.DN, seed
+        for task_id in NIGHT_4_TASKS:
+            assert block_of[task_id] == NIGHT_4, seed
+        for task_id in LEFT_FOR_TRAINS:
+            assert task_id not in block_of, seed
+        assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04-UP", seed
         # The rail renewal lands on a later night, before its deadline.
         renewal = block_by_id[block_of["TASK-ENG-010"]]
-        assert renewal.start_time >= block_by_id["BLK-CK-NIGHT-04"].end_time, seed
+        assert renewal.start_time >= block_by_id["BLK-CK-NIGHT-04-UP"].end_time, seed
         assert renewal.end_time <= task_by_id["TASK-ENG-010"].deadline, seed
 
 

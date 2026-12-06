@@ -454,6 +454,7 @@ class PlanReviewService:
                 FeasibleBlockOption(
                     block_id=block.block_id,
                     corridor_id=block.corridor_id,
+                    line=block.line,
                     start_time=block.start_time,
                     end_time=block.end_time,
                     feasible=not reasons,

@@ -1,0 +1,2057 @@
+{
+ "section_id": "KYN-KJT",
+ "name": "Kalyan Jn - Karjat Jn (Central Railway, Mumbai division)",
+ "corridor_id": "KYN-PUN",
+ "from_station": {
+  "code": "KYN",
+  "name": "Kalyan Jn",
+  "km": 53.7
+ },
+ "to_station": {
+  "code": "KJT",
+  "name": "Karjat Jn",
+  "km": 100.1
+ },
+ "lines": [
+  "UP",
+  "DN"
+ ],
+ "up_means": "towards Mumbai (KJT -> KYN); DN = away from Mumbai (KYN -> KJT)",
+ "ohe_common": true,
+ "ohe_common_note": "Assumption, not from a published source: the UP and DN contact wires are treated as sharing OHE structures, so a power block (TRD/OHE work) needs both lines (line BOTH).",
+ "source": {
+  "publisher": "erail.in 'trains between stations' pages (public train timings)",
+  "urls": [
+   "https://erail.in/trains-between-stations/dadar-DR/lonavala-LNL",
+   "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "https://erail.in/trains-between-stations/lonavala-LNL/thane-TNA",
+   "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL"
+  ],
+  "retrieved": "2026-12-06",
+  "as_of": "The pages show no 'as of' date; the date selector was set to 6 Dec 2026.",
+  "method": "Hand transcription of train number, name and published times, built into this file by tools/sections/build_kyn_kjt.py. Not a copy of the pages."
+ },
+ "approximations": [
+  "Trains that stop at both KYN and KJT keep their published times there (timing 'published').",
+  "Trains passing KYN or KJT without stopping get times there by linear interpolation on approximate chainage between the published stops around them (timing 'interpolated'); real passing times differ.",
+  "Station chainage (km from CSMT) is approximate: CSMT 0.0, DR 9.0, LTT 15.0, TNA 33.9, KYN 53.7, KJT 100.1, LNL 127.9.",
+  "Listings of one service class with times at most 1 min apart are one path (the first listing's times are kept); the other train numbers are in shares_path_with. A path whose days of running could not be read is assumed to run every day (days 'assumed_daily').",
+  "Left out: trains via Karjat-Panvel (Mumbai-side station Vasai Road or Panvel) and temporary specials (see excluded).",
+  "Times are those of one listing day; the timetable changes over the year.",
+  "No Vande Bharat, Rajdhani, Shatabdi or Duronto path over KYN-KJT appeared in the listings, so no train here is premium (priority 1)."
+ ],
+ "priority_classes": {
+  "SUBURBAN_EMU": {
+   "train_type": "PASSENGER",
+   "operational_priority": 3,
+   "disruption_penalty": 150.0
+  },
+  "MAIL_EXPRESS": {
+   "train_type": "MAIL_EXPRESS",
+   "operational_priority": 2,
+   "disruption_penalty": 300.0
+  }
+ },
+ "trains": [
+  {
+   "train_no": "16554",
+   "name": "LTT SMVB EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "00:05",
+    "KJT": "00:55"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [],
+   "kyn_time": "00:05",
+   "kjt_time": "00:55"
+  },
+  {
+   "train_no": "95015",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "00:21",
+    "KJT": "01:11"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "00:21",
+   "kjt_time": "01:11"
+  },
+  {
+   "train_no": "11027",
+   "name": "DR SATARA EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "TNA": "00:20",
+    "LNL": "02:15"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11041"
+   ],
+   "kyn_time": "00:44",
+   "kjt_time": "01:41"
+  },
+  {
+   "train_no": "96119",
+   "name": "CSTM KJT LOCAL",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "00:57",
+    "KJT": "01:48"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [
+    "96115"
+   ],
+   "kyn_time": "00:57",
+   "kjt_time": "01:48"
+  },
+  {
+   "train_no": "96101",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "01:40",
+    "KJT": "02:33"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "01:40",
+   "kjt_time": "02:33"
+  },
+  {
+   "train_no": "11089",
+   "name": "BGKT PUNE EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "04:25",
+    "KJT": "05:28"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11091",
+    "22185",
+    "11087"
+   ],
+   "kyn_time": "04:25",
+   "kjt_time": "05:28"
+  },
+  {
+   "train_no": "96103",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "05:34",
+    "KJT": "06:25"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:34",
+   "kjt_time": "06:25"
+  },
+  {
+   "train_no": "95001",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "05:53",
+    "KJT": "06:43"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:53",
+   "kjt_time": "06:43"
+  },
+  {
+   "train_no": "22944",
+   "name": "INDB DAUND EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "06:00",
+    "KJT": "06:53"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:00",
+   "kjt_time": "06:53"
+  },
+  {
+   "train_no": "96105",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "06:01",
+    "KJT": "06:52"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:01",
+   "kjt_time": "06:52"
+  },
+  {
+   "train_no": "96107",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "06:16",
+    "KJT": "07:08"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:16",
+   "kjt_time": "07:08"
+  },
+  {
+   "train_no": "22105",
+   "name": "INDRAYANI EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "06:35",
+    "KJT": "07:13"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:35",
+   "kjt_time": "07:13"
+  },
+  {
+   "train_no": "95101",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "06:50",
+    "KJT": "07:43"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:50",
+   "kjt_time": "07:43"
+  },
+  {
+   "train_no": "95103",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "07:15",
+    "KJT": "08:08"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:15",
+   "kjt_time": "08:08"
+  },
+  {
+   "train_no": "12127",
+   "name": "INTERCITY EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "TNA": "07:10",
+    "LNL": "08:48"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:31",
+   "kjt_time": "08:19"
+  },
+  {
+   "train_no": "18520",
+   "name": "LTT VSKP EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LTT": "06:55",
+    "LNL": "09:13"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:42",
+   "kjt_time": "08:39"
+  },
+  {
+   "train_no": "95105",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "07:51",
+    "KJT": "08:44"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:51",
+   "kjt_time": "08:44"
+  },
+  {
+   "train_no": "11007",
+   "name": "DECCAN EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "07:55",
+    "KJT": "08:42"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:55",
+   "kjt_time": "08:42"
+  },
+  {
+   "train_no": "95003",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "08:35",
+    "KJT": "09:25"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "08:35",
+   "kjt_time": "09:25"
+  },
+  {
+   "train_no": "11301",
+   "name": "UDYAN EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "CSMT": "07:55",
+    "LNL": "10:33"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:01",
+   "kjt_time": "09:59"
+  },
+  {
+   "train_no": "95107",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "09:19",
+    "KJT": "10:12"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:19",
+   "kjt_time": "10:12"
+  },
+  {
+   "train_no": "11029",
+   "name": "KOYNA EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "TNA": "09:15",
+    "LNL": "11:08"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:39",
+   "kjt_time": "10:35"
+  },
+  {
+   "train_no": "95109",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "10:04",
+    "KJT": "10:54"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "10:04",
+   "kjt_time": "10:54"
+  },
+  {
+   "train_no": "95111",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "10:38",
+    "KJT": "11:28"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "10:38",
+   "kjt_time": "11:28"
+  },
+  {
+   "train_no": "95113",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "11:04",
+    "KJT": "11:55"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "11:04",
+   "kjt_time": "11:55"
+  },
+  {
+   "train_no": "95115",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "11:40",
+    "KJT": "12:32"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "11:40",
+   "kjt_time": "12:32"
+  },
+  {
+   "train_no": "95117",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "12:17",
+    "KJT": "13:08"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "12:17",
+   "kjt_time": "13:08"
+  },
+  {
+   "train_no": "96109",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "12:39",
+    "KJT": "13:31"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "12:39",
+   "kjt_time": "13:31"
+  },
+  {
+   "train_no": "95005",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "13:25",
+    "KJT": "14:17"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "13:25",
+   "kjt_time": "14:17"
+  },
+  {
+   "train_no": "11075",
+   "name": "CSMT CHENNAI EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "13:40",
+    "KJT": "14:20"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [
+    "22159"
+   ],
+   "kyn_time": "13:40",
+   "kjt_time": "14:20"
+  },
+  {
+   "train_no": "17222",
+   "name": "LTT COA EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LTT": "13:15",
+    "LNL": "15:28"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11017"
+   ],
+   "kyn_time": "14:01",
+   "kjt_time": "14:55"
+  },
+  {
+   "train_no": "22101",
+   "name": "LTT MADURAI EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "14:05",
+    "KJT": "14:48"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [],
+   "kyn_time": "14:05",
+   "kjt_time": "14:48"
+  },
+  {
+   "train_no": "95119",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "14:24",
+    "KJT": "15:15"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:24",
+   "kjt_time": "15:15"
+  },
+  {
+   "train_no": "95121",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "14:43",
+    "KJT": "15:35"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:43",
+   "kjt_time": "15:35"
+  },
+  {
+   "train_no": "11019",
+   "name": "KONARK EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "14:58",
+    "KJT": "15:36"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:58",
+   "kjt_time": "15:36"
+  },
+  {
+   "train_no": "22732",
+   "name": "HYDERABAD EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "CSMT": "14:10",
+    "LNL": "16:43"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [
+    "17082"
+   ],
+   "kyn_time": "15:14",
+   "kjt_time": "16:10"
+  },
+  {
+   "train_no": "95123",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "15:51",
+    "KJT": "16:42"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "15:51",
+   "kjt_time": "16:42"
+  },
+  {
+   "train_no": "95007",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "16:18",
+    "KJT": "17:10"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "16:18",
+   "kjt_time": "17:10"
+  },
+  {
+   "train_no": "95125",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "16:42",
+    "KJT": "17:37"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "16:42",
+   "kjt_time": "17:37"
+  },
+  {
+   "train_no": "12125",
+   "name": "PRAGATI EXPRESS",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "CSMT": "16:25",
+    "KJT": "18:05"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [
+    "11435"
+   ],
+   "kyn_time": "17:19",
+   "kjt_time": "18:05"
+  },
+  {
+   "train_no": "95127",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "17:34",
+    "KJT": "18:24"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "17:34",
+   "kjt_time": "18:24"
+  },
+  {
+   "train_no": "12123",
+   "name": "DECCAN QUEEN",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "CSMT": "17:10",
+    "KJT": "18:33"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "17:55",
+   "kjt_time": "18:33"
+  },
+  {
+   "train_no": "96111",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "18:23",
+    "KJT": "19:14"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:23",
+   "kjt_time": "19:14"
+  },
+  {
+   "train_no": "95009",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "18:38",
+    "KJT": "19:27"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:38",
+   "kjt_time": "19:27"
+  },
+  {
+   "train_no": "11009",
+   "name": "SINHAGAD EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "18:50",
+    "KJT": "19:28"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:50",
+   "kjt_time": "19:28"
+  },
+  {
+   "train_no": "12163",
+   "name": "LTT MAS EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LTT": "18:30",
+    "LNL": "20:56"
+   },
+   "source": "https://erail.in/trains-between-stations/dadar-DR/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "19:20",
+   "kjt_time": "20:20"
+  },
+  {
+   "train_no": "95129",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "19:23",
+    "KJT": "20:13"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "19:23",
+   "kjt_time": "20:13"
+  },
+  {
+   "train_no": "95131",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "20:00",
+    "KJT": "20:52"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:00",
+   "kjt_time": "20:52"
+  },
+  {
+   "train_no": "96117",
+   "name": "KJT LOCAL",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "20:39",
+    "KJT": "21:30"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:39",
+   "kjt_time": "21:30"
+  },
+  {
+   "train_no": "96113",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "20:41",
+    "KJT": "21:32"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:41",
+   "kjt_time": "21:32"
+  },
+  {
+   "train_no": "95133",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "20:57",
+    "KJT": "21:51"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:57",
+   "kjt_time": "21:51"
+  },
+  {
+   "train_no": "17411",
+   "name": "MAHALAXMI EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "21:10",
+    "KJT": "22:07"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "21:10",
+   "kjt_time": "22:07"
+  },
+  {
+   "train_no": "17318",
+   "name": "DR HUBBALLI EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "DR": "20:05",
+    "LNL": "23:00"
+   },
+   "source": "https://erail.in/trains-between-stations/dadar-DR/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "21:11",
+   "kjt_time": "22:19"
+  },
+  {
+   "train_no": "16331",
+   "name": "TRIVANDRAM EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "21:30",
+    "KJT": "22:28"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "16351",
+    "20615",
+    "16339"
+   ],
+   "kyn_time": "21:30",
+   "kjt_time": "22:28"
+  },
+  {
+   "train_no": "95011",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "21:49",
+    "KJT": "22:40"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "21:49",
+   "kjt_time": "22:40"
+  },
+  {
+   "train_no": "22107",
+   "name": "CSMT LATUR EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "21:55",
+    "KJT": "22:42"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "22143"
+   ],
+   "kyn_time": "21:55",
+   "kjt_time": "22:42"
+  },
+  {
+   "train_no": "11005",
+   "name": "PUDUCHERRY EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KYN": "22:10",
+    "KJT": "22:57"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11021",
+    "11035"
+   ],
+   "kyn_time": "22:10",
+   "kjt_time": "22:57"
+  },
+  {
+   "train_no": "11139",
+   "name": "CSMT HPT EXP",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "TNA": "21:55",
+    "LNL": "23:51"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "22:19",
+   "kjt_time": "23:17"
+  },
+  {
+   "train_no": "95135",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "22:31",
+    "KJT": "23:22"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "22:31",
+   "kjt_time": "23:22"
+  },
+  {
+   "train_no": "95013",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "23:06",
+    "KJT": "23:57"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "23:06",
+   "kjt_time": "23:57"
+  },
+  {
+   "train_no": "11063",
+   "name": "CSMT MS MAIL",
+   "direction": "DN",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "TNA": "22:52",
+    "LNL": "01:35"
+   },
+   "source": "https://erail.in/trains-between-stations/thane-TNA/lonavala-LNL",
+   "days": "daily",
+   "shares_path_with": [
+    "22157"
+   ],
+   "kyn_time": "23:26",
+   "kjt_time": "00:47"
+  },
+  {
+   "train_no": "96019",
+   "name": "EMU local",
+   "direction": "DN",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KYN": "23:58",
+    "KJT": "00:49"
+   },
+   "source": "https://erail.in/trains-between-stations/kalyan-jn-KYN/karjat-KJT",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "23:58",
+   "kjt_time": "00:49"
+  },
+  {
+   "train_no": "11020",
+   "name": "KONARK EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "00:42",
+    "TNA": "02:20"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/thane-TNA",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "01:59",
+   "kjt_time": "01:11"
+  },
+  {
+   "train_no": "96102",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "02:30",
+    "KYN": "03:21"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "03:21",
+   "kjt_time": "02:30"
+  },
+  {
+   "train_no": "11140",
+   "name": "HPT CSMT EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "02:07",
+    "TNA": "03:51"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/thane-TNA",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "03:29",
+   "kjt_time": "02:38"
+  },
+  {
+   "train_no": "11064",
+   "name": "MS CSMT EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "02:52",
+    "DR": "05:17"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [
+    "22158"
+   ],
+   "kyn_time": "04:22",
+   "kjt_time": "03:26"
+  },
+  {
+   "train_no": "96104",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "03:35",
+    "KYN": "04:25"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "04:25",
+   "kjt_time": "03:35"
+  },
+  {
+   "train_no": "96106",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "04:27",
+    "KYN": "05:18"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:18",
+   "kjt_time": "04:27"
+  },
+  {
+   "train_no": "11042",
+   "name": "SNSI DR EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "03:52",
+    "DR": "06:35"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11028"
+   ],
+   "kyn_time": "05:34",
+   "kjt_time": "04:30"
+  },
+  {
+   "train_no": "95102",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "04:53",
+    "KYN": "05:43"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:43",
+   "kjt_time": "04:53"
+  },
+  {
+   "train_no": "17317",
+   "name": "UBL DR EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "04:14",
+    "DR": "07:00"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:58",
+   "kjt_time": "04:53"
+  },
+  {
+   "train_no": "17412",
+   "name": "MAHALAXMI EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "05:10",
+    "KYN": "05:57"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "05:57",
+   "kjt_time": "05:10"
+  },
+  {
+   "train_no": "95002",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "05:20",
+    "KYN": "06:10"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:10",
+   "kjt_time": "05:20"
+  },
+  {
+   "train_no": "95104",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "05:50",
+    "KYN": "06:40"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "06:40",
+   "kjt_time": "05:50"
+  },
+  {
+   "train_no": "22144",
+   "name": "BIDR CSMT SF EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "05:50",
+    "KYN": "06:37"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "22108"
+   ],
+   "kyn_time": "06:37",
+   "kjt_time": "05:50"
+  },
+  {
+   "train_no": "95106",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "06:33",
+    "KYN": "07:24"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:24",
+   "kjt_time": "06:33"
+  },
+  {
+   "train_no": "95004",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "06:42",
+    "KYN": "07:32"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:32",
+   "kjt_time": "06:42"
+  },
+  {
+   "train_no": "95108",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "07:00",
+    "KYN": "07:51"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "07:51",
+   "kjt_time": "07:00"
+  },
+  {
+   "train_no": "95110",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "07:19",
+    "KYN": "08:09"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "08:09",
+   "kjt_time": "07:19"
+  },
+  {
+   "train_no": "95112",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "07:52",
+    "KYN": "08:44"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "08:44",
+   "kjt_time": "07:52"
+  },
+  {
+   "train_no": "11010",
+   "name": "SINHAGAD EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "08:03",
+    "KYN": "08:46"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "08:46",
+   "kjt_time": "08:03"
+  },
+  {
+   "train_no": "95114",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "08:27",
+    "KYN": "09:17"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:17",
+   "kjt_time": "08:27"
+  },
+  {
+   "train_no": "12124",
+   "name": "DECCAN QUEEN",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "08:07",
+    "DR": "10:03"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:19",
+   "kjt_time": "08:34"
+  },
+  {
+   "train_no": "95006",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "09:06",
+    "KYN": "09:56"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "09:56",
+   "kjt_time": "09:06"
+  },
+  {
+   "train_no": "12126",
+   "name": "PRAGATI EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "KJT": "09:10",
+    "CSMT": "11:25"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [
+    "11436"
+   ],
+   "kyn_time": "10:13",
+   "kjt_time": "09:10"
+  },
+  {
+   "train_no": "17221",
+   "name": "COA LTT EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "08:51",
+    "LTT": "11:15"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "assumed_daily",
+   "shares_path_with": [],
+   "kyn_time": "10:26",
+   "kjt_time": "09:26"
+  },
+  {
+   "train_no": "95116",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "09:45",
+    "KYN": "10:37"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "10:37",
+   "kjt_time": "09:45"
+  },
+  {
+   "train_no": "95118",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "10:43",
+    "KYN": "11:34"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "11:34",
+   "kjt_time": "10:43"
+  },
+  {
+   "train_no": "22731",
+   "name": "MUMBAI SF EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "10:30",
+    "DR": "12:42"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [
+    "17081"
+   ],
+   "kyn_time": "11:52",
+   "kjt_time": "11:01"
+  },
+  {
+   "train_no": "95120",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "11:19",
+    "KYN": "12:09"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "12:09",
+   "kjt_time": "11:19"
+  },
+  {
+   "train_no": "95122",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "12:00",
+    "KYN": "12:50"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "12:50",
+   "kjt_time": "12:00"
+  },
+  {
+   "train_no": "95124",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "12:23",
+    "KYN": "13:14"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "13:14",
+   "kjt_time": "12:23"
+  },
+  {
+   "train_no": "95126",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "13:00",
+    "KYN": "13:51"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "13:51",
+   "kjt_time": "13:00"
+  },
+  {
+   "train_no": "96108",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "13:27",
+    "KYN": "14:18"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:18",
+   "kjt_time": "13:27"
+  },
+  {
+   "train_no": "12164",
+   "name": "MAS LTT SF EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "13:02",
+    "LTT": "15:55"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:56",
+   "kjt_time": "13:45"
+  },
+  {
+   "train_no": "95128",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "13:55",
+    "KYN": "14:45"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "14:45",
+   "kjt_time": "13:55"
+  },
+  {
+   "train_no": "95008",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "14:14",
+    "KYN": "15:04"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "15:04",
+   "kjt_time": "14:14"
+  },
+  {
+   "train_no": "95130",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "15:26",
+    "KYN": "16:16"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "16:16",
+   "kjt_time": "15:26"
+  },
+  {
+   "train_no": "95132",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "16:00",
+    "KYN": "16:52"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "16:52",
+   "kjt_time": "16:00"
+  },
+  {
+   "train_no": "95010",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "16:57",
+    "KYN": "17:48"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "17:48",
+   "kjt_time": "16:57"
+  },
+  {
+   "train_no": "16332",
+   "name": "TVC LTT EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "16:25",
+    "LTT": "18:50"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "16352",
+    "20616"
+   ],
+   "kyn_time": "18:00",
+   "kjt_time": "17:01"
+  },
+  {
+   "train_no": "11008",
+   "name": "DECCAN EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "17:15",
+    "KYN": "17:58"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "17:58",
+   "kjt_time": "17:15"
+  },
+  {
+   "train_no": "95134",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "17:33",
+    "KYN": "18:23"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:23",
+   "kjt_time": "17:33"
+  },
+  {
+   "train_no": "22943",
+   "name": "DAUND INDORE EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "17:40",
+    "KYN": "18:22"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:22",
+   "kjt_time": "17:40"
+  },
+  {
+   "train_no": "11030",
+   "name": "KOYNA EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "17:15",
+    "TNA": "19:07"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/thane-TNA",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:43",
+   "kjt_time": "17:48"
+  },
+  {
+   "train_no": "95136",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "17:56",
+    "KYN": "18:47"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:47",
+   "kjt_time": "17:56"
+  },
+  {
+   "train_no": "11302",
+   "name": "UDYAN EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "17:25",
+    "DR": "19:42"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "18:50",
+   "kjt_time": "17:57"
+  },
+  {
+   "train_no": "95012",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "18:28",
+    "KYN": "19:19"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "19:19",
+   "kjt_time": "18:28"
+  },
+  {
+   "train_no": "11018",
+   "name": "KIK LTT EXPRESS",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "17:55",
+    "LTT": "20:30"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/dadar-DR",
+   "days": "assumed_daily",
+   "shares_path_with": [],
+   "kyn_time": "19:37",
+   "kjt_time": "18:33"
+  },
+  {
+   "train_no": "95138",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "18:40",
+    "KYN": "19:30"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "19:30",
+   "kjt_time": "18:40"
+  },
+  {
+   "train_no": "16553",
+   "name": "SMVB LTT EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "18:40",
+    "KYN": "19:27"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "assumed_daily",
+   "shares_path_with": [],
+   "kyn_time": "19:27",
+   "kjt_time": "18:40"
+  },
+  {
+   "train_no": "12128",
+   "name": "INTERCITY EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "interpolated",
+   "published_times": {
+    "LNL": "18:40",
+    "TNA": "20:19"
+   },
+   "source": "https://erail.in/trains-between-stations/lonavala-LNL/thane-TNA",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "19:58",
+   "kjt_time": "19:09"
+  },
+  {
+   "train_no": "95140",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "19:43",
+    "KYN": "20:33"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:33",
+   "kjt_time": "19:43"
+  },
+  {
+   "train_no": "22106",
+   "name": "INDRAYANI EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "20:15",
+    "KYN": "20:50"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "20:50",
+   "kjt_time": "20:15"
+  },
+  {
+   "train_no": "95142",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "20:38",
+    "KYN": "21:31"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "21:31",
+   "kjt_time": "20:38"
+  },
+  {
+   "train_no": "95144",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "21:10",
+    "KYN": "22:00"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "22:00",
+   "kjt_time": "21:10"
+  },
+  {
+   "train_no": "11090",
+   "name": "PUNE BGKT EXP",
+   "direction": "UP",
+   "service": "MAIL_EXPRESS",
+   "timing": "published",
+   "published_times": {
+    "KJT": "21:40",
+    "KYN": "22:22"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "assumed_daily",
+   "shares_path_with": [
+    "11092",
+    "22186",
+    "11088"
+   ],
+   "kyn_time": "22:22",
+   "kjt_time": "21:40"
+  },
+  {
+   "train_no": "96112",
+   "name": "KJT CSTM LOCAL",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "21:43",
+    "KYN": "22:33"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [
+    "96110"
+   ],
+   "kyn_time": "22:33",
+   "kjt_time": "21:43"
+  },
+  {
+   "train_no": "95146",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "22:03",
+    "KYN": "22:53"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "22:53",
+   "kjt_time": "22:03"
+  },
+  {
+   "train_no": "96020",
+   "name": "EMU local",
+   "direction": "UP",
+   "service": "SUBURBAN_EMU",
+   "timing": "published",
+   "published_times": {
+    "KJT": "22:41",
+    "KYN": "23:34"
+   },
+   "source": "https://erail.in/trains-between-stations/karjat-KJT/kalyan-jn-KYN",
+   "days": "daily",
+   "shares_path_with": [],
+   "kyn_time": "23:34",
+   "kjt_time": "22:41"
+  }
+ ],
+ "excluded": [
+  {
+   "train_no": "17613",
+   "name": "PNVL NED EXPRESS",
+   "reason": "Mumbai-side station PNVL: assumed to run via Karjat-Panvel, not over KYN-KJT"
+  },
+  {
+   "train_no": "12297",
+   "name": "PUNE DURONTO",
+   "reason": "Mumbai-side station BSR: assumed to run via Karjat-Panvel, not over KYN-KJT"
+  },
+  {
+   "train_no": "01163",
+   "name": "LTT MAS SPECIAL",
+   "reason": "temporary special"
+  },
+  {
+   "train_no": "17614",
+   "name": "NED PNVL EXP",
+   "reason": "Mumbai-side station PNVL: assumed to run via Karjat-Panvel, not over KYN-KJT"
+  },
+  {
+   "train_no": "12298",
+   "name": "ADI DURONTO",
+   "reason": "Mumbai-side station BSR: assumed to run via Karjat-Panvel, not over KYN-KJT"
+  },
+  {
+   "train_no": "01402",
+   "name": "KOP-CSMT SPL",
+   "reason": "temporary special"
+  }
+ ]
+}

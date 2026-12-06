@@ -8,7 +8,7 @@ capacity. Re-optimising keeps every pin as a hard constraint. Every action is lo
 Demo-fixture facts used below hold for the fixed-window plan (objective_profile
 "fixed_windows", default 0% work slack), which each test client generates first: the
 optimizer leaves BLK-KP-ENG-EARLY (day 1 05:00-07:00, 2 slots, 6 crew) empty, and
-TASK-ENG-002 (scheduled in BLK-KP-NIGHT-05) and the unscheduled TASK-ENG-006 both fit in it. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+TASK-ENG-002 (scheduled in a KYN-PUN night block) and the unscheduled TASK-ENG-006, both UP-line work, fit in this UP-line block. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
 
 These tests log in for real (P15): the audit-log actor and ``approved_by`` are the
 logged-in planner's name, so each named actor below is a real PLANNER account.
@@ -173,7 +173,7 @@ def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
     plan_id = plan["plan_id"]
     res = client.post(
         f"/api/plans/{plan_id}/move",
-        json={"task_id": "TASK-ENG-001", "new_block_id": "BLK-CK-NIGHT-02"},
+        json={"task_id": "TASK-ENG-001", "new_block_id": "BLK-CK-NIGHT-02-UP"},
     )
     assert res.status_code == 422
     error = res.json()["error"]
@@ -289,7 +289,7 @@ def test_pin_unscheduled_task_into_free_block(client):
     assert UNSCHEDULED_TASK not in body["unscheduled_tasks"]
     assert body["scheduled_tasks_count"] == plan["scheduled_tasks_count"] + 1
 
-    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": "TASK-ENG-001", "block_id": "BLK-CK-NIGHT-02"})
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": "TASK-ENG-001", "block_id": "BLK-CK-NIGHT-02-UP"})
     assert res.status_code == 422
     assert any(r.startswith("CORRIDOR_MISMATCH") for r in res.json()["error"]["reasons"])
 

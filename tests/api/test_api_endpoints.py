@@ -46,7 +46,8 @@ def test_api_dashboard(client):
     assert data["tasks"]["high"] == sum(
         1 for t, c in zip(tasks, is_crit) if not c and t["priority_band"] == "HIGH"
     )
-    assert data["blocks"]["available"] == 17
+    # 7 nights x (UP + DN) on both corridors, a BOTH block every night on KYN-PUN, 3 day windows.
+    assert data["blocks"]["available"] == 38
     assert len(data["metrics_summary"]) >= 5
     assert "ENGINEERING" in data["departments"]
     assert "KYN-PUN" in data["corridors"]
@@ -110,7 +111,12 @@ def test_api_task_detail_valid_and_invalid(client):
     assert data["task"]["task_id"] == "TASK-ENG-001"
     assert data["task"]["priority_band"] == "CRITICAL"
     assert data["feasible_blocks_count"] >= 1
-    assert len(data["candidate_evaluations"]) == 17
+    assert len(data["candidate_evaluations"]) == 38
+    # TASK-ENG-001 is UP-line work: DN-line blocks are rejected for the line.
+    by_block = {c["block_id"]: c for c in data["candidate_evaluations"]}
+    assert by_block["BLK-KP-NIGHT-01-DN"]["line"] == "DN"
+    assert not by_block["BLK-KP-NIGHT-01-DN"]["feasible"]
+    assert any(r.startswith("LINE_MISMATCH") for r in by_block["BLK-KP-NIGHT-01-DN"]["reasons"])
 
     # Invalid task ID (404)
     res_invalid = client.get("/api/tasks/TASK-DOES-NOT-EXIST")
@@ -125,7 +131,8 @@ def test_api_blocks_list_and_detail(client):
     res_blocks = client.get("/api/blocks")
     assert res_blocks.status_code == 200
     blocks = res_blocks.json()
-    assert len(blocks) == 17
+    assert len(blocks) == 38
+    assert {b["line"] for b in blocks} == {"UP", "DN", "BOTH"}
 
     # Filter by corridor
     res_kp = client.get("/api/blocks?corridor=KYN-PUN")
@@ -134,11 +141,14 @@ def test_api_blocks_list_and_detail(client):
         assert b["corridor_id"] == "KYN-PUN"
 
     # Block detail
-    # The demo's clubbed block: Engineering, S&T and TRD work on KYN-PUN KM 100-110.
-    res_detail = client.get("/api/blocks/BLK-KP-NIGHT-05")
+    # The demo's night-4 UP-line block on CSTM-KYN: the critical point machine (S&T) and
+    # Engineering work share it at KM 40-50 (docs/DEMO_SCRIPT.md).
+    res_detail = client.get("/api/blocks/BLK-CK-NIGHT-04-UP")
     assert res_detail.status_code == 200
     detail = res_detail.json()
-    assert detail["block"]["block_id"] == "BLK-KP-NIGHT-05"
+    assert detail["block"]["block_id"] == "BLK-CK-NIGHT-04-UP"
+    assert detail["block"]["line"] == "UP"
+    assert {t["line"] for t in detail["assigned_tasks"]} == {"UP"}
     assert len(detail["assigned_tasks"]) >= 2
     assert "Coordinated" in detail["clubbing_status_description"]
 
@@ -163,7 +173,10 @@ def test_api_plans_baseline_and_optimize(client):
     assert opt_data["solver_status"] in ("OPTIMAL", "FEASIBLE")
     assert opt_data["objective_value"] is not None
     assert opt_data["objective_value"] > 0
-    assert opt_data["scheduled_tasks_count"] >= base_data["scheduled_tasks_count"]
+    # P29: with the real KYN-KJT trains in every night block the optimiser schedules fewer
+    # tasks than the baseline on the fixture (it leaves low-value work rather than disrupt
+    # trains); it hits fewer trains.
+    assert opt_data["metrics"]["train_conflicts_count"] < base_data["metrics"]["train_conflicts_count"]
 
     # Latest plan query
     res_latest = client.get("/api/plans/latest?plan_type=optimized")
@@ -219,10 +232,11 @@ def test_api_plans_diagnostics(client):
     response = client.get("/api/plans/diagnostics")
     assert response.status_code == 200
     data = response.json()
-    assert data["total_candidate_pairs"] == 29 * 17
+    assert data["total_candidate_pairs"] == 29 * 38
     assert data["feasible_pairs_count"] > 0
     assert data["rejected_pairs_count"] > 0
     assert "CORRIDOR_MISMATCH" in data["rejected_reasons_tally"]
+    assert "LINE_MISMATCH" in data["rejected_reasons_tally"]
     assert "priority_completion_term" in data["objective_contributions"]
 
 

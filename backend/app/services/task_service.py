@@ -28,6 +28,7 @@ class TaskService:
             corridor_id=task.corridor_id,
             location=task.location,
             section_id=task.section_id,
+            line=task.line,
             defect_type=task.defect_type,
             severity=task.severity,
             criticality=task.criticality,
@@ -132,6 +133,7 @@ class TaskService:
             cand_evals.append(CandidateFeasibilityItem(
                 block_id=block.block_id,
                 corridor_id=block.corridor_id,
+                line=block.line,
                 start_time=block.start_time,
                 end_time=block.end_time,
                 duration_minutes=block.duration_minutes,

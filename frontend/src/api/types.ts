@@ -67,6 +67,9 @@ export interface DashboardSummaryResponse {
 }
 
 // ─── Tasks ──────────────────────────────────────────────────────────────────
+/** Line of a double-line corridor a block takes (BOTH = full traffic block) or a task's work is on. */
+export type Line = 'UP' | 'DN' | 'BOTH';
+
 export interface TaskItemResponse {
   task_id: string;
   department: Department;
@@ -76,6 +79,8 @@ export interface TaskItemResponse {
   location: string;
   /** Track section (e.g. "KYN-PUN:KM100-110"); clubbing only counts work in the same section. */
   section_id?: string | null;
+  /** Line the work is on; null = not known (any block). */
+  line?: Line | null;
   defect_type: string;
   severity: string;
   criticality: number;
@@ -102,6 +107,7 @@ export interface TaskItemResponse {
 export interface CandidateFeasibilityItem {
   block_id: string;
   corridor_id: string;
+  line?: Line;
   start_time: string;
   end_time: string;
   duration_minutes: number;
@@ -123,6 +129,8 @@ export interface TaskDetailResponse {
 export interface BlockItemResponse {
   block_id: string;
   corridor_id: string;
+  /** Line the block takes; BOTH = full traffic block on both lines. */
+  line: Line;
   start_time: string;
   end_time: string;
   duration_minutes: number;
@@ -180,6 +188,7 @@ export interface BlockTaskAssignmentSummary {
   crew_required: number;
   estimated_duration_min: number;
   section_id?: string | null;
+  line?: Line | null;
   /** Task start and end inside the block (not the block window). */
   scheduled_start: string;
   scheduled_end: string;
@@ -356,6 +365,7 @@ export interface PlanAuditEntry {
 export interface FeasibleBlockOption {
   block_id: string;
   corridor_id: string;
+  line: Line;
   start_time: string;
   end_time: string;
   feasible: boolean;

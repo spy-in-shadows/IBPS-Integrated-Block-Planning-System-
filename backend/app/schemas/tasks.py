@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clock import ISTDatetime
 
-from app.domain.enums import Department, Severity, PriorityBand, TaskStatus
+from app.domain.enums import Department, Line, Severity, PriorityBand, TaskStatus
 
 
 class TaskItemResponse(BaseModel):
@@ -19,6 +19,7 @@ class TaskItemResponse(BaseModel):
     corridor_id: str
     location: str
     section_id: Optional[str] = None
+    line: Optional[Line] = Field(default=None, description="Line the work is on (UP, DN, BOTH); None = not known")
     defect_type: str
     severity: Severity
     criticality: float
@@ -46,6 +47,7 @@ class CandidateFeasibilityItem(BaseModel):
     """Structured feasibility report for a candidate block window."""
     block_id: str
     corridor_id: str
+    line: Line = Line.BOTH
     start_time: ISTDatetime
     end_time: ISTDatetime
     duration_minutes: int

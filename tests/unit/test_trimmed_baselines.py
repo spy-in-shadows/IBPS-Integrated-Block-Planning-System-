@@ -12,6 +12,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.domain.lines import line_share
+
 from app.benchmark import scenario_data, scenario_seeds
 from app.config import BLOCK_TIMING_TRIMMED, BlockTimingSettings
 from app.data.generator import generate_full_synthetic_dataset, get_demo_fixture_data
@@ -107,7 +109,12 @@ def test_trimmed_block_hours_are_the_sum_of_the_trimmed_possessions():
     whole = BaselineScheduler(tasks, blocks, trains, goods).solve()
     trimmed = trim_possessions(whole, blocks, trains)
     metrics = MetricsEvaluator(tasks, blocks, trains, goods).evaluate_plan(trimmed)
-    assert metrics.total_block_hours == pytest.approx(sum(w.duration_hours for w in trimmed.block_windows.values()))
+    lines = {b.block_id: b.line for b in blocks}
+    # Line-weighted (P29): a single-line possession counts half the corridor.
+    # The evaluator rounds to 2 decimals (half a 15-min slot is 0.125 h).
+    assert metrics.total_block_hours == round(
+        sum(w.duration_hours * line_share(lines[b_id]) for b_id, w in trimmed.block_windows.items()), 2
+    )
 
 
 def _gap(h0, h1):

@@ -423,6 +423,6 @@ def test_hard_pins_override_objective_and_infeasible_pin_fails(demo_fixture):
     assert pinned["TASK-ENG-002"] == "BLK-KP-ENG-EARLY"
 
     # TASK-ENG-001 is on KYN-PUN; a CSTM-KYN block is not a candidate, so the pin cannot hold.
-    bad = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-001": "BLK-CK-NIGHT-02"})
+    bad = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-001": "BLK-CK-NIGHT-02-UP"})
     assert bad.solver_status == _SS.INFEASIBLE
     assert bad.scheduled_tasks == []

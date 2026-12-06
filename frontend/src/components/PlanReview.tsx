@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { fetchBlocks } from '../api/blocks';
+import { useAsync } from '../hooks/useAsync';
+import { lineLabel } from '../lib/labels';
 import { CheckCircle2, Lock, Move, Pin, PinOff, RefreshCcw, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
 import { ApiError } from '../api/client';
 import { APPROVE_NEEDS_PLANNER_HINT, useAuth } from '../auth/context';
@@ -42,6 +45,9 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReviewError | null>(null);
   const [move, setMove] = useState<MoveState | null>(null);
+  // Line of each block (UP, DN or both), shown next to the task's block.
+  const blockList = useAsync(() => fetchBlocks(), plan?.plan_id ?? '');
+  const lineOf: Record<string, string> = Object.fromEntries((blockList.data ?? []).map((b) => [b.block_id, b.line]));
 
   if (!plan) {
     return (
@@ -199,6 +205,7 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
               <tr>
                 <th>Task ID</th>
                 <th>Block</th>
+                <th>Line</th>
                 <th>Pinned</th>
                 {editable && <th>Actions</th>}
               </tr>
@@ -212,6 +219,7 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
                   <tr key={taskId}>
                     <td className="mono">{taskId}</td>
                     <td className="mono">{blockId ?? <span className="dim">Unscheduled</span>}</td>
+                    <td className="mono">{blockId && lineOf[blockId] ? lineLabel(lineOf[blockId]) : <span className="dim">—</span>}</td>
                     <td>{pinnedTo ? <span className="mono"><Pin size={12} /> {pinnedTo}</span> : <span className="dim">—</span>}</td>
                     {editable && (
                       <td>
@@ -229,7 +237,7 @@ export function PlanReviewPanel({ plan, onPlanChange }: { plan: PlanResponse | n
                               >
                                 {choices.map((o) => (
                                   <option key={o.block_id} value={o.block_id}>
-                                    {o.block_id} | {o.corridor_id} | {formatStamp(o.start_time)}
+                                    {o.block_id} | {o.corridor_id} {lineLabel(o.line)} | {formatStamp(o.start_time)}
                                   </option>
                                 ))}
                               </select>

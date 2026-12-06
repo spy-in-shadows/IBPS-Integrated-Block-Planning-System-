@@ -14,7 +14,9 @@ import random
 from typing import List, Dict, Any, Tuple
 
 from app.core.clock import ist_datetime
-from app.domain.location import section_for_km, section_from_location
+from app.domain.location import parse_km, section_for_km, section_from_location
+from app.data.sections import load_section, power_block_line
+from app.domain.lines import block_covers
 from app.domain.models import (
     BlockWindow,
     CrewPool,
@@ -30,8 +32,20 @@ from app.domain.enums import (
     TaskStatus,
     TrainType,
     Direction,
+    Line,
     TrafficDensity,
 )
+
+
+# Whether the OHE of the UP and DN lines is common (so a power block needs both lines).
+# KYN-PUN takes it from data/sections/KYN-KJT.json; CSTM-KYN is a synthetic attribute.
+FIXTURE_OHE_COMMON = {"CSTM-KYN": False}
+
+
+def fixture_work_line(location: str) -> Line:
+    """Synthetic line of a fixture task's work: UP in even 10 km sections, DN in odd ones."""
+    km = parse_km(location) or 0.0
+    return Line.UP if int(km // 10) % 2 == 0 else Line.DN
 
 
 def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], List[TrainMovement], List[GoodsForecast], MaintenanceTask]:
@@ -39,11 +53,25 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     Hand-built, deterministic one-week demo fixture (synthetic data, not taken from any
     live railway system).
 
-    Horizon: Tue 1 Sep 2026 (day 1) to Mon 7 Sep 2026 (day 7) on two corridors,
-    CSTM-KYN (KM 0-54) and KYN-PUN (KM 54-192). Each corridor has a 00:30-04:30 night
-    possession every night (power block available, all three departments) plus three
-    short day windows in total. Trains run in both directions every day; goods traffic
-    is forecast for every night and every working day.
+    Horizon: Tue 1 Sep 2026 (day 1) to Mon 7 Sep 2026 (day 7) on two double-line
+    corridors, CSTM-KYN (KM 0-54) and KYN-PUN (KM 54-192). Blocks are per line (P29):
+    every night, inside the same 00:30-04:30 envelope, each corridor offers an UP-line
+    block (BLK-xx-NIGHT-dd-UP) and a DN-line block (BLK-xx-NIGHT-dd-DN); KYN-PUN, whose
+    OHE is common to both lines, also offers a full traffic block on both lines
+    (BLK-KP-NIGHT-dd, line BOTH), which a power block needs. Three short day windows are
+    single-line blocks. Goods traffic is forecast for every night and every working day.
+
+    Trains: KYN-PUN carries the real KYN-KJT timetable (data/sections/KYN-KJT.json,
+    built by hand from public timings; 58 UP and 62 DN paths a day, each timed at KYN and
+    KJT). That section is the first 46 km of the corridor; work further towards Pune is
+    planned against the same trains (an approximation: beyond Karjat the mail/express
+    trains pass later and the Karjat locals do not run). CSTM-KYN keeps a synthetic
+    timetable of 7 trains a day. A train conflicts only with blocks on its line or BOTH.
+
+    Lines of the work (synthetic): ENGINEERING and S&T work is on the UP line in even
+    10 km sections (KM 0-10, 20-30, ...) and on the DN line in odd ones; TRD work takes
+    BOTH lines on KYN-PUN (common OHE, data/sections/KYN-KJT.json `ohe_common`) and the
+    section's line on CSTM-KYN (OHE not common: FIXTURE_OHE_COMMON).
 
     The task list is a weekly block programme as the three departments would submit it:
     each request has a "ready from" date (material, machine or crew availability) and a
@@ -63,13 +91,12 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
        the rail renewal and leaves the critical point machine unscheduled.
 
     One low-value job (TASK-ENG-006, routine curve lubrication) fits only the day-1
-    early-morning window, which two passenger trains run through: the greedy planners book
-    it there, IBPS leaves it for a later week rather than disturb the trains.
+    early-morning UP-line window (BLK-KP-ENG-EARLY), which UP trains run through.
 
     Constraints kept visible: a precedence pair (TASK-TRD-002 before TASK-ENG-004), an
-    incompatible pair (TASK-ENG-HEAVY-009 / TASK-TRD-INCOMP-009), a day window that a
-    Vande Bharat runs through (BLK-KP-DAY-PEAK, infeasible), and an emergency task for
-    the what-if demo (EMERGENCY-ENG-999).
+    incompatible pair (TASK-ENG-HEAVY-009 / TASK-TRD-INCOMP-009), a midday DN-line window
+    with day traffic (BLK-KP-DAY-PEAK), and an emergency task for the what-if demo
+    (EMERGENCY-ENG-999).
     """
     base_t = ist_datetime(2026, 9, 1)
 
@@ -88,31 +115,39 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     corridor_code = {"CSTM-KYN": "CK", "KYN-PUN": "KP"}
 
     # =============================================================
-    # BLOCK WINDOWS
-    # Night possessions 00:30-04:30 on both corridors, every night of the week.
-    # KYN-PUN (ghat and mixed traffic) allows 4 jobs and 12 staff at a time; CSTM-KYN
-    # (suburban) 3 jobs and 10 staff.
+    # BLOCK WINDOWS (per line, P29)
+    # Every night, 00:30-04:30, each corridor offers an UP-line and a DN-line block;
+    # KYN-PUN (common OHE) also offers a full traffic block on BOTH lines, the only kind
+    # a power block there can use. KYN-PUN (ghat and mixed traffic) allows 4 jobs and 12
+    # staff at a time per block; CSTM-KYN (suburban) 3 jobs and 10 staff.
     # =============================================================
+    kp_section = load_section("KYN-KJT")
+    ohe_common = {"KYN-PUN": kp_section.ohe_common, "CSTM-KYN": FIXTURE_OHE_COMMON["CSTM-KYN"]}
     block_windows: List[BlockWindow] = []
     for corridor, slots, crew in (("KYN-PUN", 4, 12), ("CSTM-KYN", 3, 10)):
+        night_lines = ([Line.BOTH] if ohe_common[corridor] else []) + [Line.UP, Line.DN]
         for day in range(7):
-            block_windows.append(BlockWindow(
-                block_id=f"BLK-{corridor_code[corridor]}-NIGHT-{day + 1:02d}",
-                corridor_id=corridor,
-                start_time=at(day, 0, 30),
-                end_time=at(day, 4, 30),
-                available_capacity=slots,
-                resource_capacity=crew,
-                safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
-                permitted_departments=all_departments,
-                traffic_density=TrafficDensity.LOW,
-            ))
+            for line in night_lines:
+                suffix = "" if line == Line.BOTH else f"-{line.value}"
+                block_windows.append(BlockWindow(
+                    block_id=f"BLK-{corridor_code[corridor]}-NIGHT-{day + 1:02d}{suffix}",
+                    corridor_id=corridor,
+                    line=line,
+                    start_time=at(day, 0, 30),
+                    end_time=at(day, 4, 30),
+                    available_capacity=slots,
+                    resource_capacity=crew,
+                    safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
+                    permitted_departments=all_departments,
+                    traffic_density=TrafficDensity.LOW,
+                ))
     block_windows += [
-        # Engineering-only early-morning window after night 1 on KYN-PUN. A passenger
-        # and a mail express pass during it, so using it costs train disruption.
+        # Engineering-only early-morning UP-line window after night 1 on KYN-PUN. UP trains
+        # pass during it, so using it costs train disruption.
         BlockWindow(
             block_id="BLK-KP-ENG-EARLY",
             corridor_id="KYN-PUN",
+            line=Line.UP,
             start_time=at(0, 5, 0),
             end_time=at(0, 7, 0),
             available_capacity=2,
@@ -121,12 +156,11 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
             permitted_departments=[Department.ENGINEERING],
             traffic_density=TrafficDensity.MEDIUM,
         ),
-        # Midday window on day 2 on KYN-PUN: the Vande Bharat 22225 runs through it
-        # (11:30-12:15), so the whole window is a hard train conflict; with flexible timing
-        # only the 12:15-13:30 gap after the train is usable.
+        # Midday DN-line window on day 2 on KYN-PUN, in the day traffic.
         BlockWindow(
             block_id="BLK-KP-DAY-PEAK",
             corridor_id="KYN-PUN",
+            line=Line.DN,
             start_time=at(1, 11, 0),
             end_time=at(1, 13, 30),
             available_capacity=3,
@@ -135,10 +169,12 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
             permitted_departments=[Department.ENGINEERING, Department.S_AND_T],
             traffic_density=TrafficDensity.HIGH,
         ),
-        # Midday off-peak window on day 3 on CSTM-KYN (no power block, so no TRD work).
+        # Midday off-peak DN-line window on day 3 on CSTM-KYN (no power block, so no TRD
+        # work).
         BlockWindow(
             block_id="BLK-CK-DAY-03",
             corridor_id="CSTM-KYN",
+            line=Line.DN,
             start_time=at(2, 12, 30),
             end_time=at(2, 14, 30),
             available_capacity=2,
@@ -150,19 +186,13 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     ]
 
     # =============================================================
-    # TRAIN MOVEMENTS: the daily timetable on each corridor, both directions.
+    # TRAIN MOVEMENTS. KYN-PUN: the real KYN-KJT timetable (data/sections/KYN-KJT.json),
+    # every day of the week. CSTM-KYN: a synthetic daily timetable, both directions
     # (train_id prefix, type, direction, start h, start m, minutes on the corridor,
-    # operational priority, disruption penalty). No train runs inside 00:30-04:30.
+    # operational priority, disruption penalty); no synthetic train runs inside 00:30-04:30.
     # =============================================================
+    train_movements: List[TrainMovement] = kp_section.train_movements(base_t, 7, corridor_id="KYN-PUN")
     daily_timetable = {
-        "KYN-PUN": [
-            ("TRN-PAS-51317", TrainType.PASSENGER, Direction.UP, 5, 40, 40, 3, 150.0),
-            ("TRN-MEX-12127", TrainType.MAIL_EXPRESS, Direction.UP, 6, 15, 45, 2, 300.0),
-            ("TRN-VB-22225", TrainType.VANDE_BHARAT, Direction.DOWN, 11, 30, 45, 1, 900.0),
-            ("TRN-VB-22226", TrainType.VANDE_BHARAT, Direction.UP, 16, 40, 45, 1, 900.0),
-            ("TRN-MEX-12128", TrainType.MAIL_EXPRESS, Direction.DOWN, 21, 5, 45, 2, 300.0),
-            ("TRN-PAS-51318", TrainType.PASSENGER, Direction.DOWN, 22, 30, 40, 3, 150.0),
-        ],
         "CSTM-KYN": [
             ("TRN-SUB-97001", TrainType.PASSENGER, Direction.UP, 4, 45, 45, 3, 150.0),
             ("TRN-SUB-97002", TrainType.PASSENGER, Direction.DOWN, 5, 0, 45, 3, 150.0),
@@ -173,7 +203,6 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
             ("TRN-RAJ-22222", TrainType.RAJDHANI_EXPRESS, Direction.UP, 23, 15, 45, 1, 800.0),
         ],
     }
-    train_movements: List[TrainMovement] = []
     for corridor, timetable in daily_timetable.items():
         for day in range(7):
             for prefix, train_type, direction, hour, minute, minutes, priority, penalty in timetable:
@@ -361,9 +390,12 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     )
 
     # Track sections (SECTION_LENGTH_KM-long stretches) from each task's KM post. Only
-    # departments working in the same section of a block count as clubbed.
+    # departments working in the same section of a block, on compatible lines, count as
+    # clubbed. Lines (synthetic, P29): UP in even 10 km sections, DN in odd ones; a TRD
+    # power block takes BOTH lines where the corridor's OHE is common.
     for task in tasks + [emergency_task]:
         task.section_id = section_from_location(task.corridor_id, task.location)
+        task.line = power_block_line(task.department, fixture_work_line(task.location), ohe_common[task.corridor_id])
 
     return tasks, block_windows, train_movements, goods_forecast, emergency_task
 
@@ -761,10 +793,17 @@ def generate_tight_scenario(
       ready and complete-by days, but all of them can be done on one common day
       (otherwise they could not share a possession at all).
     - A few precedence pairs and incompatible pairs, taken from the shared sections.
+    - Lines (P29): corridors are double-line. Each corridor's night possession is on one
+      line: UP and DN on alternate nights, and on one drawn night a full traffic block
+      on BOTH lines. Day windows are on a drawn line. Each corridor draws whether its OHE
+      is common (OHE_COMMON_SHARE). Each work site draws a line (UP or DN); its TRD work
+      takes BOTH lines where the OHE is common (a power block). A site's anchor day is a
+      night whose block covers every line its work needs, so its tasks can share it.
 
-    The parameters below were fixed before the first benchmark run on this family and
-    were not changed after looking at its results (P26). Uses a private
-    random.Random(seed); global random state is not touched.
+    The P26 parameters were fixed before the first benchmark run on this family and
+    were not changed after looking at its results; the P29 line parameters were fixed
+    before the first run with lines. Uses a private random.Random(seed); global random
+    state is not touched.
     """
     # ---------------- Parameters (fixed before the first run) ----------------
     N_DAYS = 7                                   # horizon length in days
@@ -803,6 +842,11 @@ def generate_tight_scenario(
         Severity.ROUTINE: ((20.0, 39.0), (15.0, 30.0)),
     }
     DURATION_JITTER_MIN = (-15, 0, 15)
+    # P29 lines (fixed before the first run with lines)
+    OHE_COMMON_SHARE = 0.5                       # chance a corridor's OHE is common to both lines
+    NIGHT_LINES = (Line.UP, Line.DN)             # alternate by night; one drawn night is BOTH
+    DAY_WINDOW_LINES = (Line.UP, Line.DN)        # drawn per day window
+    SITE_LINES = (Line.UP, Line.DN)              # drawn per work site
     # ---------------------------------------------------------------------------
 
     rng = random.Random(seed)
@@ -816,6 +860,12 @@ def generate_tight_scenario(
     # ---- Block windows ----
     night_minutes = {c: int(rng.choice(NIGHT_LENGTH_CHOICES_H) * 60) for c in corridors}
     night_crew = {c: rng.choice(NIGHT_CREW_CHOICES) for c in corridors}
+    ohe_common = {c: rng.random() < OHE_COMMON_SHARE for c in corridors}
+    both_night = {c: rng.randrange(N_DAYS) for c in corridors}
+
+    def night_line(corr: str, day: int) -> Line:
+        return Line.BOTH if day == both_night[corr] else NIGHT_LINES[day % len(NIGHT_LINES)]
+
     block_windows: List[BlockWindow] = []
     for ci, corr in enumerate(corridors):
         for day in range(N_DAYS):
@@ -823,6 +873,7 @@ def generate_tight_scenario(
             block_windows.append(BlockWindow(
                 block_id=f"BLK-T{ci + 1}-NIGHT-{day + 1:02d}",
                 corridor_id=corr,
+                line=night_line(corr, day),
                 start_time=start,
                 end_time=start + timedelta(minutes=night_minutes[corr]),
                 available_capacity=NIGHT_SLOTS,
@@ -838,6 +889,7 @@ def generate_tight_scenario(
         block_windows.append(BlockWindow(
             block_id=f"BLK-T{ci + 1}-DAY-{day + 1:02d}",
             corridor_id=corridors[ci],
+            line=rng.choice(DAY_WINDOW_LINES),
             start_time=start,
             end_time=start + timedelta(hours=day_len_h),
             available_capacity=DAY_WINDOW_SLOTS,
@@ -909,7 +961,7 @@ def generate_tight_scenario(
         ready = rng.randint(max(0, anchor - length + 1), min(anchor, N_DAYS - length))
         return ready, ready + length - 1
 
-    def make_task(index: int, dept: Department, corr: str, section: int, anchor: int) -> MaintenanceTask:
+    def make_task(index: int, dept: Department, corr: str, section: int, anchor: int, line: Line) -> MaintenanceTask:
         sev = rng.choice(severities)
         asset_type, defect_type, dur_base, crew = rng.choice(_TASK_TYPES[dept])
         (c_lo, c_hi), (s_lo, s_hi) = SCORE_RANGES[sev]
@@ -929,6 +981,7 @@ def generate_tight_scenario(
             corridor_id=corr,
             location=f"KM {km}/{rng.randint(0, 9)}",
             section_id=section_for_km(corr, km),
+            line=line,
             defect_type=defect_type,
             severity=sev,
             criticality=round(rng.uniform(c_lo, c_hi), 1),
@@ -948,10 +1001,15 @@ def generate_tight_scenario(
     while free_sections:
         corr, section = free_sections.pop()
         size = rng.choice(SHARED_GROUP_SIZES) if rng.random() < p_group else 1
-        anchor = rng.randrange(N_DAYS)
+        site_depts = rng.sample(departments, size)
+        site_line = rng.choice(SITE_LINES)
+        lines = [power_block_line(d, site_line, ohe_common[corr]) for d in site_depts]
+        # The anchor is a night whose block covers every line the site's work needs.
+        nights = [d for d in range(N_DAYS) if all(block_covers(night_line(corr, d), ln) for ln in lines)]
+        anchor = rng.choice(nights)
         site = [
-            make_task(len(tasks) + k + 1, dept, corr, section, anchor)
-            for k, dept in enumerate(rng.sample(departments, size))
+            make_task(len(tasks) + k + 1, dept, corr, section, anchor, line)
+            for k, (dept, line) in enumerate(zip(site_depts, lines))
         ]
         site_hours = crew_hours(site)
         if demand + site_hours > target_crew_hours:

@@ -135,3 +135,33 @@ def test_unknown_machine_names_are_reported_per_task():
     assert len(errors) == 1 and "T-1" in errors[0] and "'TW-9'" in errors[0] and "TW-1" in errors[0]
     none_loaded = service.task_machine_errors(tasks, None)
     assert len(none_loaded) == 1 and "no machine list" in none_loaded[0]
+
+
+def test_line_column_for_tasks_and_blocks():
+    """P29: an optional Line column (UP, DN, BOTH); blank = unknown for a task (any block)
+    and BOTH for a block (a corridor-level block); anything else is a warning."""
+    from app.domain.enums import Line
+
+    service = DataIngestionService()
+    tasks, report = service.clean_and_parse_tasks(
+        "Task ID,Department,Corridor,Line\n"
+        "T-UP,ENG,KYN-PUN,UP\n"
+        "T-DN,ENG,KYN-PUN,Down\n"
+        "T-BOTH,TRD,KYN-PUN,both\n"
+        "T-NONE,ENG,KYN-PUN,\n"
+        "T-BAD,ENG,KYN-PUN,MIDDLE\n"
+    )
+    assert [t.line for t in tasks] == [Line.UP, Line.DN, Line.BOTH, None, None]
+    assert any("MIDDLE" in w.get("message", "") for w in report.warnings)
+
+    blocks, report = service.clean_and_parse_blocks(
+        "Block ID,Corridor,Start Time,End Time,Line\n"
+        "B-UP,KYN-PUN,2026-09-01 01:00,2026-09-01 04:00,UP\n"
+        "B-ANY,KYN-PUN,2026-09-01 01:00,2026-09-01 04:00,\n"
+        "B-BAD,KYN-PUN,2026-09-01 01:00,2026-09-01 04:00,X\n"
+    )
+    assert [b.line for b in blocks] == [Line.UP, Line.BOTH, Line.BOTH]
+    assert any("'X'" in w.get("message", "") for w in report.warnings)
+    # Without the column every block is on BOTH, as before P29.
+    template, _ = service.clean_and_parse_blocks(service.get_sample_csv_template("blocks"))
+    assert {b.line for b in template} == {Line.BOTH}

@@ -4,6 +4,7 @@ const REASON_LABELS: Record<string, string> = {
   DEPARTMENT_NOT_PERMITTED: 'Department not permitted on this block',
   SAFETY_CONSTRAINT_MISSING: 'Safety constraint not satisfied',
   DURATION_EXCEEDED: 'Task duration exceeds block window',
+  LINE_MISMATCH: "Block is not on the task's line",
   COMPETED_OUT_BY_HIGHER_PRIORITY_TASKS: 'Displaced by higher-priority tasks competing for the same block(s)',
   FEASIBLE_CANDIDATE: 'Feasible candidate',
 };
@@ -67,3 +68,9 @@ export function titleStatus(value: string): string {
   return humanizeLabel(value);
 }
 
+
+/** Display label of a line: "UP", "DN" or "UP+DN" for a full traffic block on both lines. */
+export function lineLabel(line: string | null | undefined): string {
+  if (!line) return 'Any';
+  return line === 'BOTH' ? 'UP+DN' : line;
+}

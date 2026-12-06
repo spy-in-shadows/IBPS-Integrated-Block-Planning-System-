@@ -96,6 +96,7 @@ from app.config import (
     SolverSettings,
     retention_ratio_for_slack,
 )
+from app.domain.lines import lines_compatible
 from app.data.generator import (
     SYNTHETIC_CORRIDORS,
     demand_capacity_ratio,
@@ -313,6 +314,7 @@ def _optimiser_run(
     return {
         **_kpi_values(m, elapsed),
         "tasks_scheduled": m.scheduled_tasks_count,
+        "train_conflicts": m.train_conflicts_count,
         "blocks_used": m.blocks_used_count,
         "priority_points": _priority_points(scored, plan, config),
         "solver_status": plan.solver_status.value,
@@ -351,6 +353,7 @@ def run_scenario(
         baselines[strategy] = {
             **_kpi_values(m, elapsed),
             "tasks_scheduled": m.scheduled_tasks_count,
+            "train_conflicts": m.train_conflicts_count,
             "blocks_used": m.blocks_used_count,
             "priority_points": _priority_points(scored, plan, config),
         }
@@ -593,6 +596,7 @@ def run_flexible_scenario(
         baselines[strategy] = {
             **_kpi_values(m, elapsed),
             "tasks_scheduled": m.scheduled_tasks_count,
+            "train_conflicts": m.train_conflicts_count,
             "blocks_used": m.blocks_used_count,
             "priority_points": _priority_points(scored, trimmed, config),
             "whole_window_block_hours": round(whole_hours, 4),
@@ -612,6 +616,7 @@ def run_flexible_scenario(
     optimiser = {
         **_kpi_values(m, elapsed),
         "tasks_scheduled": m.scheduled_tasks_count,
+        "train_conflicts": m.train_conflicts_count,
         "blocks_used": m.blocks_used_count,
         "priority_points": _priority_points(scored, plan, config),
         "solver_status": plan.solver_status.value,
@@ -793,12 +798,37 @@ def scenario_data(family: str, seed: int, n_tasks: int = DEFAULT_TASKS, n_corrid
     return generate_synthetic_scenario(seed, n_tasks=n_tasks, n_corridors=n_corridors)
 
 
+FIXTURE_TRAFFIC_NOTE = (
+    "Its blocks are per line (an UP-line and a DN-line block every night on both corridors, and a full traffic "
+    "block on both lines on KYN-PUN, whose OHE is taken as common) and its KYN-PUN trains are the real Kalyan-Karjat "
+    "timetable built by hand from public train timings (`data/sections/KYN-KJT.json`), which has trains on both lines inside every KYN-PUN "
+    "night block; the other data are synthetic."
+)
+
+
+def train_conflicts_sentence(baselines: Dict[str, Dict[str, Any]], optimiser: Dict[str, Any]) -> str:
+    """Trains running through a used possession on its line, per plan (not a KPI row); empty
+    for results written before P29."""
+    if "train_conflicts" not in optimiser:
+        return ""
+    each = "; ".join(f"{BASELINE_NAMES[n]} {baselines[n]['train_conflicts']}" for n in BASELINE_STRATEGIES)
+    return f"Train conflicts (a train running through a used possession on its line): {each}; IBPS {optimiser['train_conflicts']}. "
+
+
 def shared_section_share(tasks) -> float:
-    """Share of tasks whose 10 km section also has another department's task."""
-    departments: Dict[str, set] = {}
+    """Share of tasks whose 10 km section also has another department's task on a compatible
+    line (the same line, or either on BOTH or unknown: work that can share a possession,
+    app.domain.lines.lines_compatible). Without lines this is any task in the section."""
+    by_section: Dict[str, list] = {}
     for t in tasks:
-        departments.setdefault(t.section_id, set()).add(t.department)
-    return sum(1 for t in tasks if len(departments[t.section_id]) > 1) / len(tasks)
+        by_section.setdefault(t.section_id, []).append(t)
+
+    def shares(t) -> bool:
+        return any(
+            o.department != t.department and lines_compatible(o.line, t.line) for o in by_section[t.section_id]
+        )
+
+    return sum(1 for t in tasks if shares(t)) / len(tasks)
 
 
 def scenario_shape(tasks, blocks) -> Dict[str, float]:
@@ -1153,14 +1183,19 @@ def family_description(result: Dict[str, Any]) -> str:
             "(duration × crew) reach 1.4 to 1.6 times the crew-hours the windows offer (length × crew capacity), "
             f"so not all work fits ({_shape_range(shape, 'tasks', 1)} tasks; requested / offered crew-hours "
             f"{_shape_range(shape, 'demand_capacity_ratio', 2)}). Every task has a ready-from day and a complete-by "
-            "day inside the week; tasks sharing a 10 km section with another department's task: "
-            f"{_shape_range(shape, 'shared_section_share', 0, 100, '%')}; a few precedence and incompatible pairs."
+            "day inside the week; tasks sharing a 10 km section with another department's task on a compatible line: "
+            f"{_shape_range(shape, 'shared_section_share', 0, 100, '%')}; a few precedence and incompatible pairs. "
+            "Blocks are per line (P29): each corridor's night possession is on the UP line or the DN line on "
+            "alternate nights, with one night a week a full traffic block on both lines; each work site is on one "
+            "line, and its power-block (TRD) work takes both lines where the corridor's OHE is drawn as common. "
+            "The four synthetic trains a day run on the line of their direction."
         )
     else:
         built = (
             f"Each scenario has {s['tasks_per_scenario']} random maintenance tasks on {s['corridors_per_scenario']} "
             f"corridors ({result['scenarios'][0]['blocks']} block windows over 3 days), built by "
-            "`generate_synthetic_scenario` in `backend/app/data/generator.py`; every task is ready at the start"
+            "`generate_synthetic_scenario` in `backend/app/data/generator.py`; corridor-level (every block takes "
+            "both lines and tasks name no line); every task is ready at the start"
             + (
                 f" (requested / offered crew-hours {_shape_range(shape, 'demand_capacity_ratio', 2)}; tasks sharing a "
                 f"10 km section with another department's task: {_shape_range(shape, 'shared_section_share', 0, 100, '%')})"
@@ -1349,8 +1384,10 @@ def render_illustrative(result: Dict[str, Any], add: Callable[[str], None]) -> N
     add(
         f"The hand-built demo fixture (`get_demo_fixture_data`, {ill['tasks']} tasks, {ill['blocks']} block windows, "
         f"{ill['critical_tasks_total']} critical tasks) that the API and UI load by default, run with the same settings. "
+        f"{FIXTURE_TRAFFIC_NOTE} "
         f"Baselines schedule: {sched}. IBPS schedules "
         f"{o['tasks_scheduled']} tasks in {o['blocks_used']} blocks (solver status {o['solver_status']}). "
+        f"{train_conflicts_sentence(bs, o)}"
         f"\"Change\" is IBPS − strongest baseline."
     )
     add("")
@@ -1642,7 +1679,7 @@ def render_flexible_family(result: Dict[str, Any], add: Callable[[str], None]) -
     add(
         f"Demo fixture, same settings: {sched}. IBPS with flexible timing schedules {o['tasks_scheduled']} tasks in "
         f"{o['blocks_used']} blocks, {_fmt(o['block_hours'], 2)} h (solver status {o['solver_status']}; passes "
-        f"stopped: {o['primary_pass_stop']} / {o['possession_pass_stop']})."
+        f"stopped: {o['primary_pass_stop']} / {o['possession_pass_stop']}). {train_conflicts_sentence(bs, o)}".rstrip()
     )
     add("")
     add("| KPI | " + " | ".join(f"{nm} (trimmed)" for nm in names) + " | Strongest trimmed baseline | IBPS flexible | Change |")

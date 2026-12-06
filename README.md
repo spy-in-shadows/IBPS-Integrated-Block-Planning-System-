@@ -69,7 +69,7 @@ Scenario families, in the order below: Loose scenarios: 100 seeded three-day sce
 
 #### Loose scenarios: 100 seeded three-day scenarios
 
-Each scenario has 60 random maintenance tasks on 6 corridors (36 block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py`; every task is ready at the start (requested / offered crew-hours mean 0.22, range 0.17 to 0.29; tasks sharing a 10 km section with another department's task: mean 24%, range 7% to 43%). Per-scenario seeds are drawn from master seed 42. IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), 8 workers in deterministic interleaved mode, 120 s limit and a deterministic-time budget of 100 units per pass (where a pass stops then does not depend on machine speed, but with several search workers a FEASIBLE result can still differ slightly between runs; OPTIMAL results do not). Optimiser status: 100 OPTIMAL.
+Each scenario has 60 random maintenance tasks on 6 corridors (36 block windows over 3 days), built by `generate_synthetic_scenario` in `backend/app/data/generator.py`; corridor-level (every block takes both lines and tasks name no line); every task is ready at the start (requested / offered crew-hours mean 0.22, range 0.17 to 0.29; tasks sharing a 10 km section with another department's task: mean 24%, range 7% to 43%). Per-scenario seeds are drawn from master seed 42. IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), 8 workers in deterministic interleaved mode, 120 s limit and a deterministic-time budget of 100 units per pass (where a pass stops then does not depend on machine speed, but with several search workers a FEASIBLE result can still differ slightly between runs; OPTIMAL results do not). Optimiser status: 100 OPTIMAL.
 
 ##### IBPS vs the strongest baseline
 
@@ -84,7 +84,7 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 | Deferred maintenance risk (%; lower is better) | 2.8 | 2.5 | 0.3 to 6.2 | **1.5** | 1.1 | 0.0 to 5.0 | -1.3 pts | -3.5 to +0.2 | 91 / 3 / 6 |
 | Block time utilisation (%; higher is better) | 31.9 | 31.9 | 28.8 to 35.2 | **32.7** | 32.7 | 29.5 to 36.1 | +0.9 pts | -2.3 to +3.8 | 75 / 2 / 23 |
 | Priority score fulfilled (%; higher is better) | 95.6 | 95.9 | 91.0 to 99.3 | **97.6** | 98.0 | 93.0 to 100.0 | +2.1 pts | 0.0 to +5.3 | 94 / 3 / 3 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.003 | **3.050** | 2.972 | 2.656 to 3.917 | +3.047 s | +2.653 to +3.914 | n/a (timing) |
+| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 to 0.003 | **2.988** | 2.926 | 2.632 to 3.384 | +2.985 s | +2.629 to +3.381 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
@@ -116,7 +116,7 @@ With at least the work the best greedy plan does, how much track time does IBPS 
 
 Mean block-hours: strongest baseline 63.0 h, IBPS with the same work 59.3 h, so 3.7 h (5.9%) of possession handed back per scenario. Blocks are possessed for whole windows here (fixed-window model), so savings come in whole-block steps.
 
-Demo fixture: 30.0 h of possession against 42.0 h for the strongest baseline (12.0 h freed), 7 critical tasks done against 6, priority fulfilled 95.7% against 95.7%; 26 tasks in 8 blocks (solver status OPTIMAL).
+Demo fixture: 18.2 h of possession against 37.0 h for the strongest baseline (18.8 h freed), 7 critical tasks done against 6, priority fulfilled 95.7% against 95.7%; 26 tasks in 9 blocks (solver status OPTIMAL).
 
 ##### All three baselines
 
@@ -131,7 +131,7 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 | Deferred maintenance risk (%; lower is better) | 5.8 | 3.1 | 3.5 | **1.5** | 14 / 59 / 27 |
 | Block time utilisation (%; higher is better) | 31.0 | 30.9 | 31.0 | **32.7** | 39 / 30 / 31 |
 | Priority score fulfilled (%; higher is better) | 93.2 | 95.0 | 94.6 | **97.6** | 18 / 55 / 27 |
-| Solve time (s; lower is better) | 0.003 | 0.003 | 0.003 | **3.050** | n/a (timing) |
+| Solve time (s; lower is better) | 0.004 | 0.003 | 0.003 | **2.988** | n/a (timing) |
 
 ##### Where the demo fixture sits in this family
 
@@ -140,18 +140,18 @@ The demo fixture's change (IBPS − strongest baseline, same rule as above) set 
 | KPI | Demo fixture change | Scenario change: median | Scenario change: 95% interval | Scenarios less / equally / more favourable to IBPS | Fixture percentile |
 |---|---:|---:|---:|---:|---:|
 | Critical tasks done (higher is better) | +1.0 tasks | 0.0 | 0.0 to 0.0 | 100 / 0 / 0 | 100.0 |
-| Cross-department clubbed blocks (higher is better) | +4.0 blocks | +3.0 | +0.5 to +6.0 | 56 / 27 / 17 | 69.5 |
-| Block-hours (track possession) (lower is better) | -6.0 h | 0.0 | -4.0 to +8.0 | 100 / 0 / 0 | 100.0 |
-| Track availability (higher is better) | +2.03 pts | 0.00 | -2.19 to +1.09 | 100 / 0 / 0 | 100.0 |
-| Deferred maintenance risk (lower is better) | -0.8 pts | -1.1 | -3.5 to +0.2 | 37 / 0 / 63 | 37.0 |
-| Block time utilisation (higher is better) | +4.9 pts | +0.9 | -2.3 to +3.8 | 100 / 0 / 0 | 100.0 |
-| Priority score fulfilled (higher is better) | +3.0 pts | +1.9 | 0.0 to +5.3 | 76 / 0 / 24 | 76.0 |
+| Cross-department clubbed blocks (higher is better) | +1.0 blocks | +3.0 | +0.5 to +6.0 | 3 / 7 / 90 | 6.5 |
+| Block-hours (track possession) (lower is better) | -23.8 h | 0.0 | -4.0 to +8.0 | 100 / 0 / 0 | 100.0 |
+| Track availability (higher is better) | +6.67 pts | 0.00 | -2.19 to +1.09 | 100 / 0 / 0 | 100.0 |
+| Deferred maintenance risk (lower is better) | +26.8 pts | -1.1 | -3.5 to +0.2 | 0 / 0 / 100 | 0.0 |
+| Block time utilisation (higher is better) | +15.1 pts | +0.9 | -2.3 to +3.8 | 100 / 0 / 0 | 100.0 |
+| Priority score fulfilled (higher is better) | -25.7 pts | +1.9 | 0.0 to +5.3 | 0 / 0 / 100 | 0.0 |
 
-Demo fixture percentile in the loose family: critical tasks done 100.0; cross-department clubbed blocks 69.5; block-hours (track possession) 100.0; track availability 100.0; deferred maintenance risk 37.0; block time utilisation 100.0; priority score fulfilled 76.0.
+Demo fixture percentile in the loose family: critical tasks done 100.0; cross-department clubbed blocks 6.5; block-hours (track possession) 100.0; track availability 100.0; deferred maintenance risk 0.0; block time utilisation 100.0; priority score fulfilled 0.0.
 
 #### Capacity-tight scenarios: 100 seeded one-week scenarios
 
-Each scenario is built by `generate_tight_scenario` in `backend/app/data/generator.py` (parameters fixed before the first run): 7 days on 4 corridors, a night possession on every corridor every night (2.5 to 4.5 h, drawn per corridor) plus 2 to 4 day windows (mean 31.0, range 30.0 to 32.0 block windows); tasks are added until their crew-hours (duration × crew) reach 1.4 to 1.6 times the crew-hours the windows offer (length × crew capacity), so not all work fits (mean 166.4, range 117.0 to 241.0 tasks; requested / offered crew-hours mean 1.50, range 1.37 to 1.60). Every task has a ready-from day and a complete-by day inside the week; tasks sharing a 10 km section with another department's task: mean 29%, range 19% to 39%; a few precedence and incompatible pairs. Per-scenario seeds are drawn from master seed 42. IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), 8 workers in deterministic interleaved mode, 120 s limit and a deterministic-time budget of 100 units per pass (where a pass stops then does not depend on machine speed, but with several search workers a FEASIBLE result can still differ slightly between runs; OPTIMAL results do not). Optimiser status: 100 FEASIBLE (pass-1 optimality gap of the non-optimal runs: mean 7.8%, largest 14.5%).
+Each scenario is built by `generate_tight_scenario` in `backend/app/data/generator.py` (parameters fixed before the first run): 7 days on 4 corridors, a night possession on every corridor every night (2.5 to 4.5 h, drawn per corridor) plus 2 to 4 day windows (mean 31.1, range 30.0 to 32.0 block windows); tasks are added until their crew-hours (duration × crew) reach 1.4 to 1.6 times the crew-hours the windows offer (length × crew capacity), so not all work fits (mean 165.6, range 124.0 to 232.0 tasks; requested / offered crew-hours mean 1.49, range 1.39 to 1.59). Every task has a ready-from day and a complete-by day inside the week; tasks sharing a 10 km section with another department's task on a compatible line: mean 30%, range 16% to 44%; a few precedence and incompatible pairs. Blocks are per line (P29): each corridor's night possession is on the UP line or the DN line on alternate nights, with one night a week a full traffic block on both lines; each work site is on one line, and its power-block (TRD) work takes both lines where the corridor's OHE is drawn as common. The four synthetic trains a day run on the line of their direction. Per-scenario seeds are drawn from master seed 42. IBPS = CP-SAT optimiser (weighted objective, then possession-hour pass at the default 0% work slack), 8 workers in deterministic interleaved mode, 120 s limit and a deterministic-time budget of 100 units per pass (where a pass stops then does not depend on machine speed, but with several search workers a FEASIBLE result can still differ slightly between runs; OPTIMAL results do not). Optimiser status: 74 FEASIBLE, 26 OPTIMAL (pass-1 optimality gap of the non-optimal runs: mean 3.7%, largest 15.4%).
 
 ##### IBPS vs the strongest baseline
 
@@ -159,44 +159,44 @@ In every scenario and for every KPI, the "strongest baseline" value is the best 
 
 | KPI | Strongest baseline mean | Strongest baseline median | Strongest baseline 95% interval | IBPS mean | IBPS median | IBPS 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Critical tasks done (tasks; higher is better) | 22.7 | 22.0 | 13.0 to 34.5 | **23.2** | 23.0 | 13.0 to 35.0 | +0.5 tasks | -1.0 to +2.0 | 45 / 51 / 4 |
-| Cross-department clubbed blocks (blocks; higher is better) | 3.0 | 3.0 | 1.0 to 5.5 | **10.3** | 10.0 | 5.0 to 16.0 | +7.3 blocks | +3.0 to +12.0 | 100 / 0 / 0 |
-| Block-hours (track possession) (h; lower is better) | 100.9 | 100.0 | 81.2 to 123.0 | **97.7** | 96.5 | 79.7 to 118.3 | -3.1 h | -8.3 to +2.5 | 80 / 5 / 15 |
-| Track availability (%; higher is better) | 83.05 | 83.30 | 79.44 to 86.40 | **83.58** | 83.80 | 80.21 to 86.44 | +0.53 pts | -0.42 to +1.40 | 80 / 5 / 15 |
-| Deferred maintenance risk (%; lower is better) | 24.4 | 24.7 | 18.7 to 29.0 | **19.5** | 19.0 | 14.2 to 24.4 | -4.9 pts | -8.2 to -2.0 | 100 / 0 / 0 |
-| Block time utilisation (%; higher is better) | 26.9 | 26.9 | 22.8 to 30.5 | **28.6** | 28.7 | 23.9 to 32.9 | +1.7 pts | -1.0 to +4.2 | 91 / 0 / 9 |
-| Priority score fulfilled (%; higher is better) | 74.6 | 74.2 | 70.2 to 79.5 | **80.0** | 80.0 | 75.5 to 84.0 | +5.4 pts | +2.9 to +8.4 | 100 / 0 / 0 |
-| Solve time (s; lower is better) | 0.012 | 0.012 | 0.008 to 0.017 | **50.286** | 49.340 | 42.756 to 59.560 | +50.275 s | +42.748 to +59.543 | n/a (timing) |
+| Critical tasks done (tasks; higher is better) | 19.9 | 19.0 | 13.0 to 30.5 | **20.4** | 20.0 | 13.0 to 30.0 | +0.6 tasks | -1.0 to +3.0 | 47 / 44 / 9 |
+| Cross-department clubbed blocks (blocks; higher is better) | 3.3 | 3.0 | 0.0 to 7.0 | **8.2** | 8.0 | 3.0 to 13.5 | +4.9 blocks | +0.5 to +9.5 | 97 / 3 / 0 |
+| Block-hours (track possession) (h; lower is better) | 55.9 | 55.8 | 43.6 to 70.0 | **54.2** | 54.5 | 42.5 to 65.3 | -1.6 h | -6.9 to +2.4 | 71 / 8 / 21 |
+| Track availability (%; higher is better) | 90.60 | 90.67 | 88.29 to 92.66 | **90.88** | 90.82 | 88.98 to 92.85 | +0.27 pts | -0.40 to +1.16 | 71 / 8 / 21 |
+| Deferred maintenance risk (%; lower is better) | 34.9 | 34.8 | 26.7 to 45.6 | **29.9** | 30.2 | 21.8 to 41.8 | -5.0 pts | -10.3 to -0.9 | 98 / 0 / 2 |
+| Block time utilisation (%; higher is better) | 23.8 | 24.0 | 19.6 to 27.5 | **26.0** | 25.9 | 21.3 to 30.1 | +2.2 pts | -0.1 to +4.5 | 96 / 0 / 4 |
+| Priority score fulfilled (%; higher is better) | 64.2 | 64.6 | 54.7 to 72.9 | **69.6** | 69.6 | 59.7 to 77.6 | +5.5 pts | +1.3 to +10.0 | 99 / 0 / 1 |
+| Solve time (s; lower is better) | 0.013 | 0.012 | 0.009 to 0.018 | **38.539** | 47.028 | 3.496 to 61.252 | +38.527 s | +3.487 to +61.236 | n/a (timing) |
 
 Solve time is wall-clock time on the machine that ran the benchmark (strongest baseline: the fastest greedy pass; IBPS: model build plus both CP-SAT passes). It is the only number that changes between runs with the same seed.
 
 ##### Trade-off: work slack against track time
 
-Work slack is the work the planner may give up to save track time: the possession-hour pass may lower the first-pass objective by at most this share ((1 − objective_retention_ratio) × 100%). IBPS runs once per level on the same 100 scenarios; 0% is the default and the IBPS column of the tables above. Means per scenario. "Freed vs 0%" and "Priority given up vs 0%" are mean per-scenario changes against IBPS at 0%. Block-hours did not increase as slack grew in 99 of 100 scenarios. "IBPS, same work as best baseline" is same-work mode (next section): no work slack, but a floor of the best baseline's work instead of the first-pass objective.
+Work slack is the work the planner may give up to save track time: the possession-hour pass may lower the first-pass objective by at most this share ((1 − objective_retention_ratio) × 100%). IBPS runs once per level on the same 100 scenarios; 0% is the default and the IBPS column of the tables above. Means per scenario. "Freed vs 0%" and "Priority given up vs 0%" are mean per-scenario changes against IBPS at 0%. Block-hours did not increase as slack grew in 97 of 100 scenarios. "IBPS, same work as best baseline" is same-work mode (next section): no work slack, but a floor of the best baseline's work instead of the first-pass objective.
 
 | Planner | Block-hours (h) | Freed vs 0% (h) | Tasks scheduled | Priority fulfilled (%) | Priority given up vs 0% (pts) | Deferred maintenance risk (%) | Clubbed blocks | Optimal runs |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **IBPS, 0% work slack** | 97.7 | 0.0 | 125.7 | 80.0 | 0.0 | 19.5 | 10.3 | 0 / 100 |
-| IBPS, 1% work slack | 94.2 | 3.6 | 123.7 | 79.0 | 1.0 | 20.5 | 10.1 | 0 / 100 |
-| IBPS, 3% work slack | 88.6 | 9.1 | 119.6 | 77.0 | 2.9 | 22.4 | 9.9 | 0 / 100 |
-| IBPS, 5% work slack | 84.2 | 13.5 | 115.6 | 75.2 | 4.8 | 24.2 | 10.1 | 0 / 100 |
-| IBPS, same work as best baseline | 80.8 | 15.6 | 112.8 | 74.9 | 5.0 | 24.4 | 10.0 | 0 / 91 |
-| Siloed departments | 101.2 | – | 100.0 | 62.0 | – | 38.7 | 1.6 | – |
-| Global priority-first | 102.4 | – | 112.6 | 74.4 | – | 24.7 | 2.4 | – |
-| Department round-robin | 102.4 | – | 112.3 | 74.0 | – | 25.0 | 2.5 | – |
+| **IBPS, 0% work slack** | 54.2 | 0.0 | 109.3 | 69.6 | 0.0 | 29.9 | 8.2 | 26 / 100 |
+| IBPS, 1% work slack | 51.4 | 2.8 | 107.4 | 68.8 | 0.9 | 30.8 | 8.2 | 11 / 100 |
+| IBPS, 3% work slack | 48.0 | 6.3 | 103.9 | 67.0 | 2.7 | 32.6 | 8.2 | 9 / 100 |
+| IBPS, 5% work slack | 45.6 | 8.7 | 101.0 | 65.4 | 4.2 | 34.2 | 8.1 | 7 / 100 |
+| IBPS, same work as best baseline | 44.0 | 10.3 | 98.5 | 64.4 | 5.3 | 35.1 | 7.1 | 4 / 100 |
+| Siloed departments | 56.1 | – | 87.5 | 54.3 | – | 45.7 | 2.3 | – |
+| Global priority-first | 56.7 | – | 97.5 | 63.9 | – | 35.2 | 2.8 | – |
+| Department round-robin | 56.7 | – | 96.5 | 63.3 | – | 35.9 | 2.9 | – |
 
 ##### Same work, less track
 
-With at least the work the best greedy plan does, how much track time does IBPS give back? Same-work mode (`work_floor="best_baseline"`) runs the three baselines first and gives CP-SAT hard floors: critical tasks done ≥ the best baseline's, priority fulfilled ≥ the best baseline's (in the objective's integer priority units) and every critical task that all three baselines schedule stays scheduled. The possession-hour pass then minimises block-hours under those floors, with no floor on the first-pass objective. "Hours freed" is the strongest baseline's block-hours (the fewest of the three) minus the same-work plan's; work changes are the same-work plan minus the best baseline on that measure; critical tasks and priority cannot be negative (the benchmark asserts it). Task count is not floored: the plan may do fewer, higher-priority tasks than the busiest baseline. A plan meeting the floors was found in 91 of 100 scenarios (0 OPTIMAL); no plan meeting the floors in 9 (proven infeasible: 0; stopped at the solver limit before finding one: 9).
+With at least the work the best greedy plan does, how much track time does IBPS give back? Same-work mode (`work_floor="best_baseline"`) runs the three baselines first and gives CP-SAT hard floors: critical tasks done ≥ the best baseline's, priority fulfilled ≥ the best baseline's (in the objective's integer priority units) and every critical task that all three baselines schedule stays scheduled. The possession-hour pass then minimises block-hours under those floors, with no floor on the first-pass objective. "Hours freed" is the strongest baseline's block-hours (the fewest of the three) minus the same-work plan's; work changes are the same-work plan minus the best baseline on that measure; critical tasks and priority cannot be negative (the benchmark asserts it). Task count is not floored: the plan may do fewer, higher-priority tasks than the busiest baseline. A plan meeting the floors was found in 100 of 100 scenarios (4 OPTIMAL); no plan meeting the floors in 0 (proven infeasible: 0; stopped at the solver limit before finding one: 0).
 
 | Measure (per scenario) | Mean | Median | 95% interval | Lowest | Same work better / equal / worse |
 |---|---:|---:|---:|---:|---:|
-| Block-hours freed vs strongest baseline (h) | **18.7** | 18.5 | +12.0 to +25.6 | +9.5 | 91 / 0 / 0 |
-| Critical tasks done, change (tasks) | +0.3 | 0.0 | 0.0 to +1.8 | 0.0 | 27 / 64 / 0 |
-| Priority fulfilled, change (pts) | +0.4 | +0.3 | 0.0 to +1.2 | 0.0 | 91 / 0 / 0 |
-| Tasks scheduled, change (tasks; not floored) | +2.0 | +2.0 | -3.0 to +6.8 | -4.0 | 66 / 12 / 13 |
+| Block-hours freed vs strongest baseline (h) | **11.9** | 11.2 | +7.0 to +17.8 | +4.0 | 100 / 0 / 0 |
+| Critical tasks done, change (tasks) | +0.4 | 0.0 | 0.0 to +2.0 | 0.0 | 29 / 71 / 0 |
+| Priority fulfilled, change (pts) | +0.2 | +0.1 | 0.0 to +0.7 | 0.0 | 93 / 7 / 0 |
+| Tasks scheduled, change (tasks; not floored) | +0.7 | +1.0 | -3.0 to +4.0 | -4.0 | 58 / 14 / 28 |
 
-Mean block-hours: strongest baseline 99.5 h, IBPS with the same work 80.8 h, so 18.7 h (18.8%) of possession handed back per scenario. Blocks are possessed for whole windows here (fixed-window model), so savings come in whole-block steps.
+Mean block-hours: strongest baseline 55.9 h, IBPS with the same work 44.0 h, so 11.9 h (21.3%) of possession handed back per scenario. Blocks are possessed for whole windows here (fixed-window model), so savings come in whole-block steps.
 
 ##### All three baselines
 
@@ -204,14 +204,14 @@ Mean per KPI across scenarios for each baseline and for IBPS. "Strongest in" cou
 
 | KPI | Siloed departments mean | Global priority-first mean | Department round-robin mean | IBPS mean | Strongest in (Siloed departments / Global priority-first / Department round-robin) |
 |---|---:|---:|---:|---:|---:|
-| Critical tasks done (tasks; higher is better) | 16.1 | 22.6 | 22.6 | **23.2** | 0 / 91 / 9 |
-| Cross-department clubbed blocks (blocks; higher is better) | 1.6 | 2.4 | 2.5 | **10.3** | 33 / 40 / 27 |
-| Block-hours (track possession) (h; lower is better) | 101.2 | 102.4 | 102.4 | **97.7** | 90 / 7 / 3 |
-| Track availability (%; higher is better) | 83.00 | 82.79 | 82.79 | **83.58** | 90 / 7 / 3 |
-| Deferred maintenance risk (%; lower is better) | 38.7 | 24.7 | 25.0 | **19.5** | 0 / 61 / 39 |
-| Block time utilisation (%; higher is better) | 24.5 | 26.7 | 26.6 | **28.6** | 2 / 54 / 44 |
-| Priority score fulfilled (%; higher is better) | 62.0 | 74.4 | 74.0 | **80.0** | 0 / 58 / 42 |
-| Solve time (s; lower is better) | 0.013 | 0.012 | 0.012 | **50.286** | n/a (timing) |
+| Critical tasks done (tasks; higher is better) | 13.7 | 19.8 | 19.6 | **20.4** | 0 / 96 / 4 |
+| Cross-department clubbed blocks (blocks; higher is better) | 2.3 | 2.8 | 2.9 | **8.2** | 42 / 41 / 17 |
+| Block-hours (track possession) (h; lower is better) | 56.1 | 56.7 | 56.7 | **54.2** | 82 / 15 / 3 |
+| Track availability (%; higher is better) | 90.56 | 90.47 | 90.47 | **90.88** | 82 / 15 / 3 |
+| Deferred maintenance risk (%; lower is better) | 45.7 | 35.2 | 35.9 | **29.9** | 1 / 67 / 32 |
+| Block time utilisation (%; higher is better) | 22.3 | 23.5 | 23.5 | **26.0** | 10 / 53 / 37 |
+| Priority score fulfilled (%; higher is better) | 54.3 | 63.9 | 63.3 | **69.6** | 0 / 65 / 35 |
+| Solve time (s; lower is better) | 0.013 | 0.013 | 0.013 | **38.539** | n/a (timing) |
 
 ##### Where the demo fixture sits in this family
 
@@ -219,30 +219,30 @@ The demo fixture's change (IBPS − strongest baseline, same rule as above) set 
 
 | KPI | Demo fixture change | Scenario change: median | Scenario change: 95% interval | Scenarios less / equally / more favourable to IBPS | Fixture percentile |
 |---|---:|---:|---:|---:|---:|
-| Critical tasks done (higher is better) | +1.0 tasks | 0.0 | -1.0 to +2.0 | 55 / 38 / 7 | 74.0 |
-| Cross-department clubbed blocks (higher is better) | +4.0 blocks | +7.0 | +3.0 to +12.0 | 6 / 9 / 85 | 10.5 |
-| Block-hours (track possession) (lower is better) | -6.0 h | -4.0 | -8.3 to +2.5 | 73 / 13 / 14 | 79.5 |
-| Track availability (higher is better) | +2.03 pts | +0.66 | -0.42 to +1.40 | 99 / 0 / 1 | 99.0 |
-| Deferred maintenance risk (lower is better) | -0.8 pts | -4.8 | -8.2 to -2.0 | 0 / 0 / 100 | 0.0 |
-| Block time utilisation (higher is better) | +4.9 pts | +1.9 | -1.0 to +4.2 | 100 / 0 / 0 | 100.0 |
-| Priority score fulfilled (higher is better) | +3.0 pts | +5.3 | +2.9 to +8.4 | 3 / 0 / 97 | 3.0 |
+| Critical tasks done (higher is better) | +1.0 tasks | 0.0 | -1.0 to +3.0 | 53 / 35 / 12 | 70.5 |
+| Cross-department clubbed blocks (higher is better) | +1.0 blocks | +5.0 | +0.5 to +9.5 | 3 / 8 / 89 | 7.0 |
+| Block-hours (track possession) (lower is better) | -23.8 h | -1.0 | -6.9 to +2.4 | 100 / 0 / 0 | 100.0 |
+| Track availability (higher is better) | +6.67 pts | +0.17 | -0.40 to +1.16 | 100 / 0 / 0 | 100.0 |
+| Deferred maintenance risk (lower is better) | +26.8 pts | -4.7 | -10.3 to -0.9 | 0 / 0 / 100 | 0.0 |
+| Block time utilisation (higher is better) | +15.1 pts | +2.1 | -0.1 to +4.5 | 100 / 0 / 0 | 100.0 |
+| Priority score fulfilled (higher is better) | -25.7 pts | +5.2 | +1.3 to +10.0 | 0 / 0 / 100 | 0.0 |
 
-Demo fixture percentile in the capacity-tight family: critical tasks done 74.0; cross-department clubbed blocks 10.5; block-hours (track possession) 79.5; track availability 99.0; deferred maintenance risk 0.0; block time utilisation 100.0; priority score fulfilled 3.0.
+Demo fixture percentile in the capacity-tight family: critical tasks done 70.5; cross-department clubbed blocks 7.0; block-hours (track possession) 100.0; track availability 100.0; deferred maintenance risk 0.0; block time utilisation 100.0; priority score fulfilled 0.0.
 
 #### Illustrative scenario: demo fixture
 
-The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 17 block windows, 7 critical tasks) that the API and UI load by default, run with the same settings. Baselines schedule: Siloed departments 28 tasks in 11 blocks; Global priority-first 28 tasks in 12 blocks; Department round-robin 28 tasks in 12 blocks. IBPS schedules 28 tasks in 9 blocks (solver status OPTIMAL). "Change" is IBPS − strongest baseline.
+The hand-built demo fixture (`get_demo_fixture_data`, 29 tasks, 38 block windows, 7 critical tasks) that the API and UI load by default, run with the same settings. Its blocks are per line (an UP-line and a DN-line block every night on both corridors, and a full traffic block on both lines on KYN-PUN, whose OHE is taken as common) and its KYN-PUN trains are the real Kalyan-Karjat timetable built by hand from public train timings (`data/sections/KYN-KJT.json`), which has trains on both lines inside every KYN-PUN night block; the other data are synthetic. Baselines schedule: Siloed departments 28 tasks in 15 blocks; Global priority-first 28 tasks in 14 blocks; Department round-robin 28 tasks in 15 blocks. IBPS schedules 19 tasks in 7 blocks (solver status OPTIMAL). Train conflicts (a train running through a used possession on its line): Siloed departments 96; Global priority-first 90; Department round-robin 96; IBPS 12. "Change" is IBPS − strongest baseline.
 
 | KPI | Siloed departments | Global priority-first | Department round-robin | Strongest baseline | IBPS | Change |
 |---|---:|---:|---:|---:|---:|---:|
 | Critical tasks done | 6 tasks | 6 tasks | 6 tasks | 6 tasks | **7 tasks** | +1 tasks (+16.7%) |
-| Cross-department clubbed blocks | 0 blocks | 1 blocks | 1 blocks | 1 blocks | **5 blocks** | +4 blocks (+400.0%) |
-| Block-hours (track possession) | 42.0 h | 44.0 h | 44.0 h | 42.0 h | **36.0 h** | -6.0 h (-14.3%) |
-| Track availability | 85.81% | 85.14% | 85.14% | 85.81% | **87.84%** | +2.03 pts |
-| Deferred maintenance risk | 1.7% | 1.7% | 1.7% | 1.7% | **1.0%** | -0.8 pts |
-| Block time utilisation | 31.7% | 34.2% | 34.2% | 34.2% | **39.2%** | +4.9 pts |
-| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
-| Solve time | 0.001 s | 0.001 s | 0.001 s | 0.001 s | **3.653 s** | +3.652 s |
+| Cross-department clubbed blocks | 1 blocks | 1 blocks | 2 blocks | 2 blocks | **3 blocks** | +1 blocks (+50.0%) |
+| Block-hours (track possession) | 38.2 h | 37.0 h | 39.0 h | 37.0 h | **13.2 h** | -23.8 h (-64.2%) |
+| Track availability | 88.43% | 88.85% | 88.85% | 88.85% | **95.52%** | +6.67 pts |
+| Deferred maintenance risk | 1.7% | 1.7% | 1.7% | 1.7% | **28.5%** | +26.8 pts |
+| Block time utilisation | 24.2% | 24.9% | 23.2% | 24.9% | **40.0%** | +15.1 pts |
+| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **69.9%** | -25.7 pts |
+| Solve time | 0.009 s | 0.008 s | 0.008 s | 0.008 s | **2.720 s** | +2.712 s |
 
 #### Flexible timing (trimmed baselines)
 
@@ -252,7 +252,7 @@ The tables above run the fixed-window model, where every used block is possessed
 
 Headline (means per scenario, IBPS with flexible timing against the strongest trimmed baseline): IBPS uses 4.9 h less track (34.3 h against 39.2 h; 95% interval of the change -10.2 to +0.5 h), with fewer block-hours in 93 scenarios, the same in 2 and more in 5: the interval includes zero, so the track-time difference from trimmed baselines is small. Work KPIs, change (IBPS better / equal / worse): critical tasks done 0.0 tasks (0 / 100 / 0); cross-department clubbed blocks +3.5 blocks (98 / 2 / 0); priority score fulfilled +3.8 pts (100 / 0 / 0); deferred maintenance risk -2.3 pts (100 / 0 / 0); block time utilisation +13.6 pts (100 / 0 / 0).
 
-The same 100 scenarios (same seeds) as the loose family above. Optimiser status: 93 FEASIBLE, 7 OPTIMAL. How pass 1 (weighted objective) stopped: optimal 94, budget 6, time limit 0; pass 2 (possession hours) stopped: optimal 7, budget 93, time limit 0. Optimality gap, pass 1: mean 0.03%, largest 1.04% (over 100 runs); pass 2: mean 3.30%, largest 80.16% (over 100 runs) (proven optimal passes count as 0%). 93 of 100 runs are not proven optimal: IBPS might do better with a larger budget, and with several search workers a run that stops at the budget is not guaranteed to stop at the same plan every time. Baseline blocks whose tasks fit in no traffic gap (kept whole): 0.
+The same 100 scenarios (same seeds) as the loose family above. Optimiser status: 94 FEASIBLE, 6 OPTIMAL. How pass 1 (weighted objective) stopped: optimal 94, budget 6, time limit 0; pass 2 (possession hours) stopped: optimal 6, budget 94, time limit 0. Optimality gap, pass 1: mean 0.03%, largest 1.05% (over 100 runs); pass 2: mean 3.33%, largest 80.16% (over 100 runs) (proven optimal passes count as 0%). 94 of 100 runs are not proven optimal: IBPS might do better with a larger budget, and with several search workers a run that stops at the budget is not guaranteed to stop at the same plan every time. Baseline blocks whose tasks fit in no traffic gap (kept whole): 0.
 
 | KPI | Strongest trimmed baseline mean | Strongest trimmed baseline median | Strongest trimmed baseline 95% interval | IBPS flexible mean | IBPS flexible median | IBPS flexible 95% interval | Change: mean | Change: 95% interval | IBPS better / equal / worse |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -261,9 +261,9 @@ The same 100 scenarios (same seeds) as the loose family above. Optimiser status:
 | Block-hours (track possession) (h; lower is better) | 39.2 | 39.0 | 33.8 to 45.2 | **34.3** | 34.5 | 28.9 to 39.8 | -4.9 h | -10.2 to +0.5 | 93 / 2 / 5 |
 | Track availability (%; higher is better) | 89.30 | 89.34 | 87.64 to 90.78 | **90.64** | 90.57 | 89.14 to 92.11 | +1.34 pts | -0.14 to +2.81 | 93 / 2 / 5 |
 | Deferred maintenance risk (%; lower is better) | 2.8 | 2.5 | 0.3 to 6.2 | **0.5** | 0.0 | 0.0 to 2.5 | -2.3 pts | -4.9 to -0.3 | 100 / 0 / 0 |
-| Block time utilisation (%; higher is better) | 52.5 | 52.7 | 46.6 to 57.9 | **66.1** | 66.1 | 58.4 to 73.7 | +13.6 pts | +6.3 to +20.4 | 100 / 0 / 0 |
+| Block time utilisation (%; higher is better) | 52.5 | 52.7 | 46.6 to 57.9 | **66.0** | 66.1 | 58.2 to 73.7 | +13.6 pts | +5.8 to +20.5 | 100 / 0 / 0 |
 | Priority score fulfilled (%; higher is better) | 95.6 | 95.9 | 91.0 to 99.3 | **99.4** | 100.0 | 96.9 to 100.0 | +3.8 pts | +0.7 to +7.3 | 100 / 0 / 0 |
-| Solve time (s; lower is better) | 0.005 | 0.005 | 0.004 to 0.005 | **29.873** | 28.800 | 10.510 to 46.251 | +29.868 s | +10.506 to +46.247 | n/a (timing) |
+| Solve time (s; lower is better) | 0.005 | 0.005 | 0.005 to 0.005 | **30.385** | 29.445 | 11.114 to 46.994 | +30.380 s | +11.110 to +46.990 | n/a (timing) |
 
 How much of the possession saving is just trimming: mean block-hours per scenario with whole windows and with trimmed possessions, for each baseline and for the strongest one (the fewest block-hours of the three in each scenario), against IBPS with flexible timing.
 
@@ -284,22 +284,22 @@ All three trimmed baselines, mean per KPI across scenarios:
 | Block-hours (track possession) (h; lower is better) | 43.3 | 40.2 | 40.1 | **34.3** | 10 / 44 / 46 |
 | Track availability (%; higher is better) | 88.17 | 89.03 | 89.04 | **90.64** | 10 / 44 / 46 |
 | Deferred maintenance risk (%; lower is better) | 5.8 | 3.1 | 3.5 | **0.5** | 14 / 59 / 27 |
-| Block time utilisation (%; higher is better) | 47.6 | 51.1 | 51.3 | **66.1** | 11 / 39 / 50 |
+| Block time utilisation (%; higher is better) | 47.6 | 51.1 | 51.3 | **66.0** | 11 / 39 / 50 |
 | Priority score fulfilled (%; higher is better) | 93.2 | 95.0 | 94.6 | **99.4** | 18 / 55 / 27 |
-| Solve time (s; lower is better) | 0.006 | 0.005 | 0.005 | **29.873** | n/a (timing) |
+| Solve time (s; lower is better) | 0.006 | 0.005 | 0.005 | **30.385** | n/a (timing) |
 
-Demo fixture, same settings: Siloed departments 28 tasks in 11 blocks, 42.00 h whole windows, 24.75 h trimmed; Global priority-first 28 tasks in 12 blocks, 44.00 h whole windows, 26.50 h trimmed; Department round-robin 28 tasks in 12 blocks, 44.00 h whole windows, 27.00 h trimmed. IBPS with flexible timing schedules 28 tasks in 9 blocks, 20.50 h (solver status OPTIMAL; passes stopped: optimal / optimal).
+Demo fixture, same settings: Siloed departments 28 tasks in 15 blocks, 38.25 h whole windows, 20.38 h trimmed; Global priority-first 28 tasks in 14 blocks, 37.00 h whole windows, 19.25 h trimmed; Department round-robin 28 tasks in 15 blocks, 39.00 h whole windows, 19.75 h trimmed. IBPS with flexible timing schedules 25 tasks in 9 blocks, 11.50 h (solver status OPTIMAL; passes stopped: optimal / optimal). Train conflicts (a train running through a used possession on its line): Siloed departments 62; Global priority-first 57; Department round-robin 58; IBPS 9.
 
 | KPI | Siloed departments (trimmed) | Global priority-first (trimmed) | Department round-robin (trimmed) | Strongest trimmed baseline | IBPS flexible | Change |
 |---|---:|---:|---:|---:|---:|---:|
 | Critical tasks done | 6 tasks | 6 tasks | 6 tasks | 6 tasks | **7 tasks** | +1 tasks |
-| Cross-department clubbed blocks | 0 blocks | 1 blocks | 1 blocks | 1 blocks | **5 blocks** | +4 blocks |
-| Block-hours (track possession) | 24.75 h | 26.50 h | 27.00 h | 24.75 h | **20.50 h** | -4.25 h |
-| Track availability | 91.64% | 91.05% | 90.88% | 91.64% | **93.07%** | +1.43 pts |
-| Deferred maintenance risk | 1.7% | 1.7% | 1.7% | 1.7% | **1.0%** | -0.8 pts |
-| Block time utilisation | 52.9% | 53.2% | 51.8% | 53.2% | **71.8%** | +18.6 pts |
-| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **98.7%** | +3.0 pts |
-| Solve time | 0.008 s | 0.009 s | 0.009 s | 0.008 s | **5.968 s** | +5.960 s |
+| Cross-department clubbed blocks | 1 blocks | 1 blocks | 2 blocks | 2 blocks | **5 blocks** | +3 blocks |
+| Block-hours (track possession) | 20.38 h | 19.25 h | 19.75 h | 19.25 h | **11.50 h** | -7.75 h |
+| Track availability | 93.45% | 94.00% | 94.17% | 94.17% | **96.11%** | +1.94 pts |
+| Deferred maintenance risk | 1.7% | 1.7% | 1.7% | 1.7% | **6.6%** | +4.9 pts |
+| Block time utilisation | 42.6% | 45.2% | 43.1% | 45.2% | **59.5%** | +14.3 pts |
+| Priority score fulfilled | 95.7% | 95.7% | 95.7% | 95.7% | **92.0%** | -3.6 pts |
+| Solve time | 0.128 s | 0.124 s | 0.132 s | 0.124 s | **9.956 s** | +9.832 s |
 <!-- BENCHMARK:END -->
 
 #### Flexible block timing vs fixed windows
@@ -313,21 +313,21 @@ The API's default profiles let the solver choose each block's start and length i
 |---|---:|---:|---:|---:|---:|---:|
 | Solver status | greedy (no solver) | OPTIMAL | OPTIMAL | greedy (no solver) | OPTIMAL | FEASIBLE |
 | How the passes stopped (pass 1 / pass 2) | – | optimal | optimal | – | optimal | budget |
-| Tasks scheduled | 28 | 28 | 28 | 140 | 142 | 182 |
+| Tasks scheduled | 28 | 19 | 25 | 140 | 142 | 182 |
 | Critical tasks done | 6 of 7 | 7 of 7 | 7 of 7 | 32 of 32 | 32 of 32 | 32 of 32 |
-| Blocks used | 11 | 9 | 9 | 36 | 36 | 58 |
-| Block-hours (track possession) | 24.75 h | 36.0 h | 20.5 h | 93.75 h | 144.0 h | 112.0 h |
-| Blocks shorter than 4 h | 11 of 11 | 0 of 9 | 9 of 9 | 33 of 36 | 0 of 36 | 57 of 58 |
-| Cross-department clubbed blocks | 1 | 5 | 5 | 10 | 27 | 28 |
-| Track availability | 91.64% | 87.84% | 93.07% | 87.19% | 80.33% | 84.70% |
-| Block time utilisation | 53.2% | 39.2% | 71.8% | 56.3% | 35.0% | 70.9% |
-| Priority score fulfilled | 95.7% | 98.7% | 98.7% | 79.9% | 80.8% | 95.2% |
-| Train conflicts (lower-priority trains) | 1 | 0 | 0 | 0 | 0 | 0 |
-| Wall time (measured) | 0.0 s | 3.3 s | 6.0 s | 0.0 s | 30.0 s | 67.3 s |
+| Blocks used | 14 | 7 | 9 | 36 | 36 | 58 |
+| Block-hours (track possession) | 19.25 h | 13.25 h | 11.5 h | 93.75 h | 144.0 h | 112.0 h |
+| Blocks shorter than 4 h | 14 of 14 | 1 of 7 | 9 of 9 | 33 of 36 | 0 of 36 | 57 of 58 |
+| Cross-department clubbed blocks | 2 | 3 | 5 | 10 | 27 | 28 |
+| Track availability | 94.17% | 95.52% | 96.11% | 87.19% | 80.33% | 84.70% |
+| Block time utilisation | 45.2% | 40.0% | 59.5% | 56.3% | 35.0% | 70.9% |
+| Priority score fulfilled | 95.7% | 69.9% | 92.0% | 79.9% | 80.8% | 95.2% |
+| Train conflicts (lower-priority trains) | 57 | 12 | 9 | 0 | 0 | 0 |
+| Wall time (measured) | 0.1 s | 2.8 s | 9.9 s | 0.0 s | 30.9 s | 68.6 s |
 
-Flexible timing is measured first against the trimmed baselines; the 100-scenario version of that comparison is [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above. Demo fixture: against the strongest trimmed baseline (Siloed departments, 24.75 h), flexible IBPS uses 4.25 h less track, scheduling 28 tasks against at most 28 for a baseline and 7 critical tasks against at most 6. Trimming alone takes the baselines from whole windows to Siloed departments 42.0 h to 24.75 h; Global priority-first 44.0 h to 26.5 h; Department round-robin 44.0 h to 27.0 h. Against IBPS's own fixed-window plan, flexible timing possesses 15.5 h less track than fixed windows (20.5 h against 36.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 28 against 28, critical tasks done 7 against 7. Full dataset: against the strongest trimmed baseline (Department round-robin, 93.75 h), flexible IBPS uses 18.25 h more track, scheduling 182 tasks against at most 140 for a baseline and 32 critical tasks against at most 32. Trimming alone takes the baselines from whole windows to Siloed departments 144.0 h to 102.5 h; Global priority-first 144.0 h to 97.5 h; Department round-robin 144.0 h to 93.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 32.0 h less track than fixed windows (112.0 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 182 against 142, critical tasks done 32 against 32.
+Flexible timing is measured first against the trimmed baselines; the 100-scenario version of that comparison is [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above. Demo fixture: against the strongest trimmed baseline (Global priority-first, 19.25 h), flexible IBPS uses 7.75 h less track, scheduling 25 tasks against at most 28 for a baseline and 7 critical tasks against at most 6. Trimming alone takes the baselines from whole windows to Siloed departments 38.25 h to 20.38 h; Global priority-first 37.0 h to 19.25 h; Department round-robin 39.0 h to 19.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 1.75 h less track than fixed windows (11.5 h against 13.25 h), with possessions of 1.5 to 3.5 h; tasks scheduled 25 against 19, critical tasks done 7 against 7. Full dataset: against the strongest trimmed baseline (Department round-robin, 93.75 h), flexible IBPS uses 18.25 h more track, scheduling 182 tasks against at most 140 for a baseline and 32 critical tasks against at most 32. Trimming alone takes the baselines from whole windows to Siloed departments 144.0 h to 102.5 h; Global priority-first 144.0 h to 97.5 h; Department round-robin 144.0 h to 93.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 32.0 h less track than fixed windows (112.0 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 182 against 142, critical tasks done 32 against 32.
 
-Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: tasks scheduled 181 to 182; block-hours 108.25 h to 112.0 h; clubbed blocks 28 to 30; track availability 84.70% to 85.21%; block time utilisation 70.9% to 70.9%; priority score fulfilled 94.9% to 95.2%.
+Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: tasks scheduled 179 to 182; block-hours 109.0 h to 112.0 h; clubbed blocks 28 to 30; track availability 84.70% to 85.11%; block time utilisation 69.5% to 70.9%; priority score fulfilled 94.3% to 95.2%.
 
 The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section matches `results/block_timing.md`.
 <!-- BLOCK_TIMING:END -->
@@ -404,7 +404,7 @@ IBPS-Integrated-Block-Planning-System/
 │   │   │   └── evaluator.py        # KPI computation & plan comparison
 │   │   ├── adapters/               # Synthetic data adapters (TMS/SMMS/TDMS)
 │   │   ├── db/                     # Persistence: DATABASE_URL, SQLAlchemy tables, WorkspaceStore
-│   │   └── data/                   # Fixture loader & synthetic data generator
+│   │   └── data/                   # Fixture loader, synthetic data generator, section timetables (sections.py)
 │   ├── migrations/                 # Alembic migrations (applied on API startup)
 │   ├── alembic.ini                 # Alembic config (run `alembic upgrade head` from backend/)
 │   ├── pyproject.toml              # Makes the backend installable: `pip install -e backend`
@@ -423,7 +423,8 @@ IBPS-Integrated-Block-Planning-System/
 │   └── vite.config.ts
 │
 ├── data/
-│   ├── fixtures/demo_fixture.json  # One-week demo dataset: 29 tasks, 17 block windows, 2 corridors
+│   ├── fixtures/demo_fixture.json  # One-week demo dataset: 29 tasks, 38 per-line block windows, 2 corridors
+│   ├── sections/KYN-KJT.json       # Real KYN-KJT train timetable, hand-built from public timings (P29)
 │   └── generated/full_dataset.json # 200-task synthetic evaluation dataset
 │
 ├── results/
@@ -601,6 +602,7 @@ The suite covers:
 - Flexible vs fixed table (`tests/unit/test_block_timing_table.py`: the README section is exactly `results/block_timing.md`, rendered from `results/block_timing.json`; a fresh demo-fixture solve is proven optimal with the committed block-hours; the trimmed-baseline column matches a fresh greedy run and is the best of the three per row; ranges are shown when repeated solves differ)
 - Trimmed baselines (`tests/unit/test_trimmed_baselines.py`: on the demo fixture, the full dataset and loose and tight scenarios, every trimmed baseline block's possession covers all its tasks, lies inside a traffic gap with no premium train, is on the 15-minute grid, at least 1 h and never longer than its window; task placement and work KPIs do not change; a block whose tasks fit in no gap keeps its whole window and is counted) and the flexible benchmark (`tests/unit/test_benchmark.py`: same scenarios as the loose family, trimmed baselines, status counts, pass stops and gaps reported, fixed-window tables unchanged; `tests/api/test_api_block_timing.py`: the Comparison page and dashboard compare a flexible plan with trimmed baselines and a fixed-window plan with whole windows)
 - Planning horizon and rolling re-plans (a weekly plan never uses a block outside its 7 days and leaves out tasks that cannot start in them, a monthly plan reaches 30 days, frozen blocks keep the same tasks, task times and possession after a rolling re-plan and after re-optimising it, planner edits cannot touch frozen blocks or leave the horizon, `409`/`422` errors)
+- Lines (`tests/unit/test_lines.py`: an UP train does not conflict with a DN-only block and does with a BOTH block, premium trains are hard conflicts only on their line, traffic gaps per line, line coverage (`LINE_MISMATCH`), clubbing only for compatible lines in the KPI and in the optimiser's bonus, half-corridor possession for single-line blocks, a gang or a machine cannot work UP and DN at once, for IBPS and every baseline; `tests/unit/test_sections.py`: the KYN-KJT section file loads and validates and rejects bad data, its paths run on the line of their direction, power blocks take BOTH where the OHE is common, the demo fixture and the tight generator use per-line blocks)
 - Crew pools and machines across blocks (`tests/unit/test_resource_pools.py`: two overlapping blocks on different corridors that need the same tower wagon get it once, for IBPS in fixed and flexible timing and for every baseline and trimmed baseline; machine buffers between back-to-back blocks; a depot's gangs shared across corridors; whole gangs; the per-block crew limit still applies; diagnostics name the clashing machine or pool and the task holding it; unknown machines are rejected; frozen work keeps its machine; no plan on the fixture, a loose and a tight scenario breaks a pool or machine. `tests/api/test_api_resource_pools.py`: CSV templates and upload, `422` for an unknown machine, planner moves rejected with `RESOURCE_CLASH`, pools and machines survive a restart)
 - Flexible block timing (traffic gaps from premium trains, 15-minute grid and 1 h minimum, interval-dependent train/goods penalties, shorter possessions and fewer block-hours than fixed windows on the demo fixture, full dataset feasible within the time limits, planner moves widening a chosen possession, `/api/blocks` and `/api/trains` fields)
 
@@ -635,8 +637,9 @@ and every assigned task works inside it: $x_{i,j} \Rightarrow 15 a_j \le s_{i,j}
 | 5 | $x_{i,j} + x_{k,j} \le 1$ | Safety incompatibility (mutual exclusion within same block) |
 | 6 | $x_{i,j} = 1$ for each planner pin $(i, j)$ | Hard pins, only on `POST /api/plans/{id}/reoptimize` (see [Planner Review & Approval](#planner-review--approval)) |
 | 7 | $\text{Cumulative}_p\big(\{[o_j + s_{i,j},\, o_j + s_{i,j}+d_i) \text{ if } x_{i,j}\},\ g_i,\ G_p\big)$, $\text{NoOverlap}_m\big(\{[o_j + s_{i,j},\, o_j + s_{i,j}+d_i+b_m) \text{ if } x_{i,j}, m \in M_i\}\big)$ | Department crew pools and named machines across **all** blocks and corridors (P28; see [Crew Pools and Machines](#crew-pools-and-machines)). $o_j$ = block $j$'s start on one shared time axis, $g_i$ = whole gangs task $i$ needs, $G_p$ = gangs at depot $p$, $M_i$ = machines task $i$ lists, $b_m$ = machine $m$'s travel/turnaround buffer. Constraint 2 still limits the crew inside each block |
+| 8 | $x_{i,j} = 0$ unless block $j$ takes task $i$'s line | Lines (P29; see [Lines and a Real Section Timetable](#lines-and-a-real-section-timetable)): a block on BOTH lines serves any task, an UP or DN block only tasks on its line or with no line; pruned before the solve (`LINE_MISMATCH`) |
 
-Pre-solve, infeasible pairs are pruned by the **CandidateModel** on corridor mismatch, track-section mismatch (a block with `section_ids` only serves those sections), deadline violations, and train conflict windows — dramatically reducing the problem search space.
+Pre-solve, infeasible pairs are pruned by the **CandidateModel** on corridor mismatch, line mismatch (P29), track-section mismatch (a block with `section_ids` only serves those sections), deadline violations, and train conflict windows (premium trains on the block's line) — dramatically reducing the problem search space.
 
 Each scheduled task reports its own `scheduled_start` and `scheduled_end` (start + duration) inside the block, not the block's start and end. CP-SAT's start times are shifted as early as the crew limit allows, keeping the order CP-SAT chose, so the reported times are compact.
 
@@ -678,7 +681,26 @@ Plans carry `block_timing` and `block_windows` (block_id → chosen `start_time`
 
 Clubbing only counts work at the same place. Every task has a `section_id`, a fixed 10 km stretch of its corridor (`SECTION_LENGTH_KM` in `backend/app/domain/location.py`), e.g. `KYN-PUN:KM100-110` for KM 104. Two departments in the same block count as clubbed only if they work in the same section. Since a section is 10 km long, two tasks in one section are always less than 10 km apart, so tasks 50 km apart (KM 30 and KM 80, KM 61 and KM 111, KM 5 and KM 55, ...) never earn the clubbing bonus or count in the "Cross-department clubbed blocks" KPI, wherever they sit. The trade-off is that sites a few km apart on either side of a section boundary (KM 59 and KM 61) do not club either; a CSV upload can give such tasks the same `section_id` explicitly, and an explicit `section_id` is kept as given. A block may list `section_ids` to restrict which sections it serves (empty = the whole corridor). The demo fixture and the synthetic generator derive each task's section from its KM post; their blocks cover the whole corridor. A task without a section (no KM post in its location) only clubs with other such tasks in the same block.
 
+Lines (P29): only work on compatible lines shares a possession. Work on the UP line and work on the DN line of one section do not club, even in a block on both lines; work on BOTH lines (or with no line) clubs with either. The optimiser's clubbing bonus counts, per section, the best group of compatible work in the block, and the KPI counts the same groups.
+
 CSV input: the tasks template has a `Track Section` column (if blank, ingestion derives it from a `KM x/y` location and logs the correction, or warns if there is no KM post); the blocks template has a `Track Sections` column (`;`-separated, blank = whole corridor). The column cannot be called just `Section`, because that header already means the corridor.
+
+### Lines and a Real Section Timetable
+
+Corridors are double-line (P29; `backend/app/domain/lines.py`). A block is granted on the **UP** line, the **DN** line or **BOTH** (a full traffic block); on Central Railway UP is towards Mumbai.
+
+- **Trains** run on the line of their direction (`TrainMovement.direction`: UP → UP, DOWN → DN; a BIDIRECTIONAL train uses both). A train conflicts only with blocks on its line or on BOTH, for the hard premium-train rule, the traffic gaps of flexible timing, the train-disruption penalty and the "train conflicts" KPI. Goods forecasts have no direction and stay per corridor.
+- **Tasks** name the line their work is on (`MaintenanceTask.line`: UP, DN, BOTH or none). A block serves a task when it takes the task's line (constraint 8). Power blocks (TRD/OHE work) take **BOTH** lines where the section's OHE is common to both lines; that is a section attribute (`ohe_common` in the section file; `power_block_line` and `power_block_line_errors` in `backend/app/data/sections.py`).
+- **Possession** is weighted by the share of the corridor a block takes (`line_share`): a single-line block counts half the corridor-hours of a BOTH block in block-hours, and track availability takes the union of possessions per line and averages the two lines (an UP block and a DN block at the same time are one full closure). The optimiser's block-hour penalty and its possession pass use the same weights. Data where every block is on BOTH (corridor-level) gives exactly the numbers it gave before P29.
+- **Clubbing** counts only work that can share a possession: same section and compatible lines (see [Track Sections and Clubbing](#track-sections-and-clubbing)).
+- **Crew pools and machines** (P28) are shared across lines: a gang or a machine cannot work the UP line and the DN line at the same time (`tests/unit/test_lines.py`).
+- **CSV input:** an optional `Line` column in the tasks and blocks CSVs (`UP`, `DN`/`DOWN`, `BOTH`). Blank means unknown for a task (any block) and BOTH for a block; anything else is a warning and the blank rule applies. An uploaded file's lines are taken as given (no OHE check).
+
+**Real section timetable.** `data/sections/KYN-KJT.json` is the Kalyan Jn - Karjat Jn section (KYN-KJT, Central Railway, Mumbai division) with 58 UP and 62 DN train paths a day: train number, name, direction, times at KYN and KJT, and priority class (Karjat locals, 95xxx/96xxx: suburban EMU, priority 3; every other train: mail/express, priority 2; no train on this section is premium). It was built by hand on **2026-12-06** from the public train timings on erail.in's "trains between stations" pages (KYN↔KJT, TNA↔LNL and DR↔LNL; the URLs are in the file's `source`), not copied in bulk: `tools/sections/build_kyn_kjt.py` holds the hand-transcribed rows and writes the file. Approximations, all listed in the file (`approximations`, `ohe_common_note`): a train that passes KYN or KJT without stopping gets a time there by linear interpolation between the published stops around it, on approximate chainage (marked `"timing": "interpolated"`; real passing times differ); listings of one service class at most 1 minute apart are one path (`shares_path_with`), and a path whose days of running could not be read is assumed to run daily (`"days": "assumed_daily"`); trains whose Mumbai-side station is Panvel or Vasai Road (assumed to run via Karjat-Panvel, not over KYN-KJT) and temporary 0xxxx specials are left out (`excluded`); the times are those of one listing day, and the timetable changes over the year; and the common OHE is an assumption, not from a published source. `load_section` validates the file (stations in order, exactly the lines UP and DN, unique train numbers, a priority class and a listed source for every train, published paths timed at both ends, at least 50 paths per direction).
+
+**Where lines are used.** The demo fixture (below) and the capacity-tight generator use per-line blocks. The capacity-tight generator (`generate_tight_scenario`, P29 version) puts each corridor's night possession on the UP or the DN line on alternate nights, with one drawn night a week a full traffic block on both lines; day windows get a drawn line; each work site draws a line, and its TRD work takes BOTH where the corridor's OHE is drawn as common (half the corridors on average); a site's anchor night is one whose block covers all its work. The loose generator (`generate_synthetic_scenario`) and the 200-task full dataset stay corridor-level: every block on BOTH and no task lines, so their results are unchanged by P29.
+
+**The demo fixture with lines.** Every night, 00:30-04:30, each corridor offers an UP-line and a DN-line block (`BLK-xx-NIGHT-dd-UP`, `-DN`), and KYN-PUN, whose OHE is taken as common (from the section file), also a full traffic block on both lines (`BLK-KP-NIGHT-dd`), which its power blocks need; the three day windows are single-line. KYN-PUN's trains are the KYN-KJT timetable above, every day of the week: the section is the first 46 km of the corridor, and work further towards Pune is planned against the same trains (an approximation). CSTM-KYN keeps its synthetic timetable. Fixture task lines are synthetic: Engineering and S&T work on the UP line in even 10 km sections and the DN line in odd ones; TRD work on BOTH on KYN-PUN and on its section's line on CSTM-KYN (OHE not common there, a synthetic attribute). The real timetable has trains on both lines inside every KYN-PUN night block (the DN line's night gap starts after 02:30; the UP line's trains run from 02:30 onwards, with one earlier mail train), so every KYN-PUN night possession costs train disruption; with whole-window possessions IBPS leaves low-value KYN-PUN work for a later week rather than disrupt those trains, while the greedy baselines book it. The fixture tables in [Key Results](#key-results) show the effect.
 
 ### Second Pass: Minimise Possession Hours (lexicographic)
 

@@ -4,7 +4,8 @@ Verifies that all 12 SIH demo story elements function properly end-to-end.
 """
 
 from app.domain.models import MaintenanceTask
-from app.domain.enums import Department, PriorityBand, Severity, SolverStatus
+from app.domain.enums import Department, Direction, Line, PriorityBand, Severity, SolverStatus
+from app.domain.lines import block_covers, train_hits_block
 from app.optimization.baseline import BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.metrics.evaluator import MetricsEvaluator
@@ -42,29 +43,31 @@ def test_end_to_end_demo_story(demo_fixture):
     # 5. Cross-department clubbing occurred
     assert metrics.multi_department_clubbed_blocks_count >= 1
 
-    # KYN-PUN KM 100-110: Engineering, S&T and TRD work served by one shared possession.
-    kp_tasks = [st for st in opt_plan.scheduled_tasks if st.block_id == "BLK-KP-NIGHT-05"]
-    kp_depts = {optimizer.task_map[st.task_id].department for st in kp_tasks}
-    assert kp_depts == {Department.ENGINEERING, Department.S_AND_T, Department.TRD}
-    for task_id in ("TASK-ENG-002", "TASK-SNT-001", "TASK-TRD-001"):
-        assert scheduled_map[task_id].block_id == "BLK-KP-NIGHT-05"
+    # KYN-PUN KM 100-110: S&T (UP line) and TRD (power block, BOTH lines: the section's OHE
+    # is common) share one full traffic block. Since P29 the Engineering job there is on the
+    # UP line and goes to an UP-line block, which costs half a BOTH block's train disruption.
+    # Which night (5 or 6) is a solver tie-break; the shared BOTH block is not.
+    shared = scheduled_map["TASK-SNT-001"].block_id
+    assert scheduled_map["TASK-TRD-001"].block_id == shared
+    assert optimizer.block_map[shared].line == Line.BOTH
+    assert optimizer.task_map["TASK-TRD-001"].line == Line.BOTH
 
     # The narrow-window critical point machine: the siloed baseline gives night 4 to the
     # rail renewal and misses it; the optimiser does it on night 4.
     siloed = BaselineScheduler(tasks, blocks, trains, goods).solve()
     assert "TASK-SNT-009" in siloed.unscheduled_tasks
-    assert scheduled_map["TASK-SNT-009"].block_id == "BLK-CK-NIGHT-04"
+    assert scheduled_map["TASK-SNT-009"].block_id == "BLK-CK-NIGHT-04-UP"
 
     # 6. Safety critical defect (TASK-ENG-001) is scheduled
     assert "TASK-ENG-001" in scheduled_map
 
-    # 7. Train conflict avoided: BLK-KP-DAY-PEAK has a Vande Bharat running through it. The
-    # solver may use the window only in the traffic gap after the train, never over it.
-    if "BLK-KP-DAY-PEAK" in opt_plan.blocks_used:
-        possession = opt_plan.block_windows["BLK-KP-DAY-PEAK"]
-        for train in trains:
-            if train.corridor_id == "KYN-PUN":
-                assert possession.end_time <= train.start_time or possession.start_time >= train.end_time
+    # 7. Lines (P29): every task is in a block that takes its line, and a train counts
+    # against a block only on the block's line (or BOTH).
+    for st in opt_plan.scheduled_tasks:
+        assert block_covers(optimizer.block_map[st.block_id].line, optimizer.task_map[st.task_id].line)
+    up_trains = [t for t in trains if t.corridor_id == "KYN-PUN" and t.direction == Direction.UP]
+    dn_block = optimizer.block_map["BLK-KP-NIGHT-01-DN"]
+    assert up_trains and not any(train_hits_block(t, dn_block) for t in up_trains)
 
     # 8. Resource bottleneck enforced in every used block: crew working at a time <= the
     # block's crew capacity. Tasks may run one after another, so check at every task start.
