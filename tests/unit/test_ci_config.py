@@ -1,4 +1,4 @@
-"""Guards for the dependency split and the CI workflow (P09, #17, #26).
+"""Guards for the dependency split and the CI workflow (P09, #17, #26, P28b).
 
 These are plain text checks (no YAML parser is a project dependency), so they
 catch the regressions that matter: an unpinned requirement, test tools leaking
@@ -97,6 +97,11 @@ def _check_pull_request_job(text: str) -> None:
     # The two marker selections together are every non-slow test.
     assert 'python -m pytest -q --durations=15 -n auto -m "not slow and not serial" ${{ matrix.paths }} || test $? -eq 5' in job
     assert 'python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5' in job
+    _check_shards_run_every_file_once(job, "PR")
+
+
+def _check_shards_run_every_file_once(job: str, kind: str) -> None:
+    """The job's matrix `paths` together run every pytest file under tests/ exactly once."""
     shards = [line.split() for line in re.findall(r"^\s+paths: (.+)$", job, re.M)]
     assert len(shards) >= 2
     for args in shards:
@@ -118,17 +123,21 @@ def _check_pull_request_job(text: str) -> None:
     assert len(test_files) > 30
     for rel in test_files:
         count = sum(runs(args, rel) for args in shards)
-        assert count == 1, f"{rel} runs in {count} PR shards (expected exactly 1)"
+        assert count == 1, f"{rel} runs in {count} {kind} shards (expected exactly 1)"
 
 
 def _check_full_suite_job(text: str) -> None:
-    """P23: every test still runs on main, nightly and on manual runs, within 30 minutes."""
+    """P23, P28b: every test still runs on main, nightly and on manual runs, slow ones
+    included, split over shards that together run every test file exactly once, each
+    within 30 minutes."""
     job = _job(text, "backend-full")
     assert "if: github.event_name != 'pull_request'" in job
     assert "timeout-minutes: 30" in job
-    assert 'python -m pytest -q --durations=15 -n auto -m "not serial"' in job
-    assert "python -m pytest -q --durations=15 -m serial\n" in job
-    assert "slow" not in re.sub(r"#.*|name: .*", "", job), "the full-suite job must not deselect slow tests"
+    # The two marker selections together are every test; neither deselects slow tests.
+    assert 'python -m pytest -q --durations=15 -n auto -m "not serial" ${{ matrix.paths }} || test $? -eq 5' in job
+    assert "python -m pytest -q --durations=15 -m serial ${{ matrix.paths }} || test $? -eq 5\n" in job
+    assert "slow" not in re.sub(r"#.*|name: .*|shard: .*", "", job), "the full-suite job must not deselect slow tests"
+    _check_shards_run_every_file_once(job, "full-suite")
 
 
 def test_ci_workflow_runs_the_playwright_e2e_suite():
