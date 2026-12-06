@@ -21,7 +21,9 @@ class DiagnosticService:
         config, block_timing = None, None
         if state.optimized_plan and state.optimized_plan.block_timing == BLOCK_TIMING_FIXED:
             config, _, block_timing = _profile_settings("fixed_windows")
-        optimizer = BlockPlanOptimizer(state.tasks, state.blocks, state.trains, state.goods, config=config)
+        optimizer = BlockPlanOptimizer(
+            state.tasks, state.blocks, state.trains, state.goods, config=config, resources=state.resources
+        )
         if not state.optimized_plan:
             plan = optimizer.solve(enable_objective=True)
             state.set_optimized_plan(plan)

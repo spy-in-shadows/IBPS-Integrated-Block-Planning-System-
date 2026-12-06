@@ -63,8 +63,9 @@ def test_committed_trimmed_baselines_match_a_fresh_greedy_run(committed):
     s = committed["settings"]
     config = bt.benchmark_config(s["solver_workers"], s["time_limit_seconds_per_pass"],
                                  s["deterministic_time_budget_per_pass"])
+    resources = bt.dataset_resources()
     for key, (label, data) in bt.datasets().items():
-        fresh = bt.trimmed_baselines(data, config)
+        fresh = bt.trimmed_baselines(data, config, resources[key])
         stored = committed["runs"][key]["baselines"]
         assert fresh["fewest_hours"] == stored["fewest_hours"]
         for name, b in stored["each"].items():
@@ -80,7 +81,9 @@ def test_committed_trimmed_baselines_match_a_fresh_greedy_run(committed):
 
 def test_strongest_trimmed_baseline_is_the_best_per_row():
     tasks, blocks, trains, goods = bt.datasets()["demo_fixture"][1]
-    out = bt.trimmed_baselines((tasks, blocks, trains, goods), bt.benchmark_config(8, 120.0, 100.0))
+    out = bt.trimmed_baselines(
+        (tasks, blocks, trains, goods), bt.benchmark_config(8, 120.0, 100.0), bt.dataset_resources()["demo_fixture"]
+    )
     each = out["each"].values()
     for key, higher in bt.STRONGEST_KEYS.items():
         values = [b[key] for b in each]
@@ -94,12 +97,15 @@ def test_committed_demo_fixture_columns_match_a_fresh_solve(committed):
     slack pass 2 minimises possession time among the best pass-1 plans). A proven optimum can be
     one of several equally good plans, so KPIs outside the objective (utilisation, for example)
     may differ between machines: CI gave 69.99% against a committed 71.76% for the flexible
-    fixture with identical block-hours. Those are not asserted here (decided in P26a)."""
+    fixture with identical block-hours. Those are not compared with the committed value here
+    (decided in P26a); P28 checks only that the fresh utilisation is a valid percentage."""
     label, data = bt.datasets()["demo_fixture"]
     s = committed["settings"]
+    resources = bt.dataset_resources()["demo_fixture"]
     for mode in bt.MODES:
         fresh = bt.solve_one(data, mode, s["solver_workers"], s["time_limit_seconds_per_pass"],
-                             s["deterministic_time_budget_per_pass"])
+                             s["deterministic_time_budget_per_pass"], resources)
+        assert 0.0 < fresh["time_utilisation_pct"] <= 100.0, (mode, fresh["time_utilisation_pct"])
         stored = committed["runs"]["demo_fixture"][mode]
         assert fresh["solver_status"] == stored["solver_status"] == "OPTIMAL"
         assert fresh["passes"]["primary"]["stop"] == fresh["passes"]["possession"]["stop"] == "optimal", mode

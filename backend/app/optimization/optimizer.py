@@ -27,6 +27,7 @@ from app.domain.models import (
     PlanMetrics,
     ReplanTaskChange,
     ReplanDiff,
+    ResourcePools,
     SolverDiagnosticReport,
     is_critical,
 )
@@ -52,8 +53,16 @@ from app.config import (
 )
 from app.domain.location import clubbing_key
 from app.optimization.baseline import solve_all_baselines
-from app.optimization.block_timing import left_shift
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.resources import (
+    ResourceIndex,
+    ResourceTimeline,
+    TimedTask,
+    abs_minute,
+    earliest_feasible_start,
+    explain_resource_blocking,
+    resource_clashes,
+)
 from app.optimization.traffic_gaps import BlockSlotGrid, build_block_slot_grid, corridor_traffic_gaps
 from app.optimization.work_floor import WorkFloor, best_baseline_work_floor, priority_points
 from app.scoring.priority_engine import PriorityEngine
@@ -69,7 +78,14 @@ class BlockPlanOptimizer:
         trains: List[TrainMovement],
         goods: List[GoodsForecast],
         config: Optional[AppConfig] = None,
+        resources: Optional[ResourcePools] = None,
+        resource_bookings: Optional[List[Tuple[MaintenanceTask, ScheduledTask]]] = None,
     ):
+        """`resources`: department crew pools and named machines shared by all blocks
+        (P28). None = no such limits (only each block's own crew capacity). A task naming
+        a machine that is not in `resources` raises UnknownMachineError.
+        `resource_bookings`: work outside this solve that already holds gangs and machines
+        at fixed times (the frozen tasks of a rolling re-plan); the solve works around it."""
         self.config = config or settings
         self.priority_engine = PriorityEngine(
             weights=self.config.priority_weights,
@@ -85,6 +101,11 @@ class BlockPlanOptimizer:
         self.task_map = {t.task_id: t for t in self.tasks}
         self.block_map = {b.block_id: b for b in self.blocks}
         self.candidate_model = CandidateModel(self.tasks, self.blocks, self.trains, self.goods)
+        self.resources = resources
+        self.resource_bookings = list(resource_bookings or []) if resources is not None else []
+        self.resource_index = ResourceIndex(resources, self.tasks)
+        for booked_task, _ in self.resource_bookings:
+            self.resource_index.register(booked_task)
         self.last_diagnostic_report: Optional[SolverDiagnosticReport] = None
         # Flexible block timing: slot grids per block (built on first use) and, after a
         # flexible solve, the optional interval variable of each block (for inspection).
@@ -97,7 +118,9 @@ class BlockPlanOptimizer:
     def best_baseline_floor(self, horizon: PlanHorizon = PlanHorizon.WEEKLY) -> WorkFloor:
         """Run the three greedy baselines on this optimiser's tasks and blocks and return the
         work floor of the best of them (see app.optimization.work_floor)."""
-        plans = solve_all_baselines(self.tasks, self.blocks, self.trains, self.goods, horizon=horizon)
+        plans = solve_all_baselines(
+            self.tasks, self.blocks, self.trains, self.goods, horizon=horizon, resources=self.resources
+        )
         return best_baseline_work_floor(
             self.task_map, self.block_map, plans, self.config.objective_weights.priority_completion_multiplier
         )
@@ -221,6 +244,156 @@ class BlockPlanOptimizer:
                 break
             start, end = start - 1, end - 1
         return start
+
+    def _add_shared_resource_constraints(
+        self,
+        model: cp_model.CpModel,
+        x: Dict[Tuple[str, str], cp_model.IntVar],
+        x_by_task: Dict[str, List[Tuple[str, cp_model.IntVar]]],
+        start_vars: Dict[Tuple[str, str], cp_model.IntVar],
+    ) -> None:
+        """Crew-pool cumulatives and machine no-overlaps over all blocks (see Constraint 2b)."""
+        index = self.resource_index
+        if not index.enabled or not self.blocks:
+            return
+        epoch = min(b.start_time for b in self.blocks)
+
+        def minutes(dt: datetime) -> int:
+            return int((dt - epoch).total_seconds() // 60)
+
+        pool_intervals: Dict[str, List[Tuple[cp_model.IntervalVar, int]]] = defaultdict(list)
+        pool_tasks: Dict[str, Set[str]] = defaultdict(set)
+        machine_intervals: Dict[str, List[cp_model.IntervalVar]] = defaultdict(list)
+        machine_tasks: Dict[str, Set[str]] = defaultdict(set)
+        for t_id in self.task_map:
+            task = self.task_map[t_id]
+            pool = index.pool(t_id)
+            gangs = index.gangs(t_id)
+            machines = index.task_machines(t_id)
+            for b_id, var in x_by_task[t_id]:
+                if pool is not None and gangs > pool.gangs:
+                    # More gangs than the depot has: the task cannot be done anywhere.
+                    model.Add(var == 0)
+                    continue
+                abs_start = start_vars[(t_id, b_id)] + minutes(self.block_map[b_id].start_time)
+                if pool is not None:
+                    pool_intervals[pool.pool_id].append((
+                        model.NewOptionalFixedSizeIntervalVar(
+                            abs_start, task.estimated_duration_min, var, f"pool_{pool.pool_id}_{t_id}_{b_id}"
+                        ),
+                        gangs,
+                    ))
+                    pool_tasks[pool.pool_id].add(t_id)
+                for machine in machines:
+                    machine_intervals[machine.machine_id].append(
+                        model.NewOptionalFixedSizeIntervalVar(
+                            abs_start, task.estimated_duration_min + machine.buffer_minutes, var,
+                            f"machine_{machine.machine_id}_{t_id}_{b_id}",
+                        )
+                    )
+                    machine_tasks[machine.machine_id].add(t_id)
+        # Fixed uses by work outside this solve (frozen blocks of a rolling re-plan).
+        for booked, st in self.resource_bookings:
+            duration = int((st.scheduled_end - st.scheduled_start).total_seconds() // 60)
+            pool = index.pool(booked.task_id)
+            if pool is not None and index.gangs(booked.task_id) <= pool.gangs:
+                pool_intervals[pool.pool_id].append((
+                    model.NewFixedSizeIntervalVar(minutes(st.scheduled_start), duration, f"booked_{booked.task_id}"),
+                    index.gangs(booked.task_id),
+                ))
+                pool_tasks[pool.pool_id].add(booked.task_id)
+            for machine in index.task_machines(booked.task_id):
+                machine_intervals[machine.machine_id].append(model.NewFixedSizeIntervalVar(
+                    minutes(st.scheduled_start), duration + machine.buffer_minutes,
+                    f"booked_{machine.machine_id}_{booked.task_id}",
+                ))
+                machine_tasks[machine.machine_id].add(booked.task_id)
+        pools = {p.pool_id: p for p in index.resources.crew_pools}
+        for pool_id, items in pool_intervals.items():
+            # A pool whose tasks together need no more gangs than it has can never bind.
+            if sum(index.gangs(t) for t in pool_tasks[pool_id]) <= pools[pool_id].gangs:
+                continue
+            model.AddCumulative([iv for iv, _ in items], [g for _, g in items], pools[pool_id].gangs)
+        for machine_id, intervals in machine_intervals.items():
+            if len(machine_tasks[machine_id]) > 1:
+                model.AddNoOverlap(intervals)
+
+    def _task_times(
+        self,
+        assigned: Dict[str, List[Tuple[str, int]]],
+        possessions: Dict[str, List[Tuple[datetime, int]]],
+    ) -> Tuple[Dict[str, int], Dict[str, int]]:
+        """Reported task starts and the possession choice per used block.
+
+        `assigned`: block -> (task, solver start in minutes from the solver's possession
+        start). `possessions`: block -> candidate possessions (start, length minutes), the
+        preferred one (shifted left at equal cost) first and the solver's own last.
+
+        Tasks move with their block's possession. A shifted possession is kept unless it
+        makes tasks clash on a crew pool or machine with another block; then the blocks
+        involved go back to the solver's possession, which satisfies every constraint.
+        Then every task moves as early as its block's crew limit, its crew pool and its
+        machines allow (in order of start time, so no task moves later and the result
+        stays feasible). Returns (task -> minutes from its possession start, block ->
+        index of the chosen possession).
+        """
+        index = self.resource_index
+        choice = {b_id: 0 for b_id in assigned}
+
+        booked = [
+            TimedTask(
+                t.task_id, st.block_id, abs_minute(st.scheduled_start),
+                int((st.scheduled_end - st.scheduled_start).total_seconds() // 60), t.crew_required,
+            )
+            for t, st in self.resource_bookings
+        ]
+
+        def items() -> List[TimedTask]:
+            out = list(booked)
+            for b_id, tasks in assigned.items():
+                start = abs_minute(possessions[b_id][choice[b_id]][0])
+                for t_id, rel in tasks:
+                    task = self.task_map[t_id]
+                    out.append(TimedTask(t_id, b_id, start + rel, task.estimated_duration_min, task.crew_required))
+            return out
+
+        if index.enabled:
+            block_of = {t_id: b_id for b_id, tasks in assigned.items() for t_id, _ in tasks}
+            while True:
+                revert = {
+                    block_of[t]
+                    for a, b, _ in resource_clashes(items(), index)
+                    for t in (a, b)
+                    if t in block_of and choice[block_of[t]] != len(possessions[block_of[t]]) - 1
+                }
+                if not revert:
+                    break
+                for b_id in revert:
+                    choice[b_id] = len(possessions[b_id]) - 1
+
+        timeline = ResourceTimeline(index) if index.enabled else None
+        if timeline is not None:
+            for b in booked:
+                timeline.add(b.task_id, b.block_id, b.start, b.duration)
+        placed: Dict[str, List[Tuple[int, int, int]]] = defaultdict(list)
+        rel_start: Dict[str, int] = {}
+        own = [it for it in items() if it.task_id not in {b.task_id for b in booked}]
+        for item in sorted(own, key=lambda it: (it.start, it.task_id)):
+            block = self.block_map[item.block_id]
+            poss_start, length = possessions[item.block_id][choice[item.block_id]]
+            poss_abs = abs_minute(poss_start)
+            current = item.start - poss_abs
+            new = earliest_feasible_start(
+                placed[item.block_id], item.duration, item.crew, block.resource_capacity, length, poss_abs,
+                timeline, item.task_id,
+            )
+            if new is None or new > current:
+                new = current  # cannot happen for a feasible input; keep the given time
+            placed[item.block_id].append((new, new + item.duration, item.crew))
+            if timeline is not None:
+                timeline.add(item.task_id, item.block_id, poss_abs + new, item.duration)
+            rel_start[item.task_id] = new
+        return rel_start, choice
 
     @staticmethod
     def _value(solver: cp_model.CpSolver, expr: Any) -> int:
@@ -483,6 +656,16 @@ class BlockPlanOptimizer:
             # Redundant energy cut (crew-minutes used <= capacity x block minutes); it
             # implies nothing new but gives the LP relaxation the time limit directly.
             model.Add(energy <= block.resource_capacity * block_minutes)
+
+        # Constraint 2b (P28): department crew pools and named machines, across all
+        # blocks and corridors. Each candidate (task, block) gets a second optional
+        # interval on one absolute time axis (minutes from the earliest block start):
+        # its start is the task's start inside the block plus the block's offset. A crew
+        # pool is a cumulative of whole gangs (ceil(crew / gang size) per task) with the
+        # depot's gang count as capacity; a machine is a no-overlap over the uses that
+        # need it, each lasting the task's duration plus the machine's travel/turnaround
+        # buffer. The per-block crew limit above still applies.
+        self._add_shared_resource_constraints(model, x, x_by_task, start_vars)
 
         # Constraint 3: Available task slots capacity per block
         for b_id, block in self.block_map.items():
@@ -915,49 +1098,57 @@ class BlockPlanOptimizer:
 
         if status_code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             # Possession of each used block: the chosen interval (flexible) or the whole
-            # window (fixed), as (start datetime, minutes from block start, length minutes).
-            possession: Dict[str, Tuple[datetime, int, int]] = {}
+            # window (fixed). Candidates per block as (start datetime, length minutes): a
+            # flexible possession is reported at the earliest placement of the same cost
+            # (it and its tasks move left while that leaves its cost unchanged), with the
+            # solver's own placement as the fallback; see _task_times.
+            possessions: Dict[str, List[Tuple[datetime, int]]] = {}
+            solver_offset: Dict[str, int] = {}  # solver's possession start, minutes from block start
             for b_id, block in self.block_map.items():
                 if solver.Value(block_used[b_id]) != 1:
                     continue
                 if flexible:
                     grid = grids[b_id]
                     s_slot, e_slot = solver.Value(blk_start[b_id]), solver.Value(blk_end[b_id])
-                    # Report the earliest placement of the same cost: the possession (and the
-                    # tasks in it) moves left while that leaves its cost unchanged.
                     shifted = self._shift_left_at_equal_cost(grid, s_slot, e_slot, obj_weights)
-                    win_start = grid.slot_time(shifted)
-                    win_end = grid.slot_time(shifted + e_slot - s_slot)
-                    chosen_windows[b_id] = ChosenBlockWindow(block_id=b_id, start_time=win_start, end_time=win_end)
-                    possession[b_id] = (
-                        win_start, grid.offset_minutes + slot_min * s_slot, slot_min * (e_slot - s_slot)
-                    )
+                    length = slot_min * (e_slot - s_slot)
+                    possessions[b_id] = [(grid.slot_time(shifted), length)]
+                    if shifted != s_slot:
+                        possessions[b_id].append((grid.slot_time(s_slot), length))
+                    solver_offset[b_id] = grid.offset_minutes + slot_min * s_slot
                 else:
-                    possession[b_id] = (block.start_time, 0, block.duration_minutes)
+                    possessions[b_id] = [(block.start_time, block.duration_minutes)]
+                    solver_offset[b_id] = 0
 
             # Task start times inside each possession. CP-SAT returns some feasible start
-            # for every assigned task; shift each task as early as the crew limit allows so
-            # the reported times are compact and do not depend on which start the solver picked.
-            task_start_min: Dict[str, int] = {}
-            for b_id, block in self.block_map.items():
-                if b_id not in possession:
-                    continue
-                _, offset, length = possession[b_id]
-                items = [
-                    (t_id, solver.Value(start_vars[(t_id, b_id)]) - offset,
-                     self.task_map[t_id].estimated_duration_min, self.task_map[t_id].crew_required)
+            # for every assigned task; shift each task as early as its block's crew limit,
+            # its crew pool and its machines allow, so the reported times are compact and
+            # do not depend on which start the solver picked.
+            assigned: Dict[str, List[Tuple[str, int]]] = {}
+            for b_id in possessions:
+                rows = [
+                    (t_id, solver.Value(start_vars[(t_id, b_id)]) - solver_offset[b_id])
                     for t_id, var in x_by_block[b_id]
                     if solver.Value(var) == 1
                 ]
-                if items:
-                    task_start_min.update(left_shift(items, block.resource_capacity, length))
+                if rows:
+                    assigned[b_id] = rows
+            task_start_min, poss_choice = self._task_times(assigned, possessions)
+            possession: Dict[str, datetime] = {}
+            for b_id, options in possessions.items():
+                win_start, length = options[poss_choice.get(b_id, 0)]
+                possession[b_id] = win_start
+                if flexible:
+                    chosen_windows[b_id] = ChosenBlockWindow(
+                        block_id=b_id, start_time=win_start, end_time=win_start + timedelta(minutes=length)
+                    )
 
             for (t_id, b_id), var in x.items():
                 if solver.Value(var) == 1:
                     block = self.block_map[b_id]
                     task = self.task_map[t_id]
                     blocks_used_set.add(b_id)
-                    win_start = possession[b_id][0]
+                    win_start = possession[b_id]
                     task_start = win_start + timedelta(minutes=task_start_min[t_id])
                     task_end = task_start + timedelta(minutes=task.estimated_duration_min)
                     pin_note = (
@@ -1036,6 +1227,14 @@ class BlockPlanOptimizer:
                 unscheduled_reasons[u_id] = ["NO_FEASIBLE_BLOCKS_MEETING_PHYSICAL_OR_TRAIN_CONSTRAINTS"]
             else:
                 unscheduled_reasons[u_id] = [f"COMPETED_OUT_BY_HIGHER_PRIORITY_TASKS (Feasible blocks: {', '.join(feasible_blks)})"]
+        # Tasks kept out by a crew pool or a machine: name the resource and who holds it.
+        resource_reasons = explain_resource_blocking(
+            scheduled_tasks + [st for _, st in self.resource_bookings], chosen_windows,
+            self.tasks + [t for t, _ in self.resource_bookings], self.blocks, self.resources,
+            {u_id: [b_id for b_id, _ in x_by_task[u_id]] for u_id in unscheduled_tasks},
+        )
+        for u_id, reasons in resource_reasons.items():
+            unscheduled_reasons[u_id] = reasons + unscheduled_reasons.get(u_id, [])
 
         dept_combos = {}
         for b_id in blocks_used:

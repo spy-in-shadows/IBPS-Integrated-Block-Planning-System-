@@ -4,7 +4,7 @@ Core Pydantic data structures for tasks, train movements, block windows, candida
 """
 
 from typing import Optional, Dict, List, Any, Set
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.clock import ISTDatetime
 
@@ -42,7 +42,10 @@ class MaintenanceTask(BaseModel):
     overdue_days: int = Field(default=0, ge=0)
     estimated_duration_min: int = Field(..., gt=0)
     crew_required: int = Field(default=1, ge=1)
-    resource_requirements: List[str] = Field(default_factory=list)
+    resource_requirements: List[str] = Field(
+        default_factory=list,
+        description="Ids of the named machines (ResourcePools.machines) the task needs for its whole working time",
+    )
     precedence: List[str] = Field(default_factory=list, description="Task IDs that must complete before this task")
     incompatible_tasks: List[str] = Field(default_factory=list, description="Task IDs that cannot share the same block window due to physical/safety/equipment conflicts")
     earliest_start: ISTDatetime
@@ -116,6 +119,83 @@ class BlockWindow(BaseModel):
     @property
     def duration_hours(self) -> float:
         return (self.end_time - self.start_time).total_seconds() / 3600.0
+
+
+class CrewPool(BaseModel):
+    """Gangs of one department based at one depot (P28).
+
+    A task of `department` on one of `corridor_ids` draws its crew from this pool: it
+    needs ceil(crew_required / gang_size) whole gangs for its working time, and at no
+    moment may the tasks of the pool, across all blocks and corridors, hold more than
+    `gangs` gangs. A gang cannot be in two places at once.
+    """
+    pool_id: str
+    department: Department
+    depot: str = Field(..., description="Depot the gangs are based at (e.g. 'KALYAN')")
+    corridor_ids: List[str] = Field(..., min_length=1, description="Corridors whose tasks of this department the depot serves")
+    gangs: int = Field(..., ge=1, description="Number of gangs at the depot")
+    gang_size: int = Field(..., ge=1, description="Staff per gang")
+
+    def gangs_needed(self, crew_required: int) -> int:
+        return -(-crew_required // self.gang_size)
+
+    @property
+    def staff(self) -> int:
+        return self.gangs * self.gang_size
+
+
+class Machine(BaseModel):
+    """A named machine (tower wagon, tamping machine, UTV, ...) (P28).
+
+    A task lists the machine ids it needs in `MaintenanceTask.resource_requirements`. The
+    machine is busy for the task's working time plus `buffer_minutes` afterwards (travel
+    to the next site and turnaround), so two uses of one machine, in any blocks and on any
+    corridors, are at least `buffer_minutes` apart.
+    """
+    machine_id: str
+    machine_type: str = Field(..., description="e.g. TOWER_WAGON, TAMPING_MACHINE, UTV")
+    department: Optional[Department] = None
+    home_corridor_id: str = Field(..., description="Corridor where the machine is stabled")
+    buffer_minutes: int = Field(default=0, ge=0, description="Travel/turnaround time after each use")
+
+
+class ResourcePools(BaseModel):
+    """Department crew pools and named machines shared by all blocks and corridors (P28)."""
+    crew_pools: List[CrewPool] = Field(default_factory=list)
+    machines: List[Machine] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_and_unambiguous(self) -> "ResourcePools":
+        pool_ids = [p.pool_id for p in self.crew_pools]
+        if len(set(pool_ids)) != len(pool_ids):
+            raise ValueError("crew pool ids must be unique")
+        machine_ids = [m.machine_id for m in self.machines]
+        if len(set(machine_ids)) != len(machine_ids):
+            raise ValueError("machine ids must be unique")
+        served: Dict[Any, str] = {}
+        for pool in self.crew_pools:
+            for corridor in pool.corridor_ids:
+                key = (pool.department, corridor)
+                if key in served:
+                    raise ValueError(
+                        f"{pool.department.value} on corridor {corridor} is served by two crew pools "
+                        f"({served[key]} and {pool.pool_id}); each department and corridor needs one depot"
+                    )
+                served[key] = pool.pool_id
+        return self
+
+    def pool_for(self, task: "MaintenanceTask") -> Optional[CrewPool]:
+        for pool in self.crew_pools:
+            if pool.department == task.department and task.corridor_id in pool.corridor_ids:
+                return pool
+        return None
+
+    def machine_map(self) -> Dict[str, Machine]:
+        return {m.machine_id: m for m in self.machines}
+
+    def unknown_machines(self, task: "MaintenanceTask") -> List[str]:
+        known = self.machine_map()
+        return [name for name in task.resource_requirements if name not in known]
 
 
 class CandidateEvaluation(BaseModel):

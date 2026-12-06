@@ -37,8 +37,9 @@ from app.domain.models import (
     ScheduledTask,
 )
 from app.metrics.evaluator import MetricsEvaluator
-from app.optimization.block_timing import Placed, earliest_start
+from app.optimization.block_timing import Placed
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.resources import ResourceIndex, ResourceTimeline, abs_minute, earliest_feasible_start
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.schemas.plans import FeasibleBlockOption, PlanResponse
 from app.services.plan_service import PlanService, PlanServiceError, plan_blocks
@@ -151,19 +152,6 @@ def _block_timeline(
     return timeline
 
 
-def _fit_start(
-    plan: BlockPlan, task: MaintenanceTask, block: BlockWindow, tasks: Dict[str, MaintenanceTask]
-) -> Optional[int]:
-    """Earliest minute from the block start where `task` fits under the crew limit; None if never."""
-    return earliest_start(
-        _block_timeline(plan, block, tasks, task.task_id),
-        task.estimated_duration_min,
-        task.crew_required,
-        block.resource_capacity,
-        block.duration_minutes,
-    )
-
-
 class PlacementContext:
     """Candidate checks and task placement for one plan, in the plan's block timing mode."""
 
@@ -176,9 +164,14 @@ class PlacementContext:
     ):
         self.flexible = plan.block_timing == BLOCK_TIMING_FLEXIBLE
         task_list = list(tasks.values())
+        # Crew pools and machines across all blocks (P28): a moved task must also find its
+        # depot's gangs and its machines free at the time it is placed.
+        self.resources = getattr(state, "resources", None)
+        self.resource_index = ResourceIndex(self.resources, task_list)
         self._candidate_model = candidate_model or CandidateModel(task_list, state.blocks, state.trains, state.goods)
         self._optimizer = (
-            BlockPlanOptimizer(task_list, state.blocks, state.trains, state.goods) if self.flexible else None
+            BlockPlanOptimizer(task_list, state.blocks, state.trains, state.goods, resources=self.resources)
+            if self.flexible else None
         )
 
     def evaluate_pair(self, task: MaintenanceTask, block: BlockWindow) -> CandidateEvaluation:
@@ -193,8 +186,25 @@ class PlacementContext:
             return grid.max_gap_slots * grid.slot_minutes
         return block.duration_minutes
 
+    def resource_timeline(self, plan: BlockPlan, task: MaintenanceTask) -> Optional[ResourceTimeline]:
+        """Pool and machine uses of every other task in the plan (None without resources)."""
+        if not self.resource_index.enabled:
+            return None
+        timeline = ResourceTimeline(self.resource_index)
+        for st in plan.scheduled_tasks:
+            if st.task_id == task.task_id:
+                continue
+            duration = int((st.scheduled_end - st.scheduled_start).total_seconds() // 60)
+            timeline.add(st.task_id, st.block_id, abs_minute(st.scheduled_start), duration)
+        return timeline
+
     def place(
-        self, plan: BlockPlan, task: MaintenanceTask, block: BlockWindow, tasks: Dict[str, MaintenanceTask]
+        self,
+        plan: BlockPlan,
+        task: MaintenanceTask,
+        block: BlockWindow,
+        tasks: Dict[str, MaintenanceTask],
+        use_resources: bool = True,
     ) -> Optional[Tuple[datetime, Optional[ChosenBlockWindow]]]:
         """Where `task` would start in `block`, and the block's possession afterwards.
 
@@ -204,8 +214,13 @@ class PlacementContext:
         possession widened on the slot grid to cover the task and kept at least the
         minimum block length. None when the task fits nowhere.
         """
+        resource_timeline = self.resource_timeline(plan, task) if use_resources else None
         if self._optimizer is None:
-            start_min = _fit_start(plan, task, block, tasks)
+            start_min = earliest_feasible_start(
+                _block_timeline(plan, block, tasks, task.task_id),
+                task.estimated_duration_min, task.crew_required, block.resource_capacity,
+                block.duration_minutes, abs_minute(block.start_time), resource_timeline, task.task_id,
+            )
             if start_min is None:
                 return None
             return block.start_time + timedelta(minutes=start_min), None
@@ -227,7 +242,10 @@ class PlacementContext:
 
         if current is not None:
             ws, we = rel(current.start_time), rel(current.end_time)
-            start = earliest_start(timeline, duration, crew, capacity, we, not_before=ws)
+            start = earliest_feasible_start(
+                timeline, duration, crew, capacity, we, abs_minute(grid.grid_start), resource_timeline,
+                task.task_id, not_before=ws,
+            )
             if start is not None:
                 return grid.grid_start + timedelta(minutes=start), current
 
@@ -235,7 +253,10 @@ class PlacementContext:
             gs, ge = gap_start * slot, gap_end * slot
             if current is not None and not (gs <= ws and we <= ge):
                 continue
-            start = earliest_start(timeline, duration, crew, capacity, ge, not_before=gs)
+            start = earliest_feasible_start(
+                timeline, duration, crew, capacity, ge, abs_minute(grid.grid_start), resource_timeline,
+                task.task_id, not_before=gs,
+            )
             if start is None:
                 continue
             lo, hi = start, start + duration
@@ -310,11 +331,23 @@ def check_assignment(
         and context.place(plan, task, block, tasks) is None
     ):
         where = "inside a traffic gap of" if context.flexible else "in"
-        reasons.append(
-            f"CREW_CAPACITY_EXCEEDED: No {task.estimated_duration_min}-minute slot {where} block '{block.block_id}' "
-            f"has {task.crew_required} crew free next to the tasks already there "
-            f"(capacity {block.resource_capacity} at a time)"
-        )
+        block_only = context.place(plan, task, block, tasks, use_resources=False)
+        if block_only is None:
+            reasons.append(
+                f"CREW_CAPACITY_EXCEEDED: No {task.estimated_duration_min}-minute slot {where} block '{block.block_id}' "
+                f"has {task.crew_required} crew free next to the tasks already there "
+                f"(capacity {block.resource_capacity} at a time)"
+            )
+        else:
+            # The block has room, but the task's depot gangs or machines are elsewhere
+            # at every time it could work there (P28). Name them at the block-only time.
+            timeline = context.resource_timeline(plan, task)
+            clashes = timeline.clashes(task.task_id, abs_minute(block_only[0]), task.estimated_duration_min) if timeline else []
+            reasons.append(
+                f"RESOURCE_CLASH: No {task.estimated_duration_min}-minute slot {where} block '{block.block_id}' "
+                f"has {task.task_id}'s crew pool gangs and machines free; at the earliest crew fit: "
+                + ("; ".join(clashes) if clashes else "resources busy")
+            )
 
     # Incompatible tasks may not share a block (constraint 5, either direction).
     for st in others:
@@ -572,6 +605,7 @@ class PlanReviewService:
             hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
             # Only blocks inside the plan's horizon; frozen blocks (rolling re-plans) are kept as they are.
             block_list, trains, goods = plan_blocks(state, source), list(state.trains), list(state.goods)
+            resources = state.resources
             frozen_ids = list(source.frozen_block_ids)
             frozen_tasks = {st.task_id for st in source.scheduled_tasks if st.block_id in set(frozen_ids)}
             pins = {t: b for t, b in pins.items() if t not in frozen_tasks}
@@ -617,6 +651,7 @@ class PlanReviewService:
             work_slack_pct=source_snapshot.work_slack_pct,
             # ... and same-work mode, if the plan was made with it.
             work_floor=source_snapshot.work_floor,
+            resources=resources,
         )
         new_plan.plan_start, new_plan.horizon_end = source_snapshot.plan_start, source_snapshot.horizon_end
         new_plan.rolled_from_plan_id = source_snapshot.rolled_from_plan_id

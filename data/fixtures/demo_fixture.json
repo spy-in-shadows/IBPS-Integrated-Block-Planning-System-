@@ -2,7 +2,7 @@
   "metadata": {
     "name": "IBPS SIH-26027 Deterministic Demo Fixture",
     "version": "2.0",
-    "created_at": "2026-12-04T21:30:03.160379+05:30",
+    "created_at": "2026-12-05T23:49:12.270156+05:30",
     "description": "Deterministic one-week synthetic demo fixture: 2 corridors, 3 departments, same-section work, a narrow-window critical task, crew limits, precedence, incompatible tasks and an emergency task."
   },
   "tasks": [
@@ -21,10 +21,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 150,
       "crew_required": 4,
-      "resource_requirements": [
-        "WELDING_PLANT",
-        "RAIL_CUTTER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -52,7 +49,7 @@
       "estimated_duration_min": 120,
       "crew_required": 3,
       "resource_requirements": [
-        "TAMPING_UNIT"
+        "TAMP-KYN-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -80,9 +77,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "TESTING_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-03T00:00:00+05:30",
@@ -110,7 +105,7 @@
       "estimated_duration_min": 110,
       "crew_required": 3,
       "resource_requirements": [
-        "TOWER_WAGON"
+        "TW-KYN-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -138,9 +133,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 100,
       "crew_required": 3,
-      "resource_requirements": [
-        "DISCHARGE_RODS"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -167,9 +160,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "PNEUMATIC_RIVETER"
-      ],
+      "resource_requirements": [],
       "precedence": [
         "TASK-TRD-002"
       ],
@@ -198,9 +189,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "BONDING_KIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-04T00:00:00+05:30",
@@ -228,7 +217,7 @@
       "estimated_duration_min": 180,
       "crew_required": 5,
       "resource_requirements": [
-        "BREAKDOWN_CRANE"
+        "CRANE-KYN-01"
       ],
       "precedence": [],
       "incompatible_tasks": [
@@ -258,9 +247,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "TEST_VAN"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [
         "TASK-ENG-HEAVY-009"
@@ -289,9 +276,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 50,
       "crew_required": 2,
-      "resource_requirements": [
-        "LUBRICATOR_CART"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T05:00:00+05:30",
@@ -318,9 +303,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "MULTIMETER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -347,9 +330,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 55,
       "crew_required": 2,
-      "resource_requirements": [
-        "GREASING_KIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -376,9 +357,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "WELDING_PLANT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -405,9 +384,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "OPTICAL_LUXMETER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -434,9 +411,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "TRACK_CIRCUIT_TESTER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -464,7 +439,7 @@
       "estimated_duration_min": 60,
       "crew_required": 2,
       "resource_requirements": [
-        "CRIMPING_TOOL"
+        "TW-KYN-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -493,7 +468,7 @@
       "estimated_duration_min": 180,
       "crew_required": 6,
       "resource_requirements": [
-        "BCM_MACHINE"
+        "BCM-CSTM-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -521,9 +496,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "DAC_CALIBRATOR"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -550,9 +523,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "LADDER_TROLLEY"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -579,9 +550,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLS"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -608,9 +577,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "SEJ_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -637,9 +604,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 70,
       "crew_required": 2,
-      "resource_requirements": [
-        "BATTERY_TESTER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-02T00:00:00+05:30",
@@ -667,7 +632,7 @@
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
-        "TOWER_WAGON"
+        "TW-TNA-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -695,9 +660,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 180,
       "crew_required": 5,
-      "resource_requirements": [
-        "SPARE_POINT_MACHINE"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-04T00:00:00+05:30",
@@ -725,7 +688,7 @@
       "estimated_duration_min": 210,
       "crew_required": 6,
       "resource_requirements": [
-        "RAIL_THREADER"
+        "UTV-CSTM-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -754,7 +717,7 @@
       "estimated_duration_min": 100,
       "crew_required": 3,
       "resource_requirements": [
-        "TOWER_WAGON"
+        "TW-TNA-01"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -782,9 +745,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "OPTICAL_LUXMETER"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -811,9 +772,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 100,
       "crew_required": 2,
-      "resource_requirements": [
-        "CABLE_FAULT_LOCATOR"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -840,9 +799,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 150,
       "crew_required": 5,
-      "resource_requirements": [
-        "RAIL_TENSOR"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2354,10 +2311,7 @@
     "overdue_days": 0,
     "estimated_duration_min": 120,
     "crew_required": 4,
-    "resource_requirements": [
-      "EMERGENCY_CLAMP_KIT",
-      "THERMIT_WELD_GEAR"
-    ],
+    "resource_requirements": [],
     "precedence": [],
     "incompatible_tasks": [],
     "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2368,5 +2322,95 @@
     "risk_score": null,
     "priority_band": null,
     "score_breakdown": null
+  },
+  "resources": {
+    "crew_pools": [
+      {
+        "pool_id": "ENG-TNA",
+        "department": "ENGINEERING",
+        "depot": "THANE",
+        "corridor_ids": [
+          "CSTM-KYN"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "ENG-KYN",
+        "department": "ENGINEERING",
+        "depot": "KALYAN",
+        "corridor_ids": [
+          "KYN-PUN"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-KYN",
+        "department": "S&T",
+        "depot": "KALYAN",
+        "corridor_ids": [
+          "CSTM-KYN",
+          "KYN-PUN"
+        ],
+        "gangs": 4,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "TRD-KYN",
+        "department": "TRD",
+        "depot": "KALYAN",
+        "corridor_ids": [
+          "CSTM-KYN",
+          "KYN-PUN"
+        ],
+        "gangs": 3,
+        "gang_size": 3
+      }
+    ],
+    "machines": [
+      {
+        "machine_id": "TW-TNA-01",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-KYN-01",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "KYN-PUN",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-KYN-01",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "KYN-PUN",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "CRANE-KYN-01",
+        "machine_type": "BREAKDOWN_CRANE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "KYN-PUN",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-CSTM-01",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-CSTM-01",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 30
+      }
+    ]
   }
 }

@@ -36,7 +36,9 @@ def _meta(state: StateService) -> WorkspaceMeta:
 
 
 def _save_workspace(store: WorkspaceStore, state: StateService, ws: str = WS) -> None:
-    store.replace_dataset(ws, _meta(state), state.tasks, state.blocks, state.trains, state.goods)
+    store.replace_dataset(
+        ws, _meta(state), state.tasks, state.blocks, state.trains, state.goods, resources=state.resources
+    )
     for plan_id, plan in state.plans_registry.items():
         store.save_plan(ws, plan, tasks=state.plan_tasks_registry[plan_id])
 
@@ -154,6 +156,7 @@ def test_round_trip_keeps_dataset_plans_status_and_audit(store, solved_state):
     assert loaded.blocks == solved_state.blocks
     assert loaded.trains == solved_state.trains
     assert loaded.goods == solved_state.goods
+    assert loaded.resources == solved_state.resources is not None  # P28: crew pools and machines
     assert [p.plan.plan_id for p in loaded.plans] == list(solved_state.plans_registry)
 
     stored = {p.plan.plan_id: p for p in loaded.plans}[plan.plan_id]
@@ -186,6 +189,14 @@ def test_replace_dataset_drops_previous_plans_and_audit(store, solved_state):
     loaded = store.load_workspace(WS)
     assert loaded.plans == [] and len(loaded.tasks) == 2 and loaded.trains == []
     assert loaded.meta.active_dataset_type == "user_uploaded"
+
+
+def test_dataset_without_resources_loads_as_none(store, solved_state):
+    """P28: a dataset stored without crew pools and machines (as before P28) loads with
+    resources None, which plans without them."""
+    meta = WorkspaceMeta(active_dataset_type="user_uploaded", plan_sequence=0)
+    store.replace_dataset(WS, meta, solved_state.tasks[:2], solved_state.blocks, [], [])
+    assert store.load_workspace(WS).resources is None
 
 
 def test_save_plan_for_unknown_workspace_is_rejected(store, solved_state):

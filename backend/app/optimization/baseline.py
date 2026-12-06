@@ -16,7 +16,10 @@ follow the same hard rules as the optimiser: candidate checks (corridor, section
 department, time, safety, trains), task slots per block, the crew limit over time inside
 a block (a task starts at the earliest minute its crew fits), incompatible tasks never
 share a block (in either direction of the ``incompatible_tasks`` lists), and precedence
-(a successor goes in a block that starts no earlier than its predecessor's block ends).
+(a successor goes in a block that starts no earlier than its predecessor's block ends),
+and, given resource pools (P28), department crew pools and named machines across all
+blocks and corridors (a task starts at the earliest minute where its block's crew limit,
+its depot's gangs and its machines, with their travel/turnaround buffers, all allow).
 A task whose predecessor has not been considered yet waits until it has been, so no
 strategy loses a task merely because of the order it walks the queue in; a task whose
 predecessor could not be scheduled stays unscheduled.
@@ -44,12 +47,14 @@ from app.domain.models import (
     BlockPlan,
     PlanMetrics,
     ChosenBlockWindow,
+    ResourcePools,
     is_critical,
 )
 from app.config import BLOCK_TIMING_TRIMMED, BlockTimingSettings
 from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
-from app.optimization.block_timing import Placed, earliest_start
+from app.optimization.block_timing import Placed
 from app.optimization.candidate_model import CandidateModel
+from app.optimization.resources import ResourceIndex, ResourceTimeline, abs_minute, earliest_feasible_start
 from app.optimization.traffic_gaps import (
     Interval,
     build_block_slot_grid,
@@ -109,6 +114,7 @@ class BaselineScheduler:
         trains: List[TrainMovement],
         goods: List[GoodsForecast],
         strategy: str = BASELINE_SILOED,
+        resources: Optional[ResourcePools] = None,
     ):
         if strategy not in BASELINE_STRATEGIES:
             raise ValueError(f"Unknown baseline strategy {strategy!r}; expected one of {BASELINE_STRATEGIES}")
@@ -122,6 +128,9 @@ class BaselineScheduler:
         self.trains = trains
         self.goods = goods
         self.candidate_model = CandidateModel(self.tasks, self.blocks, self.trains, self.goods)
+        # Crew pools and machines shared by all blocks (P28); the same rules as the optimiser.
+        self.resources = resources
+        self.resource_index = ResourceIndex(resources, self.tasks)
 
         # Symmetric incompatibility: A and B conflict if either lists the other.
         self.incompatible: Dict[str, Set[str]] = {t.task_id: set() for t in self.tasks}
@@ -175,6 +184,7 @@ class BaselineScheduler:
         # task_id -> end time of the block it was placed in (for precedence)
         completed_task_end_time: Dict[str, datetime] = {}
         processed: Set[str] = set()
+        timeline = ResourceTimeline(self.resource_index) if self.resource_index.enabled else None
         explanation = f"Assigned by baseline greedy ({BASELINE_LABELS[self.strategy]}, first-fit) to {{block}}"
 
         def place(task: MaintenanceTask) -> None:
@@ -196,20 +206,28 @@ class BaselineScheduler:
                     continue
                 if conflicts & block_tasks[block.block_id]:
                     continue
-                timeline = block_timeline[block.block_id]
-                start_min = earliest_start(
-                    timeline,
+                placed = block_timeline[block.block_id]
+                block_abs_start = abs_minute(block.start_time)
+                # Earliest minute where the crew fits in the block and, across all
+                # blocks, the task's crew pool has the gangs and its machines are free.
+                start_min = earliest_feasible_start(
+                    placed,
                     task.estimated_duration_min,
                     task.crew_required,
                     block.resource_capacity,
                     block.duration_minutes,
+                    block_abs_start,
+                    timeline,
+                    task.task_id,
                 )
                 if start_min is None:
                     continue
                 block_slots_used[block.block_id] += 1
                 block_tasks[block.block_id].add(task.task_id)
                 end_min = start_min + task.estimated_duration_min
-                timeline.append((start_min, end_min, task.crew_required))
+                placed.append((start_min, end_min, task.crew_required))
+                if timeline is not None:
+                    timeline.add(task.task_id, block.block_id, block_abs_start + start_min, task.estimated_duration_min)
                 scheduled_tasks.append(ScheduledTask(
                     task_id=task.task_id,
                     block_id=block.block_id,
@@ -284,10 +302,11 @@ def solve_all_baselines(
     goods: List[GoodsForecast],
     horizon: PlanHorizon = PlanHorizon.WEEKLY,
     strategies: Optional[List[str]] = None,
+    resources: Optional[ResourcePools] = None,
 ) -> Dict[str, BlockPlan]:
     """One plan per baseline strategy, keyed by strategy name, in BASELINE_STRATEGIES order."""
     return {
-        s: BaselineScheduler(tasks, blocks, trains, goods, strategy=s).solve(horizon=horizon)
+        s: BaselineScheduler(tasks, blocks, trains, goods, strategy=s, resources=resources).solve(horizon=horizon)
         for s in (strategies or BASELINE_STRATEGIES)
     }
 

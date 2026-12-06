@@ -75,3 +75,63 @@ def test_clean_and_parse_trains_template():
     assert report.valid_rows == 5
     assert trains[1].train_type == TrainType.VANDE_BHARAT
     assert trains[1].operational_priority == 1
+
+
+# P28: crew pools and named machines ---------------------------------------------------
+
+
+def test_parse_crew_pools_and_machines_templates():
+    service = DataIngestionService()
+    pools, pool_report = service.clean_and_parse_crew_pools(service.get_sample_csv_template("crew_pools"))
+    machines, machine_report = service.clean_and_parse_machines(service.get_sample_csv_template("machines"))
+    assert pool_report.rejected_count == machine_report.rejected_count == 0
+    snt = next(p for p in pools if p.pool_id == "SNT-KYN")
+    assert snt.department == Department.S_AND_T and snt.corridor_ids == ["CSTM-KYN", "KYN-PUN"]
+    assert (snt.gangs, snt.gang_size) == (4, 3)
+    wagon = next(m for m in machines if m.machine_id == "TW-KYN-01")
+    assert wagon.machine_type == "TOWER_WAGON" and wagon.home_corridor_id == "KYN-PUN" and wagon.buffer_minutes == 30
+    # The tasks template has a Machines column but names no machine, so the sample upload
+    # works whatever machine list the workspace has (fixture, full dataset or uploaded).
+    tasks, _ = service.clean_and_parse_tasks(service.get_sample_csv_template("tasks"))
+    assert service.get_sample_csv_template("tasks").splitlines()[0].endswith(",Machines")
+    assert all(t.resource_requirements == [] for t in tasks)
+    assert service.task_machine_errors(tasks, None) == []
+
+
+def test_bad_resource_rows_are_rejected_not_guessed():
+    service = DataIngestionService()
+    pools, report = service.clean_and_parse_crew_pools(
+        "Pool ID,Department,Depot,Corridors,Gangs,Gang Size\n"
+        "P1,TRD,KALYAN,,2,3\n"          # no corridors
+        "P2,TRD,KALYAN,KYN-PUN,0,3\n"   # no gangs
+        "P3,TRD,KALYAN,KYN-PUN,2,\n"    # no gang size
+        "P4,ENGINEERING,THANE,CSTM-KYN,2,6\n"
+        "P4,ENGINEERING,THANE,KYN-PUN,2,6\n"  # duplicate id
+    )
+    assert [p.pool_id for p in pools] == ["P4"] and report.rejected_count == 4
+    machines, report = service.clean_and_parse_machines(
+        "Machine ID,Machine Type,Department,Home Corridor,Buffer (min)\n"
+        ",TOWER_WAGON,TRD,KYN-PUN,30\n"
+        "UTV-1,UTV,ENGINEERING,,30\n"
+        "TW-1,Tower Wagon,TRD,KYN-PUN,\n"
+    )
+    assert [m.machine_id for m in machines] == ["TW-1"] and report.rejected_count == 2
+    assert machines[0].machine_type == "TOWER_WAGON" and machines[0].buffer_minutes == 0
+    assert report.auto_corrected_count == 1
+
+
+def test_unknown_machine_names_are_reported_per_task():
+    from app.domain.models import Machine, ResourcePools
+
+    service = DataIngestionService()
+    tasks, _ = service.clean_and_parse_tasks(
+        "Task ID,Department,Corridor,Location,Severity,Duration (min),Crew,Machines\n"
+        "T-1,TRD,KYN-PUN,KM 5/1,MAJOR,60,2,TW-1;TW-9\n"
+        "T-2,TRD,KYN-PUN,KM 6/1,MAJOR,60,2,\n"
+    )
+    assert tasks[0].resource_requirements == ["TW-1", "TW-9"]
+    known = ResourcePools(machines=[Machine(machine_id="TW-1", machine_type="TOWER_WAGON", home_corridor_id="KYN-PUN")])
+    errors = service.task_machine_errors(tasks, known)
+    assert len(errors) == 1 and "T-1" in errors[0] and "'TW-9'" in errors[0] and "TW-1" in errors[0]
+    none_loaded = service.task_machine_errors(tasks, None)
+    assert len(none_loaded) == 1 and "no machine list" in none_loaded[0]

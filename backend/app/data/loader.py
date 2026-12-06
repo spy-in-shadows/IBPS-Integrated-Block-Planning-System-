@@ -9,8 +9,13 @@ from pathlib import Path
 from typing import Tuple, List, Dict, Any, Optional
 
 from app.core.clock import now_ist
-from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
-from app.data.generator import get_demo_fixture_data, generate_full_synthetic_dataset
+from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast, ResourcePools
+from app.data.generator import (
+    generate_full_synthetic_dataset,
+    generate_full_synthetic_resources,
+    get_demo_fixture_data,
+    get_demo_fixture_resources,
+)
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data"
 FIXTURE_PATH = DATA_DIR / "fixtures" / "demo_fixture.json"
@@ -38,6 +43,7 @@ def export_demo_fixture() -> None:
         "train_movements": serialize_model_list(trains),
         "goods_forecast": serialize_model_list(goods),
         "emergency_task": emergency.model_dump(mode="json"),
+        "resources": get_demo_fixture_resources().model_dump(mode="json"),
     }
 
     with open(FIXTURE_PATH, "w") as f:
@@ -61,6 +67,7 @@ def export_full_dataset() -> None:
         "block_windows": serialize_model_list(blocks),
         "train_movements": serialize_model_list(trains),
         "goods_forecast": serialize_model_list(goods),
+        "resources": generate_full_synthetic_resources().model_dump(mode="json"),
     }
 
     with open(GENERATED_PATH, "w") as f:
@@ -98,3 +105,26 @@ def load_full_dataset() -> Tuple[List[MaintenanceTask], List[BlockWindow], List[
     goods = [GoodsForecast.model_validate(g) for g in data["goods_forecast"]]
 
     return tasks, blocks, trains, goods
+
+
+def _load_resources(path: Path, export) -> ResourcePools:
+    if not path.exists():
+        export()
+    with open(path, "r") as f:
+        data = json.load(f)
+    if "resources" not in data:
+        # A JSON file written before P28: regenerate it (the generator is the source).
+        export()
+        with open(path, "r") as f:
+            data = json.load(f)
+    return ResourcePools.model_validate(data["resources"])
+
+
+def load_demo_fixture_resources() -> ResourcePools:
+    """Crew pools and machines of the demo fixture (P28), from disk, generating if missing."""
+    return _load_resources(FIXTURE_PATH, export_demo_fixture)
+
+
+def load_full_dataset_resources() -> ResourcePools:
+    """Crew pools and machines of the full dataset (P28), from disk, generating if missing."""
+    return _load_resources(GENERATED_PATH, export_full_dataset)

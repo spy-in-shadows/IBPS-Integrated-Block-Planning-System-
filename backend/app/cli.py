@@ -9,7 +9,7 @@ Install the backend once (``pip install -e backend``), then run either of:
 import json
 import argparse
 
-from app.data.generator import get_demo_fixture_data
+from app.data.generator import get_demo_fixture_data, get_demo_fixture_resources
 from app.data.loader import export_demo_fixture, export_full_dataset, FIXTURE_PATH, GENERATED_PATH
 from app.scoring.priority_engine import PriorityEngine
 from app.optimization.baseline import BaselineScheduler
@@ -35,6 +35,7 @@ def main():
     if args.regenerate or not GENERATED_PATH.exists():
         export_full_dataset()
     tasks, blocks, trains, goods, emergency_task = get_demo_fixture_data()
+    resources = get_demo_fixture_resources()
 
     print(f"[1/5] Loaded {len(tasks)} tasks, {len(blocks)} blocks, {len(trains)} trains.")
 
@@ -45,12 +46,12 @@ def main():
     print(f"[2/5] Priority Scoring complete -> Critical Tasks: {critical_count}")
 
     # 3. Baseline Plan
-    baseline_scheduler = BaselineScheduler(tasks, blocks, trains, goods)
+    baseline_scheduler = BaselineScheduler(tasks, blocks, trains, goods, resources=resources)
     baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
     print(f"[3/5] Fragmented Baseline Plan Generated: {len(baseline_plan.scheduled_tasks)} tasks scheduled.")
 
     # 4. CP-SAT Optimization
-    optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods)
+    optimizer = BlockPlanOptimizer(tasks, blocks, trains, goods, resources=resources)
     opt_plan = optimizer.solve(horizon=PlanHorizon.WEEKLY, enable_objective=True)
     gap = f"{opt_plan.optimality_gap_pct:.2f}%" if opt_plan.optimality_gap_pct is not None else "n/a"
     print(
@@ -77,7 +78,7 @@ def main():
 
     # What-if replan
     tasks_with_emergency = tasks + [emergency_task]
-    replan_optimizer = BlockPlanOptimizer(tasks_with_emergency, blocks, trains, goods)
+    replan_optimizer = BlockPlanOptimizer(tasks_with_emergency, blocks, trains, goods, resources=resources)
     pinned_map = {st.task_id: st.block_id for st in opt_plan.scheduled_tasks}
     replan = replan_optimizer.solve(enable_objective=True, pinned_assignments=pinned_map)
     diff = replan_optimizer.compute_replan_diff(opt_plan, replan, emergency_task_id=emergency_task.task_id)

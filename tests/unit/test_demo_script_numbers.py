@@ -126,13 +126,13 @@ def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     assert rows["Deferred maintenance risk"][4:6] == ["1.7%", "1.0%"]
     assert rows["Block time utilisation"][4:6] == ["34.2%", "39.2%"]
     assert rows["Priority score fulfilled"][4:6] == ["95.7%", "98.7%"]
-    assert rows["Solve time"][5] == "3.273 s"
+    assert rows["Solve time"][5] == "3.653 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
     for phrase in ("29 tasks", "17 block windows", "7 critical tasks", "28 tasks in 11 blocks", "28 tasks in 9 blocks",
                    "7 critical tasks done against 6", "5 cross-department clubbed blocks against 1",
                    "36.0 h of possession against 42.0 h", "87.84% against 85.81%", "1.0% against 1.7%",
-                   "39.2% against 34.2%", "98.7% against 95.7%", "3.273 s"):
+                   "39.2% against 34.2%", "98.7% against 95.7%", "3.653 s"):
         assert phrase in script, phrase
     # The presenter's on-screen checklist: strongest baseline and IBPS per KPI, as in the benchmark row.
     checklist = {row[0]: row[1:3] for row in _table_rows(script, "On screen")}
@@ -174,6 +174,8 @@ def test_slide_4_same_work_line_matches_the_benchmark():
 def test_the_check_catches_a_wrong_number(tmp_path):
     """Guard the guard: a number not in the benchmark is reported."""
     bad = tmp_path / "bad.md"
-    bad.write_text("IBPS saves 9.9 h per week. [0:00–0:40] Step:\n1. Open the 5-minute demo.\n", encoding="utf-8")
+    wrong = "987.6"  # a number the benchmark does not contain
+    assert wrong not in _benchmark_numbers()
+    bad.write_text(f"IBPS saves {wrong} h per week. [0:00–0:40] Step:\n1. Open the 5-minute demo.\n", encoding="utf-8")
     stray = [n for n in _prose_numbers(bad) if n not in _benchmark_numbers()]
-    assert stray == ["9.9"]
+    assert stray == [wrong]

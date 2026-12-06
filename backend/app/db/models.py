@@ -3,7 +3,7 @@ SQLAlchemy 2 tables for persisted workspace state.
 
 - ``workspaces``: one row per browser workspace (active dataset type, plan counter,
   which plan is active / baseline, the emergency task and the latest cleaning report).
-- ``datasets``: the workspace's current tasks, blocks, trains and goods (JSON).
+- ``datasets``: the workspace's current tasks, blocks, trains, goods and resource pools (JSON).
 - ``plans``: every registered plan version, its status, the full plan as JSON
   (assignments, metrics, pins, block windows) and the task snapshot it was solved on.
 - ``plan_audit_log``: one row per planner action on a plan, oldest first.
@@ -77,6 +77,8 @@ class DatasetRow(Base):
     blocks: Mapped[Any] = mapped_column(JsonType)
     trains: Mapped[Any] = mapped_column(JsonType)
     goods: Mapped[Any] = mapped_column(JsonType)
+    # Crew pools and named machines (P28); NULL for datasets stored before P28.
+    resources: Mapped[Optional[Any]] = mapped_column(JsonType, nullable=True)
     loaded_at: Mapped[datetime] = mapped_column(ISTDateTime)
 
 
