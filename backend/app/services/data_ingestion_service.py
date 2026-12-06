@@ -12,7 +12,16 @@ from typing import List, Dict, Any, Tuple, Optional, Set
 
 from app.core.clock import ist_datetime, to_ist
 from app.domain.location import section_from_location
-from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
+from app.domain.models import (
+    BlockWindow,
+    CrewPool,
+    GoodsForecast,
+    Machine,
+    MaintenanceTask,
+    ResourcePools,
+    TrainMovement,
+)
+from app.optimization.resources import unknown_machine_errors
 from app.domain.enums import (
     Department,
     Severity,
@@ -69,7 +78,7 @@ class DataIngestionService:
         "overdue_days": ["overdue_days", "overdue", "days_overdue", "delay_days"],
         "estimated_duration_min": ["estimated_duration_min", "duration_min", "duration", "duration_minutes", "duration (min)", "estimated_duration"],
         "crew_required": ["crew_required", "crew", "gang_size", "manpower", "staff_required"],
-        "resource_requirements": ["resource_requirements", "resources", "machinery", "tools", "equipment_needed"],
+        "resource_requirements": ["resource_requirements", "machines", "machine_ids", "resources", "machinery", "equipment_needed"],
         "precedence": ["precedence", "prerequisite", "depends_on", "predecessor", "pred"],
         "incompatible_tasks": ["incompatible_tasks", "incompatible", "conflicts_with", "mutual_exclusion"],
         "earliest_start": ["earliest_start", "start_time", "valid_from", "from_time", "earliest start"],
@@ -99,6 +108,24 @@ class DataIngestionService:
         "end_time": ["end_time", "end", "exit_time", "arrival"],
         "operational_priority": ["operational_priority", "priority", "importance", "rank"],
         "disruption_penalty": ["disruption_penalty", "penalty", "disruption_cost", "delay_cost"],
+    }
+
+    # Crew pools and named machines (P28).
+    CREW_POOL_HEADER_ALIASES: Dict[str, List[str]] = {
+        "pool_id": ["pool_id", "pool", "pool id", "id"],
+        "department": ["department", "dept", "wing", "discipline"],
+        "depot": ["depot", "depot_name", "base", "home_depot"],
+        "corridor_ids": ["corridor_ids", "corridors", "serves_corridors", "corridor", "routes"],
+        "gangs": ["gangs", "gang_count", "number_of_gangs", "no_of_gangs"],
+        "gang_size": ["gang_size", "staff_per_gang", "gang_strength", "men_per_gang"],
+    }
+
+    MACHINE_HEADER_ALIASES: Dict[str, List[str]] = {
+        "machine_id": ["machine_id", "machine", "machine id", "id", "machine_no"],
+        "machine_type": ["machine_type", "type", "kind", "category"],
+        "department": ["department", "dept", "owner", "wing"],
+        "home_corridor_id": ["home_corridor_id", "home_corridor", "home corridor", "base_corridor", "corridor"],
+        "buffer_minutes": ["buffer_minutes", "buffer", "buffer (min)", "turnaround_min", "travel_buffer_min", "turnaround"],
     }
 
     @staticmethod
@@ -552,18 +579,131 @@ class DataIngestionService:
 
         return trains, report
 
+    def _rows(self, csv_content: str, aliases: Dict[str, List[str]], report: DataCleaningReport):
+        """(row number, mapped row) for each data row; nothing if there is no header."""
+        reader = csv.DictReader(io.StringIO(csv_content))
+        if not reader.fieldnames:
+            report.rejected_rows.append({"row": 0, "reason": "Empty CSV or no header row found."})
+            return
+        header_map = self._fuzzy_map_headers(reader.fieldnames, aliases)
+        for row_idx, raw_row in enumerate(reader, start=2):
+            report.total_rows += 1
+            yield row_idx, {
+                header_map[col]: (val or "").strip() for col, val in raw_row.items() if col in header_map
+            }
+
+    @staticmethod
+    def _positive_int(raw: Any) -> Optional[int]:
+        cleaned = re.sub(r"[^\d]", "", str(raw or ""))
+        return int(cleaned) if cleaned else None
+
+    def clean_and_parse_crew_pools(self, csv_content: str) -> Tuple[List[CrewPool], DataCleaningReport]:
+        """Department crew pools (P28): one row per depot and department.
+
+        Columns: Pool ID, Department, Depot, Corridors (;-separated), Gangs, Gang Size.
+        A row without a positive gang count or gang size, or without corridors, is rejected;
+        nothing is guessed for them, since a guess would change what can be planned.
+        """
+        report = DataCleaningReport(entity_type="crew_pools")
+        pools: List[CrewPool] = []
+        seen: Set[str] = set()
+        for row_idx, row in self._rows(csv_content, self.CREW_POOL_HEADER_ALIASES, report):
+            dept = self.parse_department(row.get("department"))
+            depot = (row.get("depot") or "").strip().upper()
+            pool_id = (row.get("pool_id") or "").strip().upper() or f"{dept.value.replace('&', 'N')}-{depot or row_idx}"
+            corridors = [c.upper() for c in self.parse_list(row.get("corridor_ids"))]
+            gangs, size = self._positive_int(row.get("gangs")), self._positive_int(row.get("gang_size"))
+            problems = []
+            if pool_id in seen:
+                problems.append(f"Duplicate pool ID '{pool_id}'.")
+            if not corridors:
+                problems.append("No corridors: list the corridors the depot serves, separated by ';'.")
+            if not gangs:
+                problems.append("Gangs must be a whole number of at least 1.")
+            if not size:
+                problems.append("Gang size must be a whole number of at least 1.")
+            if problems:
+                report.rejected_count += 1
+                report.rejected_rows.append({"row": row_idx, "pool_id": pool_id, "reason": " ".join(problems)})
+                continue
+            seen.add(pool_id)
+            pools.append(CrewPool(
+                pool_id=pool_id, department=dept, depot=depot or pool_id, corridor_ids=corridors,
+                gangs=gangs, gang_size=size,
+            ))
+            report.valid_rows += 1
+        return pools, report
+
+    def clean_and_parse_machines(self, csv_content: str) -> Tuple[List[Machine], DataCleaningReport]:
+        """Named machines (P28): Machine ID, Machine Type, Department, Home Corridor, Buffer (min).
+
+        Machine IDs are what the tasks' Machines column refers to. A row without an ID or
+        a home corridor is rejected; a missing buffer is taken as 0 and logged.
+        """
+        report = DataCleaningReport(entity_type="machines")
+        machines: List[Machine] = []
+        seen: Set[str] = set()
+        for row_idx, row in self._rows(csv_content, self.MACHINE_HEADER_ALIASES, report):
+            machine_id = (row.get("machine_id") or "").strip()
+            home = (row.get("home_corridor_id") or "").strip().upper()
+            problems = []
+            if not machine_id:
+                problems.append("Missing machine ID.")
+            elif machine_id in seen:
+                problems.append(f"Duplicate machine ID '{machine_id}'.")
+            if not home:
+                problems.append("Missing home corridor.")
+            if problems:
+                report.rejected_count += 1
+                report.rejected_rows.append({"row": row_idx, "machine_id": machine_id, "reason": " ".join(problems)})
+                continue
+            buffer = self._positive_int(row.get("buffer_minutes"))
+            if buffer is None:
+                buffer = 0
+                report.auto_corrected_count += 1
+                report.corrections.append({
+                    "row": row_idx, "field": "buffer_minutes", "original": row.get("buffer_minutes", ""),
+                    "corrected": "0", "reason": "Missing travel/turnaround buffer; taken as 0 minutes.",
+                })
+            raw_dept = row.get("department")
+            seen.add(machine_id)
+            machines.append(Machine(
+                machine_id=machine_id,
+                machine_type=(row.get("machine_type") or "MACHINE").strip().upper().replace(" ", "_"),
+                department=self.parse_department(raw_dept) if raw_dept else None,
+                home_corridor_id=home,
+                buffer_minutes=buffer,
+            ))
+            report.valid_rows += 1
+        return machines, report
+
+    @staticmethod
+    def task_machine_errors(tasks: List[MaintenanceTask], resources: Optional[ResourcePools]) -> List[str]:
+        """One message per task that names a machine that is not in the machine list.
+
+        Every entry of a task's Machines column must be the ID of a machine in the
+        uploaded (or current) machine list; an unknown name fails the upload.
+        """
+        if resources is None:
+            return [
+                f"Task '{t.task_id}' needs machine(s) {', '.join(repr(m) for m in t.resource_requirements)}, "
+                "but no machine list is loaded; upload a machines CSV"
+                for t in tasks if t.resource_requirements
+            ]
+        return unknown_machine_errors(tasks, resources)
+
     @staticmethod
     def get_sample_csv_template(entity_type: str) -> str:
         if entity_type == "tasks":
             return (
-                "Task ID,Department,Asset ID,Asset Type,Corridor,Location,Track Section,Defect Type,Severity,Criticality,Safety Risk,Overdue Days,Duration (min),Crew,Earliest Start,Deadline,Precedence\n"
-                "TASK-ENG-101,ENGINEERING,TRK-KP-M01,TURNOUT,KYN-PUN,KM 62/14 (Kalyan Yard),KYN-PUN:KM060-070,Turnout Switch Rail Wear,CRITICAL,92,85,5,180,8,2026-09-01 01:00,2026-09-03 23:59,\n"
-                "TASK-SNT-102,S&T,SIG-KP-A04,AXLE_COUNTER,KYN-PUN,KM 62/18 (Kalyan Outer),KYN-PUN:KM060-070,Digital Axle Counter Reset Drift,MAJOR,78,80,3,90,3,2026-09-01 01:00,2026-09-03 23:59,\n"
-                "TASK-TRD-103,TRD,OHE-KP-C12,CONTACT_WIRE,KYN-PUN,KM 63/02,KYN-PUN:KM060-070,OHE Cantilever Insulator Flashover,CRITICAL,95,90,7,150,6,2026-09-01 01:00,2026-09-02 12:00,\n"
-                "TASK-ENG-104,ENGINEERING,TRK-KP-M02,MAINLINE_TRACK,KYN-PUN,KM 71/08,KYN-PUN:KM070-080,Track Geometry Twist Defect,MAJOR,70,65,2,120,5,2026-09-01 01:00,2026-09-04 18:00,TASK-ENG-101\n"
-                "TASK-SNT-105,S&T,SIG-CK-P09,POINT_MACHINE,CSTM-KYN,KM 22/04 (Kurla Yard),CSTM-KYN:KM020-030,Point Machine Overhaul,MAJOR,72,60,1,110,4,2026-09-01 00:30,2026-09-03 18:00,\n"
-                "TASK-TRD-106,TRD,OHE-CK-T08,AUTO_TENSIONER,CSTM-KYN,KM 28/10 (Thane Section),CSTM-KYN:KM020-030,Auto Tensioning Device Check,MINOR,45,40,0,90,3,2026-09-01 01:00,2026-09-04 23:59,\n"
-                "TASK-ENG-107,ENGINEERING,TRK-CK-R15,RAIL_JOINT,CSTM-KYN,KM 34/06 (Diva Junction),CSTM-KYN:KM030-040,Fishplate Bolt Tightening & Inspection,ROUTINE,30,25,0,60,2,2026-09-01 02:00,2026-09-05 23:59,\n"
+                "Task ID,Department,Asset ID,Asset Type,Corridor,Location,Track Section,Defect Type,Severity,Criticality,Safety Risk,Overdue Days,Duration (min),Crew,Earliest Start,Deadline,Precedence,Machines\n"
+                "TASK-ENG-101,ENGINEERING,TRK-KP-M01,TURNOUT,KYN-PUN,KM 62/14 (Kalyan Yard),KYN-PUN:KM060-070,Turnout Switch Rail Wear,CRITICAL,92,85,5,180,8,2026-09-01 01:00,2026-09-03 23:59,,\n"
+                "TASK-SNT-102,S&T,SIG-KP-A04,AXLE_COUNTER,KYN-PUN,KM 62/18 (Kalyan Outer),KYN-PUN:KM060-070,Digital Axle Counter Reset Drift,MAJOR,78,80,3,90,3,2026-09-01 01:00,2026-09-03 23:59,,\n"
+                "TASK-TRD-103,TRD,OHE-KP-C12,CONTACT_WIRE,KYN-PUN,KM 63/02,KYN-PUN:KM060-070,OHE Cantilever Insulator Flashover,CRITICAL,95,90,7,150,6,2026-09-01 01:00,2026-09-02 12:00,,\n"
+                "TASK-ENG-104,ENGINEERING,TRK-KP-M02,MAINLINE_TRACK,KYN-PUN,KM 71/08,KYN-PUN:KM070-080,Track Geometry Twist Defect,MAJOR,70,65,2,120,5,2026-09-01 01:00,2026-09-04 18:00,TASK-ENG-101,\n"
+                "TASK-SNT-105,S&T,SIG-CK-P09,POINT_MACHINE,CSTM-KYN,KM 22/04 (Kurla Yard),CSTM-KYN:KM020-030,Point Machine Overhaul,MAJOR,72,60,1,110,4,2026-09-01 00:30,2026-09-03 18:00,,\n"
+                "TASK-TRD-106,TRD,OHE-CK-T08,AUTO_TENSIONER,CSTM-KYN,KM 28/10 (Thane Section),CSTM-KYN:KM020-030,Auto Tensioning Device Check,MINOR,45,40,0,90,3,2026-09-01 01:00,2026-09-04 23:59,,\n"
+                "TASK-ENG-107,ENGINEERING,TRK-CK-R15,RAIL_JOINT,CSTM-KYN,KM 34/06 (Diva Junction),CSTM-KYN:KM030-040,Fishplate Bolt Tightening & Inspection,ROUTINE,30,25,0,60,2,2026-09-01 02:00,2026-09-05 23:59,,\n"
             )
         elif entity_type == "blocks":
             return (
@@ -573,6 +713,24 @@ class DataIngestionService:
                 "BLK-KP-NIGHT-02,KYN-PUN,,2026-09-02 01:30,2026-09-02 05:00,4,14,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
                 "BLK-CK-NIGHT-01,CSTM-KYN,,2026-09-01 01:15,2026-09-01 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
                 "BLK-CK-NIGHT-02,CSTM-KYN,,2026-09-02 01:15,2026-09-02 04:15,3,10,POWER_BLOCK_AVAILABLE;TRAFFIC_BLOCK_GRANTED,ENGINEERING;S&T;TRD,LOW\n"
+            )
+        elif entity_type == "crew_pools":
+            return (
+                "Pool ID,Department,Depot,Corridors,Gangs,Gang Size\n"
+                "ENG-TNA,ENGINEERING,THANE,CSTM-KYN,3,6\n"
+                "ENG-KYN,ENGINEERING,KALYAN,KYN-PUN,3,6\n"
+                "SNT-KYN,S&T,KALYAN,CSTM-KYN;KYN-PUN,4,3\n"
+                "TRD-KYN,TRD,KALYAN,CSTM-KYN;KYN-PUN,3,3\n"
+            )
+        elif entity_type == "machines":
+            return (
+                "Machine ID,Machine Type,Department,Home Corridor,Buffer (min)\n"
+                "TW-TNA-01,TOWER_WAGON,TRD,CSTM-KYN,30\n"
+                "TW-KYN-01,TOWER_WAGON,TRD,KYN-PUN,30\n"
+                "TAMP-KYN-01,TAMPING_MACHINE,ENGINEERING,KYN-PUN,60\n"
+                "CRANE-KYN-01,BREAKDOWN_CRANE,ENGINEERING,KYN-PUN,60\n"
+                "BCM-CSTM-01,BALLAST_CLEANING_MACHINE,ENGINEERING,CSTM-KYN,60\n"
+                "UTV-CSTM-01,UTV,ENGINEERING,CSTM-KYN,30\n"
             )
         elif entity_type == "trains":
             return (

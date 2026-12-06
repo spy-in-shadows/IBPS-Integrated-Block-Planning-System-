@@ -56,7 +56,7 @@ class WhatIfService:
             overdue_days=0,
             estimated_duration_min=int(raw.duration_minutes),
             crew_required=int(raw.crew_required),
-            resource_requirements=["EMERGENCY_TOOLS"],
+            resource_requirements=[],  # named machines only (P28); the emergency gang carries its tools
             incompatible_tasks=raw.incompatible_tasks,
             earliest_start=base_t,
             deadline=base_t + timedelta(days=2),
@@ -75,7 +75,9 @@ class WhatIfService:
         pinned_map = {st.task_id: st.block_id for st in base_plan.scheduled_tasks}
 
         # Solve CP-SAT re-plan
-        replan_optimizer = BlockPlanOptimizer(tasks_with_emergency, state.blocks, state.trains, state.goods)
+        replan_optimizer = BlockPlanOptimizer(
+            tasks_with_emergency, state.blocks, state.trains, state.goods, resources=state.resources
+        )
         # Re-plan in the base plan's block timing mode (fixed windows stay fixed).
         replan_plan = replan_optimizer.solve(
             horizon=PlanHorizon.WEEKLY,

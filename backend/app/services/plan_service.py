@@ -14,7 +14,15 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from datetime import datetime, timedelta
 
 from app.core.clock import now_ist, to_ist_optional
-from app.domain.models import BlockPlan, BlockWindow, GoodsForecast, MaintenanceTask, PlanAuditEntry, TrainMovement
+from app.domain.models import (
+    BlockPlan,
+    BlockWindow,
+    GoodsForecast,
+    MaintenanceTask,
+    PlanAuditEntry,
+    ResourcePools,
+    TrainMovement,
+)
 from app.domain.enums import PlanHorizon, PlanStatus
 from app.config import (
     BLOCK_TIMING_FIXED,
@@ -148,7 +156,7 @@ class PlanService:
     ) -> PlanResponse:
         state = get_state()
         scope = scope_for_horizon(state.tasks, state.blocks, horizon, to_ist_optional(plan_start))
-        scheduler = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods)
+        scheduler = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods, resources=state.resources)
         plan = scheduler.solve(horizon=horizon)
         _stamp_horizon(plan, scope)
         MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
@@ -174,7 +182,9 @@ class PlanService:
         cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
         same_work = request.work_floor == WORK_FLOOR_BEST_BASELINE
         slack = 0.0 if same_work else request.work_slack_pct
-        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, state.trains, state.goods, config=cfg)
+        optimizer = BlockPlanOptimizer(
+            scope.tasks, scope.blocks, state.trains, state.goods, config=cfg, resources=state.resources
+        )
         plan = optimizer.solve(
             horizon=request.horizon,
             enable_objective=enable_obj,
@@ -223,8 +233,12 @@ class PlanService:
         solution_hint: Optional[Dict[str, str]] = None,
         work_slack_pct: float = 0.0,
         work_floor: str = WORK_FLOOR_NONE,
+        resources: Optional[ResourcePools] = None,
     ) -> BlockPlan:
         """Solve `tasks` over `blocks` with the frozen blocks taken as they are in `frozen_source`.
+
+        With `resources` (crew pools and machines, P28) the frozen tasks keep holding their
+        gangs and machines at their copied times, and the solve works around them.
 
         Frozen blocks are left out of the CP-SAT model; the tasks `frozen_source` placed
         in them are copied unchanged (same block, same task times) together with the
@@ -263,7 +277,11 @@ class PlanService:
         rest_ids = {t.task_id for t in rest_tasks}
         rest_block_ids = {b.block_id for b in rest_blocks}
 
-        optimizer = BlockPlanOptimizer(rest_tasks, rest_blocks, trains, goods, config=config)
+        task_by_id = {t.task_id: t for t in tasks}
+        optimizer = BlockPlanOptimizer(
+            rest_tasks, rest_blocks, trains, goods, config=config, resources=resources,
+            resource_bookings=[(task_by_id[st.task_id], st) for st in frozen_scheduled if st.task_id in task_by_id],
+        )
         plan = optimizer.solve(
             horizon=horizon,
             enable_objective=enable_objective,
@@ -339,6 +357,7 @@ class PlanService:
             frozen_ids = [b.block_id for b in scope.blocks if b.start_time < frozen_until]
             hint = {st.task_id: st.block_id for st in source.scheduled_tasks}
             trains, goods = list(state.trains), list(state.goods)
+            resources = state.resources
             source_snapshot = source.model_copy(deep=True)
 
         cfg, enable_obj, block_timing = _profile_settings(request.objective_profile)
@@ -353,6 +372,7 @@ class PlanService:
             solution_hint=hint,
             work_slack_pct=0.0 if request.work_floor == WORK_FLOOR_BEST_BASELINE else request.work_slack_pct,
             work_floor=request.work_floor,
+            resources=resources,
         )
         _stamp_horizon(plan, scope)
         plan.rolled_from_plan_id = source_snapshot.plan_id
@@ -439,7 +459,9 @@ class PlanService:
         evaluator = MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods)
         baselines: Dict[str, BlockPlan] = {BASELINE_SILOED: baseline}
         for strategy in (BASELINE_PRIORITY_FIRST, BASELINE_ROUND_ROBIN):
-            plan = BaselineScheduler(scope.tasks, scope.blocks, state.trains, state.goods, strategy=strategy).solve(
+            plan = BaselineScheduler(
+                scope.tasks, scope.blocks, state.trains, state.goods, strategy=strategy, resources=state.resources
+            ).solve(
                 horizon=baseline.horizon
             )
             _stamp_horizon(plan, scope)

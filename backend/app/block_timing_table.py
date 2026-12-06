@@ -47,7 +47,13 @@ from app.benchmark import (
     benchmark_config,
     pass_stop,
 )
-from app.data.generator import generate_full_synthetic_dataset, get_demo_fixture_data
+from app.data.generator import (
+    generate_full_synthetic_dataset,
+    generate_full_synthetic_resources,
+    get_demo_fixture_data,
+    get_demo_fixture_resources,
+)
+from app.domain.models import ResourcePools
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler, trim_possessions
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -91,6 +97,14 @@ def datasets() -> Dict[str, Tuple[str, tuple]]:
     }
 
 
+def dataset_resources() -> Dict[str, ResourcePools]:
+    """key -> crew pools and machines of that dataset (P28), same keys as datasets()."""
+    return {
+        "demo_fixture": get_demo_fixture_resources(),
+        "full_dataset": generate_full_synthetic_resources(),
+    }
+
+
 def _plan_values(plan, metrics, lengths: Dict[str, float], wall: float) -> Dict[str, Any]:
     return {
         "tasks_scheduled": metrics.scheduled_tasks_count,
@@ -110,7 +124,7 @@ def _plan_values(plan, metrics, lengths: Dict[str, float], wall: float) -> Dict[
     }
 
 
-def trimmed_baselines(data: tuple, config) -> Dict[str, Any]:
+def trimmed_baselines(data: tuple, config, resources: Optional[ResourcePools] = None) -> Dict[str, Any]:
     """The three greedy baselines with trimmed possessions, and the strongest value per KPI.
 
     "strongest" holds, per row of the table, the best of the three trimmed baselines (as in
@@ -123,7 +137,7 @@ def trimmed_baselines(data: tuple, config) -> Dict[str, Any]:
     each: Dict[str, Dict[str, Any]] = {}
     for strategy in BASELINE_STRATEGIES:
         started = time.perf_counter()
-        whole = BaselineScheduler(tasks, blocks, trains, goods, strategy=strategy).solve()
+        whole = BaselineScheduler(tasks, blocks, trains, goods, strategy=strategy, resources=resources).solve()
         trimmed = trim_possessions(whole, blocks, trains, config.block_timing)
         wall = time.perf_counter() - started
         whole_hours = evaluator.evaluate_plan(whole).total_block_hours
@@ -143,11 +157,16 @@ def trimmed_baselines(data: tuple, config) -> Dict[str, Any]:
     return {"each": each, "fewest_hours": fewest, "strongest": strongest}
 
 
-def solve_one(data: tuple, mode: str, workers: int, time_limit: float, budget: float) -> Dict[str, Any]:
+def solve_one(
+    data: tuple, mode: str, workers: int, time_limit: float, budget: float,
+    resources: Optional[ResourcePools] = None,
+) -> Dict[str, Any]:
     tasks, blocks, trains, goods = data
     config = benchmark_config(workers, time_limit, budget)
     started = time.perf_counter()
-    plan = BlockPlanOptimizer(tasks, blocks, trains, goods, config=config).solve(block_timing=mode)
+    plan = BlockPlanOptimizer(tasks, blocks, trains, goods, config=config, resources=resources).solve(
+        block_timing=mode
+    )
     wall = time.perf_counter() - started
     metrics = MetricsEvaluator(tasks, blocks, trains, goods).evaluate_plan(plan)
     windows = {b.block_id: b for b in blocks}
@@ -189,12 +208,14 @@ def run(workers: int = DEFAULT_WORKERS, time_limit: float = DEFAULT_TIME_LIMIT_S
     runs: Dict[str, Dict[str, Any]] = {}
     labels: Dict[str, str] = {}
     keep = set(only) if only is not None else None
+    all_resources = dataset_resources()
     for key, (label, data) in datasets().items():
         if keep is not None and key not in keep:
             continue
         labels[key] = label
         runs[key] = {}
-        baselines = trimmed_baselines(data, benchmark_config(workers, time_limit, budget))
+        resources = all_resources[key]
+        baselines = trimmed_baselines(data, benchmark_config(workers, time_limit, budget), resources)
         runs[key][TRIMMED] = baselines["strongest"]
         runs[key]["baselines"] = baselines
         if progress:
@@ -202,13 +223,13 @@ def run(workers: int = DEFAULT_WORKERS, time_limit: float = DEFAULT_TIME_LIMIT_S
                 f"{n} {_h(b['whole_window_block_hours'])} -> {_h(b['block_hours'])} h"
                 for n, b in baselines["each"].items()))
         for mode in MODES:
-            r = solve_one(data, mode, workers, time_limit, budget)
+            r = solve_one(data, mode, workers, time_limit, budget, resources)
             runs[key][mode] = r
             if progress:
                 progress(f"{label}, {mode}: {r['solver_status']}, {r['wall_time_s']:.1f} s, "
                          f"passes {r['passes']['primary']['stop']} / {r['passes']['possession']['stop']}")
             if repeats > 1:
-                again = [solve_one(data, mode, workers, time_limit, budget) for _ in range(repeats - 1)]
+                again = [solve_one(data, mode, workers, time_limit, budget, resources) for _ in range(repeats - 1)]
                 r["repeats"] = [
                     {k: x[k] for k in (*SPREAD_KEYS, "solver_status")}
                     | {"stops": [x["passes"]["primary"]["stop"], x["passes"]["possession"]["stop"]]}
@@ -289,6 +310,8 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"settings: {s['solver_workers']} workers in deterministic interleaved mode, a deterministic-time budget of "
         f"{s['deterministic_time_budget_per_pass']:g} units and a {s['time_limit_seconds_per_pass']:g} s limit per "
         f"pass. The full dataset is `generate_full_synthetic_dataset(seed={s['full_dataset_seed']})`. "
+        "IBPS and the baselines share the same department crew pools and named machines across all blocks "
+        "(`get_demo_fixture_resources`, `generate_full_synthetic_resources`; P28). "
         "A flexible possession ends when its work is done, so its saving is compared with baselines that do the same: "
         "\"strongest trimmed baseline\" is the best of the three greedy baselines on each row, each placing its tasks "
         "as usual and then possessing every used block only from its first task start to its last task end, on the "

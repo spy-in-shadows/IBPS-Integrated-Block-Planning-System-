@@ -34,6 +34,7 @@ from app.domain.models import (
     GoodsForecast,
     MaintenanceTask,
     PlanAuditEntry,
+    ResourcePools,
     TrainMovement,
 )
 
@@ -75,6 +76,7 @@ class StoredWorkspace:
     trains: List[TrainMovement]
     goods: List[GoodsForecast]
     plans: List[StoredPlan] = field(default_factory=list)  # registration order
+    resources: Optional[ResourcePools] = None
 
 
 def create_db_engine(url: str) -> Engine:
@@ -155,6 +157,7 @@ class WorkspaceStore:
         blocks: List[BlockWindow],
         trains: List[TrainMovement],
         goods: List[GoodsForecast],
+        resources: Optional[ResourcePools] = None,
     ) -> None:
         """Store a freshly loaded dataset and drop every plan of the previous one."""
         with self._sessions.begin() as session:
@@ -170,6 +173,7 @@ class WorkspaceStore:
             row.blocks = _dump(blocks)
             row.trains = _dump(trains)
             row.goods = _dump(goods)
+            row.resources = resources.model_dump(mode="json") if resources is not None else None
             row.loaded_at = _now()
 
     def save_plan(
@@ -304,6 +308,7 @@ class WorkspaceStore:
                 trains=[TrainMovement.model_validate(t) for t in ds.trains],
                 goods=[GoodsForecast.model_validate(g) for g in ds.goods],
                 plans=plans,
+                resources=ResourcePools.model_validate(ds.resources) if ds.resources is not None else None,
             )
 
 

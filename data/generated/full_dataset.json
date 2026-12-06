@@ -22,9 +22,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -52,7 +50,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -80,9 +78,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -110,7 +106,7 @@
       "estimated_duration_min": 135,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -138,9 +134,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -168,7 +162,7 @@
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -197,7 +191,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -225,9 +219,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -254,9 +246,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -284,7 +274,7 @@
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -312,9 +302,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -341,9 +329,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 30,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -370,9 +356,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -400,7 +384,7 @@
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -428,9 +412,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -458,7 +440,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -487,7 +469,7 @@
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -515,9 +497,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -544,9 +524,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -573,9 +551,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -602,9 +578,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -631,9 +605,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -660,9 +632,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -690,7 +660,7 @@
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -719,7 +689,7 @@
       "estimated_duration_min": 115,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -747,9 +717,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -776,9 +744,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 95,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -805,9 +771,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -835,7 +799,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -863,9 +827,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -892,9 +854,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -921,9 +881,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -950,9 +908,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -979,9 +935,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1008,9 +962,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1037,9 +989,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1066,9 +1016,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1096,7 +1044,7 @@
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1124,9 +1072,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1154,7 +1100,7 @@
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1183,7 +1129,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1212,7 +1158,7 @@
       "estimated_duration_min": 100,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1240,9 +1186,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1270,7 +1214,7 @@
       "estimated_duration_min": 125,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1298,9 +1242,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1327,9 +1269,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1356,9 +1296,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1385,9 +1323,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1414,9 +1350,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1443,9 +1377,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1472,9 +1404,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1501,9 +1431,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1530,9 +1458,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1559,9 +1485,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1588,9 +1512,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1617,9 +1539,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 95,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1646,9 +1566,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1676,7 +1594,7 @@
       "estimated_duration_min": 100,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1704,9 +1622,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1734,7 +1650,7 @@
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1762,9 +1678,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1791,9 +1705,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1820,9 +1732,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1850,7 +1760,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -1878,9 +1788,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1907,9 +1815,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1936,9 +1842,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1965,9 +1869,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 135,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -1995,7 +1897,7 @@
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2023,9 +1925,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2052,9 +1952,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2082,7 +1980,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2110,9 +2008,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2139,9 +2035,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2168,9 +2062,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2198,7 +2090,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2227,7 +2119,7 @@
       "estimated_duration_min": 155,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2255,9 +2147,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2284,9 +2174,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 95,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2313,9 +2201,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2342,9 +2228,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2371,9 +2255,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 30,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2401,7 +2283,7 @@
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2430,7 +2312,7 @@
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2458,9 +2340,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2488,7 +2368,7 @@
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2517,7 +2397,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2545,9 +2425,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2574,9 +2452,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2603,9 +2479,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2632,9 +2506,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2661,9 +2533,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2690,9 +2560,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2719,9 +2587,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2748,9 +2614,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 30,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2778,7 +2642,7 @@
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2806,9 +2670,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2835,9 +2697,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2864,9 +2724,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2893,9 +2751,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2923,7 +2779,7 @@
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -2951,9 +2807,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -2980,9 +2834,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3010,7 +2862,7 @@
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3038,9 +2890,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3068,7 +2918,7 @@
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3096,9 +2946,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3125,9 +2973,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3154,9 +3000,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3183,9 +3027,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 95,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3212,9 +3054,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 105,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3242,7 +3082,7 @@
       "estimated_duration_min": 100,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3270,9 +3110,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3299,9 +3137,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3328,9 +3164,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3358,7 +3192,7 @@
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3387,7 +3221,7 @@
       "estimated_duration_min": 140,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3416,7 +3250,7 @@
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3444,9 +3278,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3473,9 +3305,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3503,7 +3333,7 @@
       "estimated_duration_min": 115,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3531,9 +3361,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3560,9 +3388,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3589,9 +3415,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3619,7 +3443,7 @@
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3647,9 +3471,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3676,9 +3498,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3705,9 +3525,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3734,9 +3552,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3763,9 +3579,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3792,9 +3606,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3821,9 +3633,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3850,9 +3660,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -3880,7 +3688,7 @@
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3909,7 +3717,7 @@
       "estimated_duration_min": 155,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3938,7 +3746,7 @@
       "estimated_duration_min": 140,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3967,7 +3775,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -3995,9 +3803,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4025,7 +3831,7 @@
       "estimated_duration_min": 135,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4054,7 +3860,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4083,7 +3889,7 @@
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4111,9 +3917,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 95,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4141,7 +3945,7 @@
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4170,7 +3974,7 @@
       "estimated_duration_min": 125,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4198,9 +4002,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4227,9 +4029,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4256,9 +4056,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4285,9 +4083,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4314,9 +4110,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4343,9 +4137,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4372,9 +4164,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4402,7 +4192,7 @@
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4430,9 +4220,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4459,9 +4247,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 65,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4488,9 +4274,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4517,9 +4301,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4547,7 +4329,7 @@
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4576,7 +4358,7 @@
       "estimated_duration_min": 65,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4604,9 +4386,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4633,9 +4413,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4663,7 +4441,7 @@
       "estimated_duration_min": 100,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4691,9 +4469,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4720,9 +4496,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 120,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4749,9 +4523,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4779,7 +4551,7 @@
       "estimated_duration_min": 75,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-NGP-WR"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4807,9 +4579,7 @@
       "overdue_days": 6,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4836,9 +4606,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4865,9 +4633,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 45,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4894,9 +4660,7 @@
       "overdue_days": 3,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4924,7 +4688,7 @@
       "estimated_duration_min": 150,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -4952,9 +4716,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -4982,7 +4744,7 @@
       "estimated_duration_min": 90,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5011,7 +4773,7 @@
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5040,7 +4802,7 @@
       "estimated_duration_min": 165,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5069,7 +4831,7 @@
       "estimated_duration_min": 135,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5097,9 +4859,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 90,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5126,9 +4886,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5155,9 +4913,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5184,9 +4940,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5214,7 +4968,7 @@
       "estimated_duration_min": 155,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5243,7 +4997,7 @@
       "estimated_duration_min": 95,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-ADI-BRC"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5272,7 +5026,7 @@
       "estimated_duration_min": 155,
       "crew_required": 5,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "UTV-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5300,9 +5054,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5329,9 +5081,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5358,9 +5108,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5388,7 +5136,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-NDLS-GZB"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5416,9 +5164,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5446,7 +5192,7 @@
       "estimated_duration_min": 135,
       "crew_required": 6,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "BCM-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5474,9 +5220,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 105,
       "crew_required": 4,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5503,9 +5247,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 105,
       "crew_required": 3,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5532,9 +5274,7 @@
       "overdue_days": 1,
       "estimated_duration_min": 80,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5561,9 +5301,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 60,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5591,7 +5329,7 @@
       "estimated_duration_min": 105,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TAMP-MAS-AJJ"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5619,9 +5357,7 @@
       "overdue_days": 2,
       "estimated_duration_min": 105,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5648,9 +5384,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5677,9 +5411,7 @@
       "overdue_days": 0,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5707,7 +5439,7 @@
       "estimated_duration_min": 85,
       "crew_required": 3,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-BPL-ET"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -5735,9 +5467,7 @@
       "overdue_days": 4,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5764,9 +5494,7 @@
       "overdue_days": 5,
       "estimated_duration_min": 75,
       "crew_required": 2,
-      "resource_requirements": [
-        "STANDARD_TOOLKIT"
-      ],
+      "resource_requirements": [],
       "precedence": [],
       "incompatible_tasks": [],
       "earliest_start": "2026-09-01T00:00:00+05:30",
@@ -5794,7 +5522,7 @@
       "estimated_duration_min": 80,
       "crew_required": 2,
       "resource_requirements": [
-        "STANDARD_TOOLKIT"
+        "TW-CSTM-KYN"
       ],
       "precedence": [],
       "incompatible_tasks": [],
@@ -8477,5 +8205,377 @@
       "probability": 0.9,
       "traffic_density": "HIGH"
     }
-  ]
+  ],
+  "resources": {
+    "crew_pools": [
+      {
+        "pool_id": "ENG-CSTM-KYN",
+        "department": "ENGINEERING",
+        "depot": "CSTM",
+        "corridor_ids": [
+          "CSTM-KYN",
+          "KYN-PUN"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-CSTM-KYN",
+        "department": "S&T",
+        "depot": "CSTM",
+        "corridor_ids": [
+          "CSTM-KYN",
+          "KYN-PUN"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-CSTM-KYN",
+        "department": "TRD",
+        "depot": "CSTM",
+        "corridor_ids": [
+          "CSTM-KYN",
+          "KYN-PUN"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "ENG-NDLS-GZB",
+        "department": "ENGINEERING",
+        "depot": "NDLS",
+        "corridor_ids": [
+          "NDLS-GZB",
+          "HWH-BWN"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-NDLS-GZB",
+        "department": "S&T",
+        "depot": "NDLS",
+        "corridor_ids": [
+          "NDLS-GZB",
+          "HWH-BWN"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-NDLS-GZB",
+        "department": "TRD",
+        "depot": "NDLS",
+        "corridor_ids": [
+          "NDLS-GZB",
+          "HWH-BWN"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "ENG-MAS-AJJ",
+        "department": "ENGINEERING",
+        "depot": "MAS",
+        "corridor_ids": [
+          "MAS-AJJ",
+          "SBC-JTJ"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-MAS-AJJ",
+        "department": "S&T",
+        "depot": "MAS",
+        "corridor_ids": [
+          "MAS-AJJ",
+          "SBC-JTJ"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-MAS-AJJ",
+        "department": "TRD",
+        "depot": "MAS",
+        "corridor_ids": [
+          "MAS-AJJ",
+          "SBC-JTJ"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "ENG-ADI-BRC",
+        "department": "ENGINEERING",
+        "depot": "ADI",
+        "corridor_ids": [
+          "ADI-BRC",
+          "SEC-KZJ"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-ADI-BRC",
+        "department": "S&T",
+        "depot": "ADI",
+        "corridor_ids": [
+          "ADI-BRC",
+          "SEC-KZJ"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-ADI-BRC",
+        "department": "TRD",
+        "depot": "ADI",
+        "corridor_ids": [
+          "ADI-BRC",
+          "SEC-KZJ"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "ENG-NGP-WR",
+        "department": "ENGINEERING",
+        "depot": "NGP",
+        "corridor_ids": [
+          "NGP-WR",
+          "PNBE-MGS"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-NGP-WR",
+        "department": "S&T",
+        "depot": "NGP",
+        "corridor_ids": [
+          "NGP-WR",
+          "PNBE-MGS"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-NGP-WR",
+        "department": "TRD",
+        "depot": "NGP",
+        "corridor_ids": [
+          "NGP-WR",
+          "PNBE-MGS"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      },
+      {
+        "pool_id": "ENG-BPL-ET",
+        "department": "ENGINEERING",
+        "depot": "BPL",
+        "corridor_ids": [
+          "BPL-ET",
+          "LKO-CNB"
+        ],
+        "gangs": 3,
+        "gang_size": 6
+      },
+      {
+        "pool_id": "SNT-BPL-ET",
+        "department": "S&T",
+        "depot": "BPL",
+        "corridor_ids": [
+          "BPL-ET",
+          "LKO-CNB"
+        ],
+        "gangs": 3,
+        "gang_size": 2
+      },
+      {
+        "pool_id": "TRD-BPL-ET",
+        "department": "TRD",
+        "depot": "BPL",
+        "corridor_ids": [
+          "BPL-ET",
+          "LKO-CNB"
+        ],
+        "gangs": 2,
+        "gang_size": 3
+      }
+    ],
+    "machines": [
+      {
+        "machine_id": "TW-CSTM-KYN",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-CSTM-KYN",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-CSTM-KYN",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-CSTM-KYN",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "CSTM-KYN",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-NDLS-GZB",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "NDLS-GZB",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-NDLS-GZB",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NDLS-GZB",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-NDLS-GZB",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NDLS-GZB",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-NDLS-GZB",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NDLS-GZB",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-MAS-AJJ",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "MAS-AJJ",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-MAS-AJJ",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "MAS-AJJ",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-MAS-AJJ",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "MAS-AJJ",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-MAS-AJJ",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "MAS-AJJ",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-ADI-BRC",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "ADI-BRC",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-ADI-BRC",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "ADI-BRC",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-ADI-BRC",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "ADI-BRC",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-ADI-BRC",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "ADI-BRC",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-NGP-WR",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "NGP-WR",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-NGP-WR",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NGP-WR",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-NGP-WR",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NGP-WR",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-NGP-WR",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "NGP-WR",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TW-BPL-ET",
+        "machine_type": "TOWER_WAGON",
+        "department": "TRD",
+        "home_corridor_id": "BPL-ET",
+        "buffer_minutes": 30
+      },
+      {
+        "machine_id": "TAMP-BPL-ET",
+        "machine_type": "TAMPING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "BPL-ET",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "BCM-BPL-ET",
+        "machine_type": "BALLAST_CLEANING_MACHINE",
+        "department": "ENGINEERING",
+        "home_corridor_id": "BPL-ET",
+        "buffer_minutes": 60
+      },
+      {
+        "machine_id": "UTV-BPL-ET",
+        "machine_type": "UTV",
+        "department": "ENGINEERING",
+        "home_corridor_id": "BPL-ET",
+        "buffer_minutes": 30
+      }
+    ]
+  }
 }

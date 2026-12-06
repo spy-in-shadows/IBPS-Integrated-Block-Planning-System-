@@ -15,7 +15,15 @@ from typing import List, Dict, Any, Tuple
 
 from app.core.clock import ist_datetime
 from app.domain.location import section_for_km, section_from_location
-from app.domain.models import MaintenanceTask, BlockWindow, TrainMovement, GoodsForecast
+from app.domain.models import (
+    BlockWindow,
+    CrewPool,
+    GoodsForecast,
+    Machine,
+    MaintenanceTask,
+    ResourcePools,
+    TrainMovement,
+)
 from app.domain.enums import (
     Department,
     Severity,
@@ -209,9 +217,13 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     # =============================================================
     # MAINTENANCE TASKS
     # (task_id, department, asset_id, asset_type, corridor, location, defect_type,
-    #  severity, criticality, safety_risk, overdue_days, duration_min, crew, resources,
+    #  severity, criticality, safety_risk, overdue_days, duration_min, crew, machines,
     #  ready-from day, complete-by day, traffic_criticality)
     # =============================================================
+    # Machines (P28): ids of the named machines in get_demo_fixture_resources(). Work on
+    # the contact wire, droppers, cantilevers and section insulators needs a tower wagon;
+    # turnout tamping, ballast cleaning, the crane job and the rail renewal (rails carried
+    # on a UTV) need their machine. Hand tools travel with the gang and are not listed.
     # overdue_days obey MAX_DAYS_PAST_DUE (P26a): TASK-ENG-011 (5 -> 3), TASK-ENG-003A
     # (8 -> 3) and TASK-SNT-002 (9 -> 4) were lowered to the most the rule allows; no
     # other field changed.
@@ -221,76 +233,76 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         # ---- KYN-PUN ------------------------------------------------------------
         # Rail fracture under a temporary clamp: first two nights only.
         ("TASK-ENG-001", E, "TRK-KP-127", "RAIL_TRACK", "KYN-PUN", "KM 127/3-127/5", "SEVERE_RAIL_FRACTURE",
-         CRIT, 96, 98, 3, 150, 4, ["WELDING_PLANT", "RAIL_CUTTER"], 0, 1, 90),
+         CRIT, 96, 98, 3, 150, 4, [], 0, 1, 90),
         # Section KM 100-110 (turnout at KM 104/2): Engineering, S&T and TRD all need it.
         # The tamping machine leaves the section after day 5, so night 5 is the only night
         # all three can share.
         ("TASK-ENG-002", E, "TRK-KP-104", "TURNOUT", "KYN-PUN", "KM 104/2", "TURNOUT_SLACK_TAMPING",
-         MAJ, 75, 65, 4, 120, 3, ["TAMPING_UNIT"], 0, 4, 70),
+         MAJ, 75, 65, 4, 120, 3, ["TAMP-KYN-01"], 0, 4, 70),
         ("TASK-SNT-001", S, "SIG-KP-204", "POINT_MACHINE", "KYN-PUN", "KM 104/2", "POINT_MACHINE_CONTACT_WEAR",
-         MAJ, 80, 70, 5, 90, 2, ["TESTING_TOOLKIT"], 2, 6, 70),
+         MAJ, 80, 70, 5, 90, 2, [], 2, 6, 70),
         ("TASK-TRD-001", T, "OHE-KP-304", "OHE_CANTILEVER", "KYN-PUN", "KM 104/2-104/6", "CANTILEVER_STAGGER_ADJUSTMENT",
-         MAJ, 70, 60, 3, 110, 3, ["TOWER_WAGON"], 4, 6, 70),
+         MAJ, 70, 60, 3, 110, 3, ["TW-KYN-01"], 4, 6, 70),
         # Section KM 50-60 (bridge at KM 55): isolator work must finish before the girder
         # work (precedence); S&T bonding on the bridge approach can share either possession.
         ("TASK-TRD-002", T, "OHE-KP-501", "ISOLATOR_SWITCH", "KYN-PUN", "KM 55/1", "ISOLATOR_CONTACT_REFURBISHMENT",
-         MAJ, 78, 75, 3, 100, 3, ["DISCHARGE_RODS"], 0, 6, 65),
+         MAJ, 78, 75, 3, 100, 3, [], 0, 6, 65),
         ("TASK-ENG-004", E, "BRG-KP-502", "STEEL_GIRDER_BRIDGE", "KYN-PUN", "KM 55/2", "BRIDGE_GIRDER_RIVET_TIGHTENING",
-         MAJ, 82, 80, 4, 120, 4, ["PNEUMATIC_RIVETER"], 0, 6, 65),
+         MAJ, 82, 80, 4, 120, 4, [], 0, 6, 65),
         ("TASK-SNT-006", S, "SIG-KP-506", "TRACK_CIRCUIT", "KYN-PUN", "KM 55/6", "RAIL_BOND_CORROSION",
-         MIN, 55, 50, 2, 60, 2, ["BONDING_KIT"], 3, 6, 60),
+         MIN, 55, 50, 2, 60, 2, [], 3, 6, 60),
         # Section KM 60-70: a crane may not work while the OHE is charged for testing.
         ("TASK-ENG-HEAVY-009", E, "TRK-KP-990", "RAIL_CRANE", "KYN-PUN", "KM 60/0", "HEAVY_RAIL_CRANE_TURNOUT_INSERTION",
-         MAJ, 76, 70, 2, 180, 5, ["BREAKDOWN_CRANE"], 1, 6, 60),
+         MAJ, 76, 70, 2, 180, 5, ["CRANE-KYN-01"], 1, 6, 60),
         ("TASK-TRD-INCOMP-009", T, "OHE-KP-991", "OHE_LIVE_TEST", "KYN-PUN", "KM 60/0", "OHE_25KV_CHARGING_SAFETY_TEST",
-         MAJ, 74, 72, 2, 90, 3, ["TEST_VAN"], 1, 6, 60),
+         MAJ, 74, 72, 2, 90, 3, [], 1, 6, 60),
         # Other KYN-PUN work, each in its own section.
         ("TASK-ENG-006", E, "TRK-KP-088", "CURVE_TRACK", "KYN-PUN", "KM 88/0", "CURVE_WEAR_RAIL_LUBRICATION",
-         ROUT, 30, 25, 0, 50, 2, ["LUBRICATOR_CART"], 0, 6, 40),
+         ROUT, 30, 25, 0, 50, 2, [], 0, 6, 40),
         ("TASK-SNT-004", S, "SIG-KP-315", "TRACK_CIRCUIT", "KYN-PUN", "KM 92/4", "RELAY_CONTACT_RESISTANCE_CHECK",
-         MIN, 50, 45, 1, 60, 2, ["MULTIMETER"], 0, 6, 55),
+         MIN, 50, 45, 1, 60, 2, [], 0, 6, 55),
         ("TASK-TRD-005", T, "OHE-KP-420", "TENSION_BALANCER", "KYN-PUN", "KM 76/1", "AUTO_TENSIONING_PULLEY_CLEANING",
-         ROUT, 38, 30, 0, 55, 2, ["GREASING_KIT"], 0, 6, 45),
+         ROUT, 38, 30, 0, 55, 2, [], 0, 6, 45),
         ("TASK-ENG-011", E, "TRK-KP-142", "RAIL_WELD", "KYN-PUN", "KM 142/6", "USFD_DEFECTIVE_WELD",
-         CRIT, 88, 90, 3, 120, 4, ["WELDING_PLANT"], 0, 3, 85),
+         CRIT, 88, 90, 3, 120, 4, [], 0, 3, 85),
         ("TASK-SNT-010", S, "SIG-KP-163", "SIGNAL_ASPECT", "KYN-PUN", "KM 163/2", "LED_SIGNAL_LAMP_LUX_DROP",
-         MIN, 45, 40, 1, 45, 2, ["OPTICAL_LUXMETER"], 0, 6, 60),
+         MIN, 45, 40, 1, 45, 2, [], 0, 6, 60),
         ("TASK-SNT-011", S, "SIG-KP-131", "TRACK_CIRCUIT", "KYN-PUN", "KM 131/4", "TRACK_CIRCUIT_INTERMITTENT_FAILURE",
-         CRIT, 88, 90, 3, 90, 2, ["TRACK_CIRCUIT_TESTER"], 0, 3, 80),
+         CRIT, 88, 90, 3, 90, 2, [], 0, 3, 80),
         ("TASK-TRD-008", T, "OHE-KP-171", "DROPPER_WIRE", "KYN-PUN", "KM 171/0-171/4", "CURRENT_CARRYING_DROPPER_REPLACEMENT",
-         ROUT, 35, 30, 0, 60, 2, ["CRIMPING_TOOL"], 0, 6, 50),
+         ROUT, 35, 30, 0, 60, 2, ["TW-KYN-01"], 0, 6, 50),
         # ---- CSTM-KYN -----------------------------------------------------------
         # Section KM 10-20.
         ("TASK-ENG-003A", E, "TRK-CK-012", "RAIL_TRACK", "CSTM-KYN", "KM 12/0-12/8", "DEEP_SCREENING_BALLAST",
-         CRIT, 90, 88, 3, 180, 6, ["BCM_MACHINE"], 0, 3, 85),
+         CRIT, 90, 88, 3, 180, 6, ["BCM-CSTM-01"], 0, 3, 85),
         ("TASK-SNT-002", S, "SIG-CK-110", "AXLE_COUNTER", "CSTM-KYN", "KM 18/4", "DIGITAL_AXLE_COUNTER_RESET_DRIFT",
-         CRIT, 94, 92, 4, 80, 2, ["DAC_CALIBRATOR"], 0, 2, 90),
+         CRIT, 94, 92, 4, 80, 2, [], 0, 2, 90),
         ("TASK-TRD-003", T, "OHE-CK-405", "INSULATOR", "CSTM-KYN", "KM 16/1", "PORCELAIN_INSULATOR_FLASH_MARK",
-         MAJ, 70, 65, 2, 75, 2, ["LADDER_TROLLEY"], 0, 6, 80),
+         MAJ, 70, 65, 2, 75, 2, [], 0, 6, 80),
         # Routine Engineering work near Kalyan (KM 50-54), where no other department has work.
         ("TASK-ENG-003B", E, "TRK-CK-051", "RAIL_TRACK", "CSTM-KYN", "KM 51/1-51/6", "ROUTINE_SLEEPER_INSPECTION",
-         ROUT, 30, 25, 0, 90, 4, ["STANDARD_TOOLS"], 0, 6, 40),
+         ROUT, 30, 25, 0, 90, 4, [], 0, 6, 40),
         # Section KM 30-40: Engineering, S&T and TRD all need it.
         ("TASK-ENG-007", E, "TRK-CK-032", "EXPANSION_JOINT", "CSTM-KYN", "KM 32/8", "SWITCH_EXPANSION_JOINT_GAP_ADJUSTMENT",
-         MAJ, 74, 70, 3, 90, 3, ["SEJ_TOOLKIT"], 0, 6, 75),
+         MAJ, 74, 70, 3, 90, 3, [], 0, 6, 75),
         ("TASK-SNT-005", S, "SIG-CK-220", "INTEGRATED_POWER_SUPPLY", "CSTM-KYN", "KM 35/0", "IPS_BATTERY_BANK_VOLTAGE_IMBALANCE",
-         MIN, 55, 45, 2, 70, 2, ["BATTERY_TESTER"], 1, 6, 65),
+         MIN, 55, 45, 2, 70, 2, [], 1, 6, 65),
         ("TASK-TRD-006", T, "OHE-CK-334", "SECTION_INSULATOR", "CSTM-KYN", "KM 33/5", "SECTION_INSULATOR_RUNNER_WEAR",
-         MAJ, 72, 68, 2, 80, 2, ["TOWER_WAGON"], 4, 6, 75),
+         MAJ, 72, 68, 2, 80, 2, ["TW-TNA-01"], 4, 6, 75),
         # Section KM 40-50: the narrow-window critical point machine and the rail renewal.
         ("TASK-SNT-009", S, "SIG-CK-412", "POINT_MACHINE", "CSTM-KYN", "KM 41/2", "POINT_MACHINE_MOTOR_BURNT",
-         CRIT, 85, 90, 0, 180, 5, ["SPARE_POINT_MACHINE"], 3, 3, 80),
+         CRIT, 85, 90, 0, 180, 5, [], 3, 3, 80),
         ("TASK-ENG-010", E, "TRK-CK-044", "RAIL_TRACK", "CSTM-KYN", "KM 44/0-44/6", "RAIL_RENEWAL_HEAD_WEAR",
-         MAJ, 82, 76, 6, 210, 6, ["RAIL_THREADER"], 3, 6, 80),
+         MAJ, 82, 76, 6, 210, 6, ["UTV-CSTM-01"], 3, 6, 80),
         # Other CSTM-KYN work.
         ("TASK-TRD-007", T, "OHE-CK-263", "CONTACT_WIRE", "CSTM-KYN", "KM 26/3", "CONTACT_WIRE_WEAR_LIMIT",
-         MAJ, 76, 70, 3, 100, 3, ["TOWER_WAGON"], 0, 6, 80),
+         MAJ, 76, 70, 3, 100, 3, ["TW-TNA-01"], 0, 6, 80),
         ("TASK-SNT-008", S, "SIG-CK-071", "SIGNAL_ASPECT", "CSTM-KYN", "KM 7/1", "LED_SIGNAL_LAMP_LUX_DROP",
-         MIN, 45, 40, 1, 45, 2, ["OPTICAL_LUXMETER"], 0, 6, 70),
+         MIN, 45, 40, 1, 45, 2, [], 0, 6, 70),
         ("TASK-SNT-012", S, "SIG-CK-046", "SIGNAL_CABLE", "CSTM-KYN", "KM 4/6", "SIGNAL_CABLE_INSULATION_FAULT",
-         CRIT, 86, 88, 2, 100, 2, ["CABLE_FAULT_LOCATOR"], 0, 4, 80),
+         CRIT, 86, 88, 2, 100, 2, [], 0, 4, 80),
         ("TASK-ENG-012", E, "TRK-CK-048", "LONG_WELDED_RAIL", "CSTM-KYN", "KM 48/2-48/9", "LWR_DESTRESSING",
-         MIN, 60, 55, 1, 150, 5, ["RAIL_TENSOR"], 0, 6, 60),
+         MIN, 60, 55, 1, 150, 5, [], 0, 6, 60),
     ]
     tasks: List[MaintenanceTask] = []
     for (task_id, dept, asset_id, asset_type, corridor, location, defect, severity, criticality, safety,
@@ -342,7 +354,7 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         overdue_days=0,
         estimated_duration_min=120,
         crew_required=4,
-        resource_requirements=["EMERGENCY_CLAMP_KIT", "THERMIT_WELD_GEAR"],
+        resource_requirements=[],
         earliest_start=base_t,
         deadline=base_t + timedelta(days=1),
         traffic_criticality=95.0,
@@ -354,6 +366,42 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
         task.section_id = section_from_location(task.corridor_id, task.location)
 
     return tasks, block_windows, train_movements, goods_forecast, emergency_task
+
+
+def get_demo_fixture_resources() -> ResourcePools:
+    """Crew pools and named machines of the demo fixture (P28; synthetic data).
+
+    Depots: Engineering has a permanent-way depot per corridor (Thane for CSTM-KYN,
+    Kalyan for KYN-PUN), 3 gangs of 6 each; S&T has one depot at Kalyan for both
+    corridors, 4 gangs of 3; TRD has one OHE depot at Kalyan for both corridors, 3 gangs
+    of 3. A task takes ceil(crew / gang size) whole gangs.
+
+    Machines: a tower wagon on each corridor (TW-TNA-01 stabled at Thane, TW-KYN-01 at
+    Kalyan), a turnout tamping machine and a 140 t breakdown crane at Kalyan, a ballast
+    cleaning machine and a UTV at Thane. Every machine needs a travel/turnaround buffer
+    after each use before its next one: 30 min for the tower wagons and the UTV, 60 min
+    for the heavy track machines.
+
+    The numbers were set from the fixture's crews and windows (P28) before solving with
+    them, not tuned to a result.
+    """
+    E, S, T = Department.ENGINEERING, Department.S_AND_T, Department.TRD
+    return ResourcePools(
+        crew_pools=[
+            CrewPool(pool_id="ENG-TNA", department=E, depot="THANE", corridor_ids=["CSTM-KYN"], gangs=3, gang_size=6),
+            CrewPool(pool_id="ENG-KYN", department=E, depot="KALYAN", corridor_ids=["KYN-PUN"], gangs=3, gang_size=6),
+            CrewPool(pool_id="SNT-KYN", department=S, depot="KALYAN", corridor_ids=["CSTM-KYN", "KYN-PUN"], gangs=4, gang_size=3),
+            CrewPool(pool_id="TRD-KYN", department=T, depot="KALYAN", corridor_ids=["CSTM-KYN", "KYN-PUN"], gangs=3, gang_size=3),
+        ],
+        machines=[
+            Machine(machine_id="TW-TNA-01", machine_type="TOWER_WAGON", department=T, home_corridor_id="CSTM-KYN", buffer_minutes=30),
+            Machine(machine_id="TW-KYN-01", machine_type="TOWER_WAGON", department=T, home_corridor_id="KYN-PUN", buffer_minutes=30),
+            Machine(machine_id="TAMP-KYN-01", machine_type="TAMPING_MACHINE", department=E, home_corridor_id="KYN-PUN", buffer_minutes=60),
+            Machine(machine_id="CRANE-KYN-01", machine_type="BREAKDOWN_CRANE", department=E, home_corridor_id="KYN-PUN", buffer_minutes=60),
+            Machine(machine_id="BCM-CSTM-01", machine_type="BALLAST_CLEANING_MACHINE", department=E, home_corridor_id="CSTM-KYN", buffer_minutes=60),
+            Machine(machine_id="UTV-CSTM-01", machine_type="UTV", department=E, home_corridor_id="CSTM-KYN", buffer_minutes=30),
+        ],
+    )
 
 
 # Overdue days and deadline must agree. A task that is `overdue_days` past its
@@ -428,11 +476,84 @@ _TASK_TYPES: Dict[Department, List[Tuple[str, str, int, int]]] = {
 }
 
 
+TIGHT_N_CORRIDORS = 4  # corridors of a capacity-tight scenario
+
 SYNTHETIC_CORRIDORS = [
     "CSTM-KYN", "KYN-PUN", "NDLS-GZB", "HWH-BWN", "MAS-AJJ",
     "SBC-JTJ", "ADI-BRC", "SEC-KZJ", "NGP-WR", "PNBE-MGS",
     "BPL-ET", "LKO-CNB"
 ]
+
+
+# Crew pools and machines of the synthetic generators (P28). Fixed before the first run
+# with them, not tuned to a result. Consecutive corridors are grouped in pairs
+# (SYNTHETIC_CORRIDORS order); each pair has one depot per department and one machine
+# of each kind, stabled on the pair's first corridor.
+SYNTHETIC_CORRIDORS_PER_DEPOT = 2
+SYNTHETIC_GANGS: Dict[Department, Tuple[int, int]] = {   # (gangs per depot, staff per gang)
+    Department.ENGINEERING: (3, 6),
+    Department.S_AND_T: (3, 2),
+    Department.TRD: (2, 3),
+}
+SYNTHETIC_MACHINES: Dict[str, Tuple[str, Department, int]] = {  # kind -> (id prefix, department, buffer min)
+    "TOWER_WAGON": ("TW", Department.TRD, 30),
+    "TAMPING_MACHINE": ("TAMP", Department.ENGINEERING, 60),
+    "BALLAST_CLEANING_MACHINE": ("BCM", Department.ENGINEERING, 60),
+    "UTV": ("UTV", Department.ENGINEERING, 30),
+}
+# Which task types need which machine (by defect type in _TASK_TYPES); others need none.
+SYNTHETIC_MACHINE_FOR_DEFECT: Dict[str, str] = {
+    "POINT_CROSSING_TAMPING": "TAMPING_MACHINE",
+    "BALLAST_CLEANING": "BALLAST_CLEANING_MACHINE",
+    "RAIL_RENEWAL": "UTV",
+    "CONTACT_WIRE_ADJUSTMENT": "TOWER_WAGON",
+    "BRACKET_INSPECTION": "TOWER_WAGON",
+}
+
+
+def _depot_home(corridor: str, corridors: List[str]) -> str:
+    """First corridor of the pair `corridor` belongs to (where its depot and machines are)."""
+    i = corridors.index(corridor)
+    return corridors[i - i % SYNTHETIC_CORRIDORS_PER_DEPOT]
+
+
+def synthetic_machine_ids(defect_type: str, corridor: str, corridors: List[str]) -> List[str]:
+    """Machines a synthetic task of this defect type on this corridor needs."""
+    kind = SYNTHETIC_MACHINE_FOR_DEFECT.get(defect_type)
+    if kind is None:
+        return []
+    return [f"{SYNTHETIC_MACHINES[kind][0]}-{_depot_home(corridor, corridors)}"]
+
+
+def synthetic_resources(n_corridors: int) -> ResourcePools:
+    """Crew pools and machines for the first n_corridors of SYNTHETIC_CORRIDORS (P28)."""
+    corridors = SYNTHETIC_CORRIDORS[:n_corridors]
+    pools, machines = [], []
+    for g in range(0, len(corridors), SYNTHETIC_CORRIDORS_PER_DEPOT):
+        group = corridors[g:g + SYNTHETIC_CORRIDORS_PER_DEPOT]
+        home = group[0]
+        for dept, (gangs, size) in SYNTHETIC_GANGS.items():
+            code = {Department.ENGINEERING: "ENG", Department.S_AND_T: "SNT", Department.TRD: "TRD"}[dept]
+            pools.append(CrewPool(
+                pool_id=f"{code}-{home}", department=dept, depot=home.split("-")[0],
+                corridor_ids=list(group), gangs=gangs, gang_size=size,
+            ))
+        for kind, (prefix, dept, buffer) in SYNTHETIC_MACHINES.items():
+            machines.append(Machine(
+                machine_id=f"{prefix}-{home}", machine_type=kind, department=dept,
+                home_corridor_id=home, buffer_minutes=buffer,
+            ))
+    return ResourcePools(crew_pools=pools, machines=machines)
+
+
+def generate_full_synthetic_resources() -> ResourcePools:
+    """Crew pools and machines of the 200-task full dataset (all 12 corridors)."""
+    return synthetic_resources(len(SYNTHETIC_CORRIDORS))
+
+
+def generate_tight_scenario_resources() -> ResourcePools:
+    """Crew pools and machines of a capacity-tight scenario (its 4 corridors)."""
+    return synthetic_resources(TIGHT_N_CORRIDORS)
 
 
 def generate_full_synthetic_dataset(seed: int = 42) -> Tuple[List[MaintenanceTask], List[BlockWindow], List[TrainMovement], List[GoodsForecast]]:
@@ -609,7 +730,7 @@ def generate_synthetic_scenario(
             overdue_days=overdue,
             estimated_duration_min=duration,
             crew_required=crew_base,
-            resource_requirements=["STANDARD_TOOLKIT"],
+            resource_requirements=synthetic_machine_ids(defect_type, corr, corridors),
             earliest_start=base_t,
             deadline=deadline,
             traffic_criticality=traffic,
@@ -647,7 +768,7 @@ def generate_tight_scenario(
     """
     # ---------------- Parameters (fixed before the first run) ----------------
     N_DAYS = 7                                   # horizon length in days
-    N_CORRIDORS = 4                              # first 4 of SYNTHETIC_CORRIDORS
+    N_CORRIDORS = TIGHT_N_CORRIDORS              # first 4 of SYNTHETIC_CORRIDORS
     NIGHT_START = (0, 30)                        # night possessions start at 00:30
     NIGHT_LENGTH_CHOICES_H = (2.5, 3.0, 3.5, 4.0, 4.5)  # drawn once per corridor
     NIGHT_CREW_CHOICES = (4, 5, 6)               # crew capacity, drawn once per corridor
@@ -815,7 +936,7 @@ def generate_tight_scenario(
             overdue_days=overdue,
             estimated_duration_min=duration,
             crew_required=crew,
-            resource_requirements=["STANDARD_TOOLKIT"],
+            resource_requirements=synthetic_machine_ids(defect_type, corr, corridors),
             earliest_start=at(ready_day, 0),
             deadline=deadline,
             traffic_criticality=round(rng.uniform(40.0, 95.0), 1),

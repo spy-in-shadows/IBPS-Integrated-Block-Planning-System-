@@ -32,11 +32,17 @@ from app.domain.models import (
     TrainMovement,
     GoodsForecast,
     BlockPlan,
+    ResourcePools,
 )
 from app.core.clock import now_ist
 from app.config import settings
 from app.domain.enums import PlanHorizon
-from app.data.generator import get_demo_fixture_data, generate_full_synthetic_dataset
+from app.data.generator import (
+    generate_full_synthetic_dataset,
+    generate_full_synthetic_resources,
+    get_demo_fixture_data,
+    get_demo_fixture_resources,
+)
 from app.scoring.priority_engine import PriorityEngine
 from app.optimization.baseline import BaselineScheduler
 from app.optimization.horizon import scope_for_horizon
@@ -62,11 +68,12 @@ _INITIAL_PLAN_CACHE: Dict[str, Tuple[BlockPlan, BlockPlan]] = {}
 _INITIAL_PLAN_CACHE_LOCK = threading.Lock()
 
 
-def _initial_plans_key(scope, trains, goods, config, block_timing) -> str:
+def _initial_plans_key(scope, trains, goods, config, block_timing, resources=None) -> str:
     """Fingerprint of everything the initial plans depend on: data, horizon and solver settings."""
     digest = hashlib.sha256()
     for item in (*scope.tasks, *scope.blocks, *trains, *goods):
         digest.update(item.model_dump_json().encode())
+    digest.update((resources.model_dump_json() if resources is not None else "no-resources").encode())
     digest.update(f"{scope.start}|{scope.end}|{block_timing}".encode())
     digest.update((config or settings).model_dump_json().encode())
     return digest.hexdigest()
@@ -115,6 +122,9 @@ class StateService:
         self.blocks: List[BlockWindow] = []
         self.trains: List[TrainMovement] = []
         self.goods: List[GoodsForecast] = []
+        # Department crew pools and named machines shared by all blocks (P28). None = none
+        # (a dataset stored before P28): only each block's own crew limit applies.
+        self.resources: Optional[ResourcePools] = None
         self.emergency_task: Optional[MaintenanceTask] = None
 
         # Adapters
@@ -147,6 +157,7 @@ class StateService:
         state.emergency_task = meta.emergency_task
         state.latest_cleaning_report = meta.cleaning_report
         state.tasks, state.blocks, state.trains, state.goods = stored.tasks, stored.blocks, stored.trains, stored.goods
+        state.resources = stored.resources
         state._wire_dataset()
         for sp in stored.plans:
             state.plans_registry[sp.plan.plan_id] = sp.plan
@@ -186,7 +197,10 @@ class StateService:
     def _persist_dataset(self) -> None:
         """Write the whole workspace: dataset, meta and every registered plan."""
         def write(store: WorkspaceStore) -> None:
-            store.replace_dataset(self.workspace_id, self._meta(), self.tasks, self.blocks, self.trains, self.goods)
+            store.replace_dataset(
+                self.workspace_id, self._meta(), self.tasks, self.blocks, self.trains, self.goods,
+                resources=self.resources,
+            )
             for plan_id, plan in self.plans_registry.items():
                 store.save_plan(self.workspace_id, plan, tasks=self.plan_tasks_registry.get(plan_id, []))
 
@@ -229,6 +243,7 @@ class StateService:
                 self.blocks = b
                 self.trains = tr
                 self.goods = g
+                self.resources = generate_full_synthetic_resources()
                 self.emergency_task = em
             else:
                 t, b, tr, g, em = get_demo_fixture_data()
@@ -236,6 +251,7 @@ class StateService:
                 self.blocks = b
                 self.trains = tr
                 self.goods = g
+                self.resources = get_demo_fixture_resources()
                 self.emergency_task = em
 
             # Score all tasks
@@ -283,7 +299,7 @@ class StateService:
         # keeps a first visit fast. Uploaded data is always solved.
         cache_key = None
         if self.active_dataset_type in _CACHEABLE_DATASETS:
-            cache_key = _initial_plans_key(scope, self.trains, self.goods, config, block_timing)
+            cache_key = _initial_plans_key(scope, self.trains, self.goods, config, block_timing, self.resources)
             cached = _cached_initial_plans(cache_key)
             if cached is not None:
                 baseline, optimized = cached
@@ -294,13 +310,17 @@ class StateService:
         evaluator = MetricsEvaluator(scope.tasks, scope.blocks, self.trains, self.goods)
 
         # 1. Baseline
-        baseline_scheduler = BaselineScheduler(scope.tasks, scope.blocks, self.trains, self.goods)
+        baseline_scheduler = BaselineScheduler(
+            scope.tasks, scope.blocks, self.trains, self.goods, resources=self.resources
+        )
         self.baseline_plan = baseline_scheduler.solve(horizon=PlanHorizon.WEEKLY)
         self.baseline_plan.plan_start, self.baseline_plan.horizon_end = scope.start, scope.end
         evaluator.evaluate_plan(self.baseline_plan)
 
         # 2. Optimized
-        optimizer = BlockPlanOptimizer(scope.tasks, scope.blocks, self.trains, self.goods, config=config)
+        optimizer = BlockPlanOptimizer(
+            scope.tasks, scope.blocks, self.trains, self.goods, config=config, resources=self.resources
+        )
         self.optimized_plan = optimizer.solve(
             horizon=PlanHorizon.WEEKLY, enable_objective=True, block_timing=block_timing
         )
@@ -319,8 +339,13 @@ class StateService:
         trains: Optional[List[TrainMovement]] = None,
         goods: Optional[List[GoodsForecast]] = None,
         report: Optional[Dict[str, Any]] = None,
+        resources: Optional[ResourcePools] = None,
     ) -> None:
-        """Applies user-uploaded CSV dataset to state, recalculates priority and initial plans."""
+        """Applies user-uploaded CSV dataset to state, recalculates priority and initial plans.
+
+        `resources` replaces the crew pools and machines; None keeps the current ones (as
+        for blocks and trains). The caller has checked every task's machines against them.
+        """
         with self._lock:
             self.active_dataset_type = "user_uploaded"
             self.baseline_plan = None
@@ -336,6 +361,8 @@ class StateService:
                 self.trains = trains
             if goods is not None:
                 self.goods = goods
+            if resources is not None:
+                self.resources = resources
 
             # Score all tasks
             self.priority_engine.score_all(self.tasks)

@@ -101,9 +101,12 @@ from app.data.generator import (
     demand_capacity_ratio,
     generate_synthetic_scenario,
     generate_tight_scenario,
+    generate_tight_scenario_resources,
     get_demo_fixture_data,
+    get_demo_fixture_resources,
+    synthetic_resources,
 )
-from app.domain.models import BlockPlan, PlanMetrics
+from app.domain.models import BlockPlan, PlanMetrics, ResourcePools
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler, trim_possessions
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -298,10 +301,10 @@ def _priority_points(scored, plan: BlockPlan, config: AppConfig) -> int:
 
 def _optimiser_run(
     scored, blocks, trains, goods, evaluator, config: AppConfig, slack_pct: float,
-    work_floor: str = WORK_FLOOR_NONE,
+    work_floor: str = WORK_FLOOR_NONE, resources: Optional[ResourcePools] = None,
 ) -> Dict[str, Any]:
     started = time.perf_counter()
-    plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve(
+    plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config, resources=resources).solve(
         objective_retention_ratio=retention_ratio_for_slack(slack_pct),
         work_floor=work_floor,
     )
@@ -322,6 +325,7 @@ SOLVED = ("OPTIMAL", "FEASIBLE")
 
 def run_scenario(
     tasks, blocks, trains, goods, config: AppConfig, slacks: Sequence[float] = (0.0,), same_work: bool = True,
+    resources: Optional[ResourcePools] = None,
 ) -> Dict[str, Any]:
     """Run the three baselines and the optimiser on one scenario and return their KPIs.
 
@@ -329,7 +333,8 @@ def run_scenario(
     "strongest_baseline" names which baseline that was. "optimiser" is IBPS at 0 % work
     slack (the default); "ibps_slack" holds IBPS at every level in `slacks` (0 included).
     "ibps_same_work" (when `same_work`) is IBPS in same-work mode, with its changes against
-    the strongest baseline under "same_work_change".
+    the strongest baseline under "same_work_change". `resources` (crew pools and machines,
+    P28) bind the baselines and IBPS alike.
     """
     scored = [t.model_copy(deep=True) for t in tasks]
     PriorityEngine(weights=config.priority_weights, thresholds=config.priority_thresholds).score_all(scored)
@@ -338,7 +343,9 @@ def run_scenario(
     baselines: Dict[str, Dict[str, Any]] = {}
     for strategy in BASELINE_STRATEGIES:
         started = time.perf_counter()
-        plan: BlockPlan = BaselineScheduler(scored, blocks, trains, goods, strategy=strategy).solve()
+        plan: BlockPlan = BaselineScheduler(
+            scored, blocks, trains, goods, strategy=strategy, resources=resources
+        ).solve()
         elapsed = time.perf_counter() - started
         m = evaluator.evaluate_plan(plan)
         baselines[strategy] = {
@@ -349,7 +356,9 @@ def run_scenario(
         }
 
     by_slack = {
-        slack_key(slack): _optimiser_run(scored, blocks, trains, goods, evaluator, config, slack)
+        slack_key(slack): _optimiser_run(
+            scored, blocks, trains, goods, evaluator, config, slack, resources=resources
+        )
         for slack in normalise_slacks(slacks)
     }
     default_run = by_slack[slack_key(0.0)]
@@ -372,7 +381,9 @@ def run_scenario(
         "ibps_slack": by_slack,
     }
     if same_work:
-        run = _optimiser_run(scored, blocks, trains, goods, evaluator, config, 0.0, WORK_FLOOR_BEST_BASELINE)
+        run = _optimiser_run(
+            scored, blocks, trains, goods, evaluator, config, 0.0, WORK_FLOOR_BEST_BASELINE, resources=resources
+        )
         result["ibps_same_work"] = run
         result["same_work_change"] = same_work_change(baselines, best, run)
     return result
@@ -446,7 +457,9 @@ def run_benchmark(
             "index": i,
             "seed": scenario_seed,
             **scenario_shape(data[0], data[1]),
-            **run_scenario(*data, config=config, slacks=slacks),
+            **run_scenario(
+                *data, config=config, slacks=slacks, resources=scenario_resources(family, n_corridors)
+            ),
         }
         per_scenario.append(result)
         if progress:
@@ -467,7 +480,10 @@ def run_benchmark(
     fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, _emergency = get_demo_fixture_data()
     illustrative = {
         "name": "demo fixture (app.data.generator.get_demo_fixture_data)",
-        **run_scenario(fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, config=config),
+        **run_scenario(
+            fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, config=config,
+            resources=get_demo_fixture_resources(),
+        ),
     }
 
     statuses = Counter(s["optimiser"]["solver_status"] for s in per_scenario)
@@ -490,6 +506,7 @@ def run_benchmark(
             "time_limit_seconds_per_pass": time_limit_seconds,
             "deterministic_time_budget_per_pass": deterministic_budget,
             "work_slack_pct": list(slacks),
+            "resources": scenario_resources(family, n_corridors or DEFAULT_CORRIDORS).model_dump(mode="json"),
             "interval": "95% interval = 2.5th to 97.5th percentile across scenarios (linear interpolation)",
             "ortools_version": _ortools_version(),
             "python_version": platform.python_version(),
@@ -551,7 +568,9 @@ def pass_stop(optimal: bool, deterministic_time: Optional[float], budget: Option
     return "time limit"
 
 
-def run_flexible_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Dict[str, Any]:
+def run_flexible_scenario(
+    tasks, blocks, trains, goods, config: AppConfig, resources: Optional[ResourcePools] = None,
+) -> Dict[str, Any]:
     """IBPS with flexible block timing against the three baselines with trimmed possessions.
 
     Each baseline places its tasks exactly as in run_scenario; trim_possessions then
@@ -566,7 +585,7 @@ def run_flexible_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Di
     baselines: Dict[str, Dict[str, Any]] = {}
     for strategy in BASELINE_STRATEGIES:
         started = time.perf_counter()
-        whole = BaselineScheduler(scored, blocks, trains, goods, strategy=strategy).solve()
+        whole = BaselineScheduler(scored, blocks, trains, goods, strategy=strategy, resources=resources).solve()
         trimmed = trim_possessions(whole, blocks, trains, config.block_timing)
         elapsed = time.perf_counter() - started
         whole_hours = evaluator.evaluate_plan(whole).total_block_hours
@@ -582,7 +601,7 @@ def run_flexible_scenario(tasks, blocks, trains, goods, config: AppConfig) -> Di
 
     budget = config.solver_settings.deterministic_time_limit
     started = time.perf_counter()
-    plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config).solve(
+    plan: BlockPlan = BlockPlanOptimizer(scored, blocks, trains, goods, config=config, resources=resources).solve(
         objective_retention_ratio=retention_ratio_for_slack(0.0),
     )
     elapsed = time.perf_counter() - started
@@ -693,7 +712,7 @@ def run_flexible_benchmark(
             "index": i,
             "seed": scenario_seed,
             **scenario_shape(data[0], data[1]),
-            **run_flexible_scenario(*data, config=config),
+            **run_flexible_scenario(*data, config=config, resources=scenario_resources(family, n_corridors)),
         }
         per_scenario.append(result)
         if progress:
@@ -709,7 +728,10 @@ def run_flexible_benchmark(
     fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, _emergency = get_demo_fixture_data()
     illustrative = {
         "name": "demo fixture (app.data.generator.get_demo_fixture_data)",
-        **run_flexible_scenario(fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, config=config),
+        **run_flexible_scenario(
+            fixture_tasks, fixture_blocks, fixture_trains, fixture_goods, config=config,
+            resources=get_demo_fixture_resources(),
+        ),
     }
 
     if family == FAMILY_TIGHT:
@@ -738,6 +760,7 @@ def run_flexible_benchmark(
             "time_limit_seconds_per_pass": time_limit_seconds,
             "deterministic_time_budget_per_pass": deterministic_budget,
             "work_slack_pct": [0.0],
+            "resources": scenario_resources(family, n_corridors or DEFAULT_CORRIDORS).model_dump(mode="json"),
             "interval": "95% interval = 2.5th to 97.5th percentile across scenarios (linear interpolation)",
             "ortools_version": _ortools_version(),
             "python_version": platform.python_version(),
@@ -754,6 +777,13 @@ def run_flexible_benchmark(
 
 
 TIGHT_CORRIDORS = 4  # generate_tight_scenario's N_CORRIDORS
+
+
+def scenario_resources(family: str, n_corridors: int = DEFAULT_CORRIDORS) -> ResourcePools:
+    """Crew pools and machines of a family's scenarios (P28; fixed per family and corridor count)."""
+    if family == FAMILY_TIGHT:
+        return generate_tight_scenario_resources()
+    return synthetic_resources(n_corridors)
 
 
 def scenario_data(family: str, seed: int, n_tasks: int = DEFAULT_TASKS, n_corridors: int = DEFAULT_CORRIDORS):
@@ -1174,7 +1204,9 @@ def render_markdown(*results: Dict[str, Any]) -> str:
     add("")
     add(
         "Three greedy first-fit baselines (`backend/app/optimization/baseline.py`) run on every scenario under the same "
-        "hard rules as IBPS (candidate checks, task slots, crew over time, incompatible tasks, precedence): "
+        "hard rules as IBPS (candidate checks, task slots, crew over time, incompatible tasks, precedence, and "
+        "since P28 department crew pools and named machines shared by every block and corridor: a depot's gangs "
+        "and a machine, with its travel/turnaround buffer, are never in two places at once): "
         "**siloed departments** (Engineering, then S&T, then TRD, each by priority), "
         "**global priority-first** (one queue over all departments, highest priority first) and "
         "**department round-robin** (departments take turns placing their next-highest-priority task)."

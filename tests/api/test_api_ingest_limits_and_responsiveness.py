@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.api.routes.ingestion import MAX_UPLOAD_BYTES, MAX_UPLOAD_ROWS, _check_csv_limits
-from app.data.generator import generate_full_synthetic_dataset
+from app.data.generator import generate_full_synthetic_dataset, generate_full_synthetic_resources
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER, workspace_registry
 
@@ -50,10 +50,14 @@ def _models_to_csv(items, exclude=()) -> str:
 @pytest.fixture(scope="module")
 def full_dataset_payload():
     tasks, blocks, trains, _ = generate_full_synthetic_dataset(seed=42)
+    resources = generate_full_synthetic_resources()
     return {
         "tasks_csv": _models_to_csv(tasks, exclude=("priority_score", "risk_score", "priority_band", "score_breakdown")),
         "blocks_csv": _models_to_csv(blocks),
         "trains_csv": _models_to_csv(trains),
+        # P28: the dataset's tasks name its machines, so its pools and machines are uploaded too.
+        "crew_pools_csv": _models_to_csv(resources.crew_pools),
+        "machines_csv": _models_to_csv(resources.machines),
     }
 
 

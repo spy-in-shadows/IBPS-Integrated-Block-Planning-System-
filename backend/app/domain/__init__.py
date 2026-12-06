@@ -27,6 +27,9 @@ from app.domain.models import (
     ReplanTaskChange,
     ReplanDiff,
     SolverDiagnosticReport,
+    CrewPool,
+    Machine,
+    ResourcePools,
 )
 
 __all__ = [
@@ -54,4 +57,7 @@ __all__ = [
     "ReplanTaskChange",
     "ReplanDiff",
     "SolverDiagnosticReport",
+    "CrewPool",
+    "Machine",
+    "ResourcePools",
 ]
