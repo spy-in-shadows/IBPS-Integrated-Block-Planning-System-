@@ -49,6 +49,17 @@ class Direction(str, Enum):
     BIDIRECTIONAL = "BIDIRECTIONAL"
 
 
+class Line(str, Enum):
+    """Line(s) of a double-line corridor a block takes or a task's work is on (P29).
+
+    UP = towards Mumbai on Central Railway, DN = away from it, BOTH = both lines (a full
+    traffic block). See app.domain.lines.
+    """
+    UP = "UP"
+    DN = "DN"
+    BOTH = "BOTH"
+
+
 class TrafficDensity(str, Enum):
     LOW = "LOW"
     MEDIUM = "MEDIUM"

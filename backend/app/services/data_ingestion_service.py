@@ -28,6 +28,7 @@ from app.domain.enums import (
     TaskStatus,
     TrainType,
     Direction,
+    Line,
     TrafficDensity,
 )
 
@@ -71,6 +72,8 @@ class DataIngestionService:
         "location": ["location", "km", "chainage", "yard", "station", "loc"],
         # "section" alone already means the corridor, so the track section needs a longer name.
         "section_id": ["section_id", "track_section", "track section", "km_section", "sub_section", "work_section"],
+        # Line of the work (P29): UP, DN or BOTH; blank = not known (any block).
+        "line": ["line", "track_line", "line_id", "work_line"],
         "defect_type": ["defect_type", "defect", "activity", "work_nature", "fault", "issue"],
         "severity": ["severity", "priority", "criticality_level", "urgency"],
         "criticality": ["criticality", "asset_criticality", "importance", "criticality_score"],
@@ -90,6 +93,8 @@ class DataIngestionService:
         "block_id": ["block_id", "blockid", "block id", "id", "window_id", "slot_id"],
         "corridor_id": ["corridor_id", "corridor", "section", "route"],
         "section_ids": ["section_ids", "section_id", "track_sections", "track_section", "track sections", "km_sections"],
+        # Line the block takes (P29): UP, DN or BOTH; blank = BOTH (corridor-level block).
+        "line": ["line", "track_line", "line_id", "block_line"],
         "start_time": ["start_time", "start", "from", "window_start", "from_time"],
         "end_time": ["end_time", "end", "to", "window_end", "to_time"],
         "available_capacity": ["available_capacity", "capacity", "slots", "max_tasks", "task_capacity"],
@@ -195,6 +200,15 @@ class DataIngestionService:
         if "MIN" in s or s in ("3", "P3", "MEDIUM"):
             return Severity.MINOR
         return Severity.ROUTINE
+
+    @staticmethod
+    def parse_line(val: Any):
+        """Line from a CSV cell: Line, None for a blank cell, False if not recognised."""
+        raw = str(val or "").strip().upper()
+        if not raw:
+            return None
+        aliases = {"UP": Line.UP, "DN": Line.DN, "DOWN": Line.DN, "BOTH": Line.BOTH, "UP+DN": Line.BOTH, "ALL": Line.BOTH}
+        return aliases.get(raw, False)
 
     @staticmethod
     def parse_list(val: Any) -> List[str]:
@@ -342,9 +356,20 @@ class DataIngestionService:
                                    "with other tasks of unknown location in the same block."
                     })
 
+            task_line = self.parse_line(row_data.get("line"))
+            if task_line is False:
+                task_line = None
+                report.warnings_count += 1
+                report.warnings.append({
+                    "row": row_idx,
+                    "task_id": task_id,
+                    "message": f"Line '{row_data.get('line')}' is not UP, DN or BOTH; the task can use any line's block.",
+                })
+
             task = MaintenanceTask(
                 task_id=task_id,
                 department=dept,
+                line=task_line,
                 asset_id=row_data.get("asset_id") or f"AST-{corridor[:3]}-{row_idx:02d}",
                 asset_type=row_data.get("asset_type") or "RAIL_ASSET",
                 corridor_id=corridor,
@@ -488,10 +513,22 @@ class DataIngestionService:
 
             section_ids = [sec.upper() for sec in self.parse_list(row_data.get("section_ids"))]
 
+            block_line = self.parse_line(row_data.get("line"))
+            if block_line is False or block_line is None:
+                if block_line is False:
+                    report.warnings_count += 1
+                    report.warnings.append({
+                        "row": row_idx,
+                        "block_id": block_id,
+                        "message": f"Line '{row_data.get('line')}' is not UP, DN or BOTH; the block takes BOTH lines.",
+                    })
+                block_line = Line.BOTH
+
             block = BlockWindow(
                 block_id=block_id,
                 corridor_id=corridor,
                 section_ids=section_ids,
+                line=block_line,
                 start_time=start_time,
                 end_time=end_time,
                 available_capacity=avail_cap,

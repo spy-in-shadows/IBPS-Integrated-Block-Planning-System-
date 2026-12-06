@@ -51,8 +51,11 @@ class WorkFloor:
 
 
 def plan_block_hours(plan: BlockPlan, blocks: Mapping[str, object]) -> float:
-    """Block-hours of a baseline plan (each used block possessed for its whole window)."""
-    return sum(blocks[b_id].duration_hours for b_id in plan.blocks_used)
+    """Block-hours of a baseline plan (each used block possessed for its whole window),
+    weighted by the share of the corridor each block takes (app.domain.lines.line_share)."""
+    from app.domain.lines import line_share
+
+    return sum(blocks[b_id].duration_hours * line_share(blocks[b_id].line) for b_id in plan.blocks_used)
 
 
 def best_baseline_work_floor(

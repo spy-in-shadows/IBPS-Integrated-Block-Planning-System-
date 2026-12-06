@@ -5,7 +5,8 @@ A section is a fixed 10 km stretch of a corridor, identified by a string such as
 ``"KYN-PUN:KM100-110"``. Clubbing (several departments sharing one block) only
 counts work in the same section, because work 50 km apart does not share a
 possession, a work site or a protection setup even when it falls in the same
-block window.
+block window. Since P29 the work must also be on compatible lines (app.domain.lines):
+UP-line and DN-line work in one section are not clubbed.
 
 Sections are ``SECTION_LENGTH_KM`` long and start at KM 0, so KM 102 and KM 104
 share a section while KM 55 and KM 60 do not. Because a section is shorter than
@@ -55,11 +56,22 @@ def clubbing_key(section_id: Optional[str]) -> str:
 
 
 def is_clubbed(dept_and_sections: Iterable[tuple]) -> bool:
-    """True if two or more departments work in the same section.
+    """True if two or more departments work in the same section on compatible lines.
 
-    `dept_and_sections` holds (department, section_id) pairs for the tasks in one block.
+    `dept_and_sections` holds (department, section_id) or (department, section_id, line)
+    tuples for the tasks in one block. Work on the UP line and work on the DN line of the
+    same section cannot share a possession, so they do not count as clubbed together; a
+    task on BOTH lines or with no line is compatible with either (app.domain.lines).
     """
-    depts_by_section: dict = {}
-    for dept, section_id in dept_and_sections:
-        depts_by_section.setdefault(clubbing_key(section_id), set()).add(dept)
-    return any(len(depts) >= 2 for depts in depts_by_section.values())
+    from app.domain.lines import line_groups
+
+    by_section: dict = {}
+    for item in dept_and_sections:
+        dept, section_id = item[0], item[1]
+        line = item[2] if len(item) > 2 else None
+        by_section.setdefault(clubbing_key(section_id), []).append((dept, line))
+    return any(
+        len(set(group)) >= 2
+        for items in by_section.values()
+        for group in line_groups(items)
+    )

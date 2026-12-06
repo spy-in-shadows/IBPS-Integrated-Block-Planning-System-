@@ -11,7 +11,7 @@ import pytest
 from app.benchmark import benchmark_config
 from app.config import WORK_FLOOR_BEST_BASELINE
 from app.data.generator import generate_synthetic_scenario, get_demo_fixture_data
-from app.domain.enums import PlanHorizon, SolverStatus, TaskStatus
+from app.domain.enums import Line, PlanHorizon, SolverStatus, TaskStatus
 from app.domain.models import BlockPlan, PlanMetrics, ScheduledTask, is_critical
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.baseline import solve_all_baselines
@@ -93,8 +93,11 @@ def test_floor_is_the_best_baseline_on_each_measure():
     assert floor.min_critical == 2
     assert floor.min_priority_points == 900 + 800 + 700  # 70.04 x 10 rounds to 700, as in the objective
     assert floor.keep_scheduled == ("A",)  # the only critical task every baseline schedules
-    assert floor.best_baseline_block_hours == min(b1.duration_hours, b2.duration_hours)
-    assert floor.baselines["z"][2] == b1.duration_hours + b2.duration_hours
+    # Block-hours are line-weighted (P29): b1 takes both lines, b2 (UP only) half the corridor.
+    assert (b1.line, b2.line) == (Line.BOTH, Line.UP)
+    h1, h2 = b1.duration_hours, b2.duration_hours * 0.5
+    assert floor.best_baseline_block_hours == min(h1, h2)
+    assert floor.baselines["z"][2] == h1 + h2
     assert priority_points(tasks["C"], MULT) == 700
 
 
@@ -105,10 +108,10 @@ def test_same_work_on_the_demo_fixture_meets_the_floors_with_fewer_block_hours()
     tasks, blocks, trains, goods, _ = get_demo_fixture_data()
     MetricsEvaluator(optimizer.tasks, blocks, trains, goods).evaluate_plan(plan)
     assert plan.metrics.total_block_hours < optimizer.last_work_floor.best_baseline_block_hours
-    # Same work, less track: no more block-hours than the default (0% slack) IBPS plan either.
-    default = BlockPlanOptimizer(tasks, blocks, trains, goods, config=benchmark_config(8, 60.0)).solve()
-    MetricsEvaluator(optimizer.tasks, blocks, trains, goods).evaluate_plan(default)
-    assert plan.metrics.total_block_hours <= default.metrics.total_block_hours
+    # Before P29 this test also required no more block-hours than the default (0% slack)
+    # IBPS plan. With the fixture's real KYN-KJT trains the default plan leaves low-value
+    # work unscheduled, so it does less work than the same-work plan and that comparison
+    # no longer compares like with like; it was removed.
 
 
 def test_same_work_matches_the_floors_on_a_synthetic_scenario():

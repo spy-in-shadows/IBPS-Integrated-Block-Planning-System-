@@ -59,20 +59,21 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
     optimized_plan_id: string;
     optimized_metrics: { total_block_hours: number; critical_tasks_completed: number; multi_department_clubbed_blocks_count: number };
   };
-  expect(comparison.optimized_metrics.total_block_hours).toBe(36);
+  expect(comparison.optimized_metrics.total_block_hours).toBe(13.25);
   expect(comparison.optimized_metrics.critical_tasks_completed).toBe(7);
-  expect(comparison.optimized_metrics.multi_department_clubbed_blocks_count).toBe(5);
+  expect(comparison.optimized_metrics.multi_department_clubbed_blocks_count).toBe(3);
   await expect(page.getByText(comparison.optimized_plan_id)).toBeVisible();
   // % KPIs change in percentage points, as in results/benchmark.md (demo fixture row: track
-  // availability 85.81% -> 87.84%, +2.03 pts), against the named best of 3 baselines; a
-  // lower-is-better KPI that falls keeps its minus sign and is coloured as an improvement.
+  // availability 88.85% -> 95.52%, +6.67 pts), against the named best of 3 baselines. Deferred
+  // risk rises on this fixture (IBPS leaves KYN-PUN work rather than stop real trains): a
+  // lower-is-better KPI that rises keeps its plus sign and is coloured as a worsening.
   await expect(page.getByRole('columnheader', { name: 'Best of 3 baselines' })).toBeVisible();
   const availability = page.locator('tr[data-metric="track_availability_pct"]');
-  await expect(availability.getByText('+2.03 pts')).toBeVisible();
-  await expect(availability.getByText('+2.03 pts')).toHaveAttribute('data-tone', 'positive');
+  await expect(availability.getByText('+6.67 pts')).toBeVisible();
+  await expect(availability.getByText('+6.67 pts')).toHaveAttribute('data-tone', 'positive');
   const risk = page.locator('tr[data-metric="deferred_risk_pct"]');
-  await expect(risk.locator('[data-tone]').first()).toHaveText(/^-\d+\.\d{2} pts$/);
-  await expect(risk.locator('[data-tone]').first()).toHaveAttribute('data-tone', 'positive');
+  await expect(risk.locator('[data-tone]').first()).toHaveText(/^\+\d+\.\d{2} pts$/);
+  await expect(risk.locator('[data-tone]').first()).toHaveAttribute('data-tone', 'negative');
 
   // 5. Run an optimisation (baseline + CP-SAT) from the planning page. The profile selector
   // starts on the loaded plan's profile: Fixed Windows (benchmark settings).
@@ -91,18 +92,24 @@ test('load the demo, optimise, approve and export', async ({ page }) => {
     metrics: { total_block_hours: number; track_availability_pct: number; critical_tasks_completed: number };
   };
   // The demo-fixture row of results/benchmark.md, quoted in docs/DEMO_SCRIPT.md:
-  // IBPS schedules 28 tasks in 9 blocks, 36.0 h of possession, 87.84% availability, 7 critical tasks.
-  // TASK-SNT-009 (the critical point machine every greedy baseline misses) is in BLK-CK-NIGHT-04.
+  // IBPS schedules 19 tasks in 7 blocks, 13.2 h of possession (13.25 unrounded), 95.52% availability, 7 critical tasks.
+  // TASK-SNT-009 (the critical point machine every greedy baseline misses) is in BLK-CK-NIGHT-04-UP.
   expect(optimised.solver_status).toBe('OPTIMAL');
-  expect(optimised.scheduled_tasks_count).toBe(28);
-  expect(optimised.blocks_used).toHaveLength(9);
-  expect(optimised.metrics.total_block_hours).toBe(36);
-  expect(optimised.metrics.track_availability_pct).toBeCloseTo(87.84, 2);
+  expect(optimised.scheduled_tasks_count).toBe(19);
+  expect(optimised.blocks_used).toHaveLength(7);
+  expect(optimised.metrics.total_block_hours).toBe(13.25);
+  expect(optimised.metrics.track_availability_pct).toBeCloseTo(95.52, 2);
   expect(optimised.metrics.critical_tasks_completed).toBe(7);
   const blockOf = Object.fromEntries(optimised.scheduled_tasks.map((t) => [t.task_id, t.block_id]));
   // The two examples the walkthrough points at.
-  expect(blockOf['TASK-SNT-009']).toBe('BLK-CK-NIGHT-04');
-  for (const id of ['TASK-ENG-002', 'TASK-SNT-001', 'TASK-TRD-001']) expect(blockOf[id]).toBe('BLK-KP-NIGHT-05');
+  expect(blockOf['TASK-SNT-009']).toBe('BLK-CK-NIGHT-04-UP');
+  expect(blockOf['TASK-ENG-012']).toBe('BLK-CK-NIGHT-04-UP');
+  // Engineering, S&T and TRD at CSTM-KYN KM 30-40 share one DN-line block (which night is a solver tie-break).
+  const dnBlock = blockOf['TASK-ENG-007'];
+  expect(dnBlock).toMatch(/^BLK-CK-NIGHT-0\d-DN$/);
+  for (const id of ['TASK-SNT-005', 'TASK-TRD-006']) expect(blockOf[id]).toBe(dnBlock);
+  // Traffic-aware: the KM 100-110 S&T job and TRD power block need both lines through real trains; left unscheduled.
+  for (const id of ['TASK-SNT-001', 'TASK-TRD-001']) expect(blockOf[id]).toBeUndefined();
 
   const planCard = page.locator('section.panel', { hasText: 'IBPS Optimized Plan' });
   await expect(planCard.getByText(optimised.plan_id)).toBeVisible();

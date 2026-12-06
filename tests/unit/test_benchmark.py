@@ -130,18 +130,21 @@ def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
     result, _, _ = smoke_run
     ill = result["illustrative_scenario"]
     assert ill["tasks"] == 29
-    assert ill["blocks"] == 17
+    assert ill["blocks"] == 38  # per-line blocks (P29)
     assert ill["optimiser"]["solver_status"] == "OPTIMAL"
     assert ill["optimiser"]["block_hours"] <= ill["baseline"]["block_hours"]
-    # The one-week fixture is built so that the comparison shows clubbing and keeping a
-    # narrow-window critical task: at the default 0% work slack IBPS clubs more departments
-    # at the same place than every baseline, and is at least as good as the strongest
-    # baseline on critical tasks, priority fulfilled and deferred maintenance risk.
+    # The one-week fixture shows clubbing and keeping a narrow-window critical task: at the
+    # default 0% work slack IBPS clubs more departments at the same place, on compatible
+    # lines, than every baseline and clears at least the strongest baseline's critical
+    # tasks, with fewer train conflicts. Since P29 the fixture's KYN-PUN trains are the real
+    # KYN-KJT timetable, which runs through every KYN-PUN night block; IBPS then leaves
+    # low-value KYN-PUN work unscheduled rather than disrupt those trains, so it no longer
+    # matches the strongest baseline on priority fulfilled and deferred risk (those two
+    # claims were removed in P29 and are reported, not hidden, in results/benchmark.md).
     assert ill["optimiser"]["clubbed_blocks"] > ill["baselines"]["siloed"]["clubbed_blocks"]
     assert ill["optimiser"]["clubbed_blocks"] > ill["baseline"]["clubbed_blocks"]
     assert ill["optimiser"]["critical_tasks_done"] >= ill["baseline"]["critical_tasks_done"]
-    assert ill["optimiser"]["priority_fulfilled_pct"] >= ill["baseline"]["priority_fulfilled_pct"]
-    assert ill["optimiser"]["deferred_risk_pct"] <= ill["baseline"]["deferred_risk_pct"]
+    assert ill["optimiser"]["train_conflicts"] < min(b["train_conflicts"] for b in ill["baselines"].values())
 
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):
@@ -678,3 +681,30 @@ def test_committed_flexible_section_starts_with_the_headline():
     section = (out / "benchmark.md").read_text().split(f"#### {benchmark.FLEXIBLE_SECTION_TITLE}", 1)[1]
     family = section.split(f"##### {benchmark.family_title(result)}\n\n", 1)[1]
     assert family.startswith(benchmark.flexible_headline(result) + "\n")
+
+
+def test_demo_fixture_train_conflicts_are_recorded_and_rendered():
+    """P29: every plan records its train conflicts (trains running through a used possession
+    on their line); the demo-fixture paragraphs print them from the JSON."""
+    root = benchmark.DEFAULT_OUTPUT_DIR
+    data = json.loads((root / "benchmark.json").read_text(encoding="utf-8"))
+    ill = data["illustrative_scenario"]
+    values = [ill["baselines"][n]["train_conflicts"] for n in BASELINES] + [ill["optimiser"]["train_conflicts"]]
+    assert all(isinstance(v, int) and v >= 0 for v in values)
+    sentence = benchmark.train_conflicts_sentence(ill["baselines"], ill["optimiser"])
+    assert sentence.startswith("Train conflicts") and f"IBPS {ill['optimiser']['train_conflicts']}." in sentence
+    assert sentence in (root / "benchmark.md").read_text(encoding="utf-8")
+    # Results written before P29 have no such field and print nothing.
+    assert benchmark.train_conflicts_sentence({}, {"tasks_scheduled": 1}) == ""
+
+
+def test_shared_section_share_counts_only_compatible_lines():
+    from app.domain.enums import Department, Line
+
+    def task(dept, section, line):
+        return type("T", (), {"department": dept, "section_id": section, "line": line})()
+
+    eng, snt = Department.ENGINEERING, Department.S_AND_T
+    assert benchmark.shared_section_share([task(eng, "S1", Line.UP), task(snt, "S1", Line.DN)]) == 0.0
+    assert benchmark.shared_section_share([task(eng, "S1", Line.UP), task(snt, "S1", Line.BOTH)]) == 1.0
+    assert benchmark.shared_section_share([task(eng, "S1", None), task(snt, "S1", None), task(eng, "S2", None)]) == 2 / 3

@@ -201,11 +201,11 @@
     {
       "block_id": "BLK-KP-DAY-PEAK",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-01T11:00:00",
-      "end_time": "2026-09-01T13:30:00",
+      "start_time": "2026-09-02T11:00:00",
+      "end_time": "2026-09-02T13:30:00",
       "duration_minutes": 150,
       "feasible": false,
-      "reasons": ["TRAIN_CONFLICT: Premium train TRN-VB-22225 (VANDE_BHARAT) operating 11:30-12:15"]
+      "reasons": ["LINE_MISMATCH: Task work is on line UP, block 'BLK-KP-DAY-PEAK' takes line DN"]
     }
   ],
   "precedence_tasks_details": [],
@@ -220,6 +220,7 @@
   }
 }
 ```
+Rejection reasons include `TRAIN_CONFLICT` (a premium train on the block's line runs through it) and, since P29, `LINE_MISMATCH` (the block does not take the line of the task's work). Each evaluation also carries the block's `line` (`UP`, `DN` or `BOTH`).
 - **Error Response (`404 Not Found`):**
 ```json
 {

@@ -44,7 +44,7 @@ To ensure complete architectural integrity and honesty during Smart India Hackat
   - `COA` (Control Office Application)
 - **Safety & Operational Rules:**
   - Power block de-energization must precede track work under live OHE.
-  - Premium train movements (e.g. Vande Bharat / Rajdhani) forbid disruptive heavy track possessions.
+  - Premium train movements (e.g. Vande Bharat / Rajdhani) forbid disruptive heavy track possessions on their line (P29: blocks are per line, UP, DN or BOTH).
   - Mutually conflicting spatial work on the same kilometer cannot execute concurrently.
   - Human-in-the-Loop decision support rule: Final execution and block grant authority always remains with authorized railway Section Controllers / Block Planners.
 

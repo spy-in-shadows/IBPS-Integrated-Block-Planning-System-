@@ -55,6 +55,7 @@ from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
 from app.optimization.block_timing import Placed
 from app.optimization.candidate_model import CandidateModel
 from app.optimization.resources import ResourceIndex, ResourceTimeline, abs_minute, earliest_feasible_start
+from app.domain.lines import line_share
 from app.optimization.traffic_gaps import (
     Interval,
     build_block_slot_grid,
@@ -275,7 +276,9 @@ class BaselineScheduler:
             completed_priority_score=0.0,
             priority_score_completion_pct=0.0,
             blocks_used_count=len(blocks_used),
-            total_block_hours=sum(block_map[b_id].duration_hours for b_id in blocks_used),
+            total_block_hours=sum(
+                block_map[b_id].duration_hours * line_share(block_map[b_id].line) for b_id in blocks_used
+            ),
             train_conflicts_count=0,
             total_train_disruption_penalty=0.0,
             average_block_utilization_pct=0.0,

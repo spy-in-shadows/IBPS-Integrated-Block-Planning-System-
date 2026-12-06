@@ -53,8 +53,8 @@ flowchart TD
     end
 
     subgraph data["Data and persistence"]
-        domain["domain/models.py, enums.py, location.py"]
-        gen["data/generator.py, loader.py<br/>adapters/synthetic.py"]
+        domain["domain/models.py, enums.py, location.py, lines.py"]
+        gen["data/generator.py, loader.py, sections.py<br/>adapters/synthetic.py"]
         store["db/store.py WorkspaceStore<br/>db/models.py, migrations/"]
         users["auth/users.py, security.py"]
     end
@@ -118,8 +118,18 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
   for the greedy baselines, planner moves and reported task times, clash checks and the
   "unscheduled because of a pool or machine" diagnostics. The optimiser states the same rules
   as one cumulative per pool and one no-overlap per machine.
+- `backend/app/domain/lines.py`: lines of a double-line corridor (P29). A block takes the UP
+  line, the DN line or BOTH; a train conflicts only with blocks on its line or BOTH; a block
+  covers a task when it takes the task's line; only work on compatible lines shares a
+  possession (clubbing); a single-line block takes half the corridor (`line_share`, used by
+  block-hours, track availability and the optimiser's possession terms).
+- `backend/app/data/sections.py`: real railway sections with a public timetable
+  (`data/sections/<section>.json`, built by `tools/sections/`): validation, train paths as
+  `TrainMovement`s for a planning week, and the power-block rule (TRD work takes BOTH lines
+  where the section's OHE is common). The demo fixture's KYN-PUN trains come from
+  `data/sections/KYN-KJT.json`.
 - `backend/app/optimization/candidate_model.py`: which task can go in which block (corridor,
-  section, department, duration, time window, premium-train conflicts).
+  line, section, department, duration, time window, premium-train conflicts on the block's line).
 - `backend/app/optimization/optimizer.py`: OR-Tools CP-SAT model. Pass 1 maximises the
   weighted objective; pass 2 minimises possession hours while keeping most of pass 1.
 - `backend/app/optimization/work_floor.py`: same-work mode (`work_floor="best_baseline"`):

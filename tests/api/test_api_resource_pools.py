@@ -111,17 +111,20 @@ def _upload_two_wagon_dataset(client: TestClient) -> dict:
 def test_one_tower_wagon_serves_one_of_two_overlapping_blocks_and_moves_respect_it():
     client = _client()
     plan = _upload_two_wagon_dataset(client)
-    assert [st["task_id"] for st in plan["scheduled_tasks"]] == ["RP-KP"]
-    assert plan["unscheduled_tasks"] == ["RP-CK"]
+    # The upload keeps the workspace's trains: KYN-PUN carries the real KYN-KJT timetable
+    # (P29), whose trains run through RP-B-KP, and CSTM-KYN has none at that hour, so the
+    # wagon goes to the CSTM-KYN job.
+    assert [st["task_id"] for st in plan["scheduled_tasks"]] == ["RP-CK"]
+    assert plan["unscheduled_tasks"] == ["RP-KP"]
     # Diagnostics name the machine and the task holding it.
     diag = client.get("/api/plans/diagnostics").json()
-    reasons = diag["unscheduled_tasks_diagnostics"]["RP-CK"]
-    assert any("MACHINE_CLASH" in r and "TW-X" in r and "RP-KP" in r for r in reasons), reasons
+    reasons = diag["unscheduled_tasks_diagnostics"]["RP-KP"]
+    assert any("MACHINE_CLASH" in r and "TW-X" in r and "RP-CK" in r for r in reasons), reasons
     # A planner cannot move the other job into the same night: the wagon is busy.
-    res = client.post(f"/api/plans/{plan['plan_id']}/move", json={"task_id": "RP-CK", "new_block_id": "RP-B-CK"})
+    res = client.post(f"/api/plans/{plan['plan_id']}/move", json={"task_id": "RP-KP", "new_block_id": "RP-B-KP"})
     assert res.status_code == 422
     reasons = res.json()["error"]["reasons"]
-    assert any(r.startswith("RESOURCE_CLASH") and "TW-X" in r and "RP-KP" in r for r in reasons), reasons
+    assert any(r.startswith("RESOURCE_CLASH") and "TW-X" in r and "RP-CK" in r for r in reasons), reasons
 
 
 def test_uploaded_machines_survive_a_restart():

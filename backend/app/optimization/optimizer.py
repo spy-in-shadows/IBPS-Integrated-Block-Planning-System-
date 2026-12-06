@@ -33,6 +33,7 @@ from app.domain.models import (
 )
 from app.domain.enums import (
     Department,
+    Line,
     TaskStatus,
     SolverStatus,
     PlanHorizon,
@@ -51,6 +52,7 @@ from app.config import (
     settings,
     solve_time_cap_seconds,
 )
+from app.domain.lines import line_groups, line_share, train_hits_block
 from app.domain.location import clubbing_key
 from app.optimization.baseline import solve_all_baselines
 from app.optimization.candidate_model import CandidateModel
@@ -188,7 +190,7 @@ class BlockPlanOptimizer:
         """Calculates total disruption penalty if block is activated."""
         penalty = 0.0
         for trn in self.trains:
-            if trn.corridor_id == block.corridor_id:
+            if train_hits_block(trn, block):
                 if max(block.start_time, trn.start_time) < min(block.end_time, trn.end_time):
                     penalty += trn.disruption_penalty
         return penalty
@@ -759,34 +761,51 @@ class BlockPlanOptimizer:
         # Clubbing only counts departments working at the same place: within one block,
         # tasks are grouped by section_id, and each group earns one bonus per department
         # beyond the first (extra = departments present - 1 if any are present, else 0).
-        # Two tasks in one block but different sections earn nothing.
+        # Two tasks in one block but different sections earn nothing. Since P29 the work
+        # must also be on compatible lines (app.domain.lines.line_groups): if a section has
+        # UP-line and DN-line work, each line forms its own group (with any BOTH-line work)
+        # and the section earns the larger of the groups' bonuses. Without line data there
+        # is one group per section, as before.
         extra_depts_list = []
         for b_id, block in self.block_map.items():
-            groups: Dict[str, Dict[Department, List[cp_model.IntVar]]] = {}
+            sections: Dict[str, List[Tuple[str, Any]]] = {}
             for t_id, var in x_by_block[b_id]:
                 task = self.task_map[t_id]
-                groups.setdefault(clubbing_key(task.section_id), {}).setdefault(task.department, []).append(var)
+                sections.setdefault(clubbing_key(task.section_id), []).append(((t_id, var), task.line))
 
-            for group_idx, (section_key, by_dept) in enumerate(sorted(groups.items())):
-                if len(by_dept) < 2:
-                    continue
-                dept_vars = []
-                for dept in [Department.ENGINEERING, Department.S_AND_T, Department.TRD]:
-                    dept_tasks = by_dept.get(dept)
-                    if not dept_tasks:
+            group_idx = 0
+            for section_key, items in sorted(sections.items(), key=lambda kv: kv[0]):
+                section_extras = []
+                for group in line_groups(items):
+                    by_dept: Dict[Department, List[cp_model.IntVar]] = {}
+                    for t_id, var in group:
+                        by_dept.setdefault(self.task_map[t_id].department, []).append(var)
+                    if len(by_dept) < 2:
                         continue
-                    d_act = model.NewBoolVar(f"dept_{dept.value}_{b_id}_s{group_idx}")
-                    for dt in dept_tasks:
-                        model.Add(d_act >= dt)
-                    model.Add(d_act <= sum(dept_tasks))
-                    dept_vars.append(d_act)
-                any_dept = model.NewBoolVar(f"section_active_{b_id}_s{group_idx}")
-                for d_act in dept_vars:
-                    model.Add(any_dept >= d_act)
-                model.Add(any_dept <= sum(dept_vars))
-                extra_dept_var = model.NewIntVar(0, len(dept_vars) - 1, f"extra_depts_{b_id}_s{group_idx}")
-                model.Add(extra_dept_var == sum(dept_vars) - any_dept)
-                extra_depts_list.append((b_id, extra_dept_var))
+                    dept_vars = []
+                    for dept in [Department.ENGINEERING, Department.S_AND_T, Department.TRD]:
+                        dept_tasks = by_dept.get(dept)
+                        if not dept_tasks:
+                            continue
+                        d_act = model.NewBoolVar(f"dept_{dept.value}_{b_id}_s{group_idx}")
+                        for dt in dept_tasks:
+                            model.Add(d_act >= dt)
+                        model.Add(d_act <= sum(dept_tasks))
+                        dept_vars.append(d_act)
+                    any_dept = model.NewBoolVar(f"section_active_{b_id}_s{group_idx}")
+                    for d_act in dept_vars:
+                        model.Add(any_dept >= d_act)
+                    model.Add(any_dept <= sum(dept_vars))
+                    extra_dept_var = model.NewIntVar(0, len(dept_vars) - 1, f"extra_depts_{b_id}_s{group_idx}")
+                    model.Add(extra_dept_var == sum(dept_vars) - any_dept)
+                    section_extras.append(extra_dept_var)
+                    group_idx += 1
+                if len(section_extras) == 1:
+                    extra_depts_list.append((b_id, section_extras[0]))
+                elif section_extras:
+                    best = model.NewIntVar(0, 2, f"extra_depts_{b_id}_best_s{group_idx}")
+                    model.AddMaxEquality(best, section_extras)
+                    extra_depts_list.append((b_id, best))
 
         # -------------------------------------------------------------
         # 3b. INTERVAL-DEPENDENT COSTS (block hours, train disruption, goods traffic)
@@ -804,13 +823,25 @@ class BlockPlanOptimizer:
         # Largest total the three penalty terms can reach (all coefficients, each at its
         # maximum). Same-work pass 2 uses it to bound the objective's range.
         penalty_span = 0
+        # Possession is weighted by the share of the corridor a block takes (P29,
+        # app.domain.lines.line_share): one line = half the hourly cost of a BOTH block.
+        # Pass 2 minimises possession minutes in integer line units (BOTH = 2, one
+        # line = 1) when the model mixes BOTH and single-line blocks; otherwise every
+        # block counts 1, exactly as before line data existed.
+        mixed_lines = len({line_share(b.line) for b in self.blocks}) > 1
+
+        def line_units(block: BlockWindow) -> int:
+            return 2 if mixed_lines and block.line == Line.BOTH else 1
+
         if flexible:
-            per_slot_hour_cost = int(round(obj_weights.block_usage_penalty_per_hour * slot_min / 60.0))
-            for b_id in self.block_map:
+            for b_id, block in self.block_map.items():
                 grid = grids[b_id]
                 if not active[b_id]:
                     continue
-                block_minutes_terms.append(blk_len[b_id] * slot_min)
+                per_slot_hour_cost = int(round(
+                    obj_weights.block_usage_penalty_per_hour * slot_min / 60.0 * line_share(block.line)
+                ))
+                block_minutes_terms.append(blk_len[b_id] * (slot_min * line_units(block)))
                 block_hours_terms.append(blk_len[b_id] * per_slot_hour_cost)
                 penalty_span += grid.max_gap_slots * per_slot_hour_cost
                 for trn_idx, trn_slots in grid.train_slots.items():
@@ -834,8 +865,10 @@ class BlockPlanOptimizer:
         else:
             for b_id, block in self.block_map.items():
                 used = block_used[b_id]
-                block_minutes_terms.append(used * int(round(block.duration_minutes)))
-                hour_cost = int(round(block.duration_hours * obj_weights.block_usage_penalty_per_hour))
+                block_minutes_terms.append(used * (int(round(block.duration_minutes)) * line_units(block)))
+                hour_cost = int(round(
+                    block.duration_hours * obj_weights.block_usage_penalty_per_hour * line_share(block.line)
+                ))
                 block_hours_terms.append(used * hour_cost)
                 penalty_span += abs(hour_cost)
                 disruption = self._compute_block_train_disruption(block)
@@ -1063,7 +1096,9 @@ class BlockPlanOptimizer:
             obj_breakdown["primary_pass_objective_value"] = float(primary_best)
             if floor is None:
                 obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
-            obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0
+            # Line units: with mixed lines a BOTH block counts 2 per minute and a
+            # single-line block 1, i.e. twice the line-weighted block-hours.
+            obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0 / (2 if mixed_lines else 1)
             obj_breakdown["primary_pass_wall_time_seconds"] = primary_wall_time
             obj_breakdown["primary_pass_gap_pct"] = optimality_gap_pct if optimality_gap_pct is not None else 0.0
 
@@ -1276,7 +1311,8 @@ class BlockPlanOptimizer:
             priority_score_completion_pct=0.0,
             blocks_used_count=len(blocks_used),
             total_block_hours=sum(
-                chosen_windows[b_id].duration_hours if b_id in chosen_windows else self.block_map[b_id].duration_hours
+                (chosen_windows[b_id].duration_hours if b_id in chosen_windows else self.block_map[b_id].duration_hours)
+                * line_share(self.block_map[b_id].line)
                 for b_id in blocks_used
             ),
             train_conflicts_count=0,

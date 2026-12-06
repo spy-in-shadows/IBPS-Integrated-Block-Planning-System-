@@ -3,6 +3,7 @@ Block Service - Querying and Detail Inspection for Corridor Block Windows.
 """
 
 from typing import List, Optional, Dict, Any
+from app.domain.lines import train_hits_block
 from app.domain.location import is_clubbed
 from app.domain.models import BlockWindow, MaintenanceTask, ScheduledTask
 from app.domain.enums import Department
@@ -66,7 +67,10 @@ def _possession(plan: Optional[BlockPlan], block: BlockWindow, used: bool) -> Di
 
 
 def _is_clubbed(b_tasks: List[ScheduledTask], tasks: Dict[str, MaintenanceTask]) -> bool:
-    return is_clubbed((tasks[st.task_id].department, tasks[st.task_id].section_id) for st in b_tasks if st.task_id in tasks)
+    return is_clubbed(
+        (tasks[st.task_id].department, tasks[st.task_id].section_id, tasks[st.task_id].line)
+        for st in b_tasks if st.task_id in tasks
+    )
 
 
 class BlockService:
@@ -112,7 +116,7 @@ class BlockService:
             # Train disruption cost
             train_cost = 0.0
             for trn in trains:
-                if trn.corridor_id == block.corridor_id:
+                if train_hits_block(trn, block):
                     if max(block.start_time, trn.start_time) < min(block.end_time, trn.end_time):
                         train_cost += trn.disruption_penalty
 
@@ -132,6 +136,7 @@ class BlockService:
                 permitted_departments=block.permitted_departments,
                 traffic_density=block.traffic_density,
                 section_ids=block.section_ids,
+                line=block.line,
                 used_slots=used_slots,
                 used_crew=used_crew,
                 slot_utilization_pct=round(slot_util, 1),
@@ -172,7 +177,7 @@ class BlockService:
         train_cost = 0.0
         train_impacts = []
         for trn in trains:
-            if trn.corridor_id == block.corridor_id:
+            if train_hits_block(trn, block):
                 if max(block.start_time, trn.start_time) < min(block.end_time, trn.end_time):
                     train_cost += trn.disruption_penalty
                     train_impacts.append(BlockTrainImpactSummary(
@@ -211,6 +216,7 @@ class BlockService:
                     crew_required=t.crew_required,
                     estimated_duration_min=t.estimated_duration_min,
                     section_id=t.section_id,
+                    line=t.line,
                     scheduled_start=st.scheduled_start,
                     scheduled_end=st.scheduled_end,
                     explanation=st.explanation,
@@ -233,6 +239,7 @@ class BlockService:
             permitted_departments=block.permitted_departments,
             traffic_density=block.traffic_density,
             section_ids=block.section_ids,
+            line=block.line,
             used_slots=used_slots,
             used_crew=used_crew,
             slot_utilization_pct=round(slot_util, 1),

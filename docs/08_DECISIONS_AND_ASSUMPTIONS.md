@@ -43,7 +43,7 @@ This file is a living record of architectural decisions, modeling choices, and m
   2. $\sum_i x_{i,j} \cdot \text{crew}_i \le \text{ResourceCapacity}_j, \quad \forall j$.
   3. $\sum_i x_{i,j} \le \text{AvailableSlots}_j, \quad \forall j$.
   4. Precedence: For task $B$ depending on $A$: $\text{is\_scheduled}_B \le \text{is\_scheduled}_A$ and $x_{A, j_A} + x_{B, j_B} \le 1$ for all block pairs where $\text{start}(j_B) < \text{end}(j_A)$.
-  5. Operational Train Conflicts: Hard forbidden blocks pruned during candidate generation for Priority-1 trains (Vande Bharat, Rajdhani).
+  5. Operational Train Conflicts: Hard forbidden blocks pruned during candidate generation for Priority-1 trains (Vande Bharat, Rajdhani) running on the block's line (P29: a block on one line of a double-line corridor only conflicts with trains on that line; a block on BOTH lines with every train).
   6. Department & Safety Permissions: Hard checked in candidate opportunity model.
 - **Soft Objective (Maximization):**
   - $+ 10 \times \sum_{i,j} \text{PriorityScore}_i \cdot x_{i,j}$

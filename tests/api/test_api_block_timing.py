@@ -35,23 +35,29 @@ def _optimize(client, profile):
 def test_balanced_profile_chooses_block_timing_and_saves_hours_vs_fixed_windows(client):
     fixed = _optimize(client, "fixed_windows")
     assert fixed["block_timing"] == "fixed" and fixed["block_windows"] == {}
-    assert fixed["metrics"]["total_block_hours"] == 36.0
+    assert fixed["metrics"]["total_block_hours"] == 13.25
 
     flexible = _optimize(client, "balanced")
     assert flexible["block_timing"] == "flexible"
     assert set(flexible["block_windows"]) == set(flexible["blocks_used"])
-    assert flexible["metrics"]["total_block_hours"] == 20.5
+    assert flexible["metrics"]["total_block_hours"] == 11.5
     assert flexible["metrics"]["total_block_hours"] < fixed["metrics"]["total_block_hours"]
 
-    # README "Flexible block timing vs fixed windows", demo fixture columns: same 28 tasks,
-    # so the same priority score; fixed windows match the benchmark's demo-fixture row.
-    for plan in (fixed, flexible):
-        assert plan["metrics"]["scheduled_tasks_count"] == 28
-        assert plan["metrics"]["critical_tasks_completed"] == 7
-        assert plan["metrics"]["multi_department_clubbed_blocks_count"] == 5
-        assert round(plan["metrics"]["priority_score_completion_pct"], 1) == 98.7
-    assert round(fixed["metrics"]["track_availability_pct"], 2) == 87.84
-    assert round(flexible["metrics"]["track_availability_pct"], 2) == 93.07
+    # README "Flexible block timing vs fixed windows", demo fixture columns (results/block_timing.md).
+    # Since P29 the two plans differ in work: flexible timing fits more KYN-PUN work between
+    # the real trains than whole windows do.
+    expected = {
+        "fixed": (fixed, 19, 3, 69.9, 95.52, 12),
+        "flexible": (flexible, 25, 5, 92.0, 96.11, 9),
+    }
+    for name, (plan, tasks, clubbed, priority, availability, conflicts) in expected.items():
+        m = plan["metrics"]
+        assert m["scheduled_tasks_count"] == tasks, name
+        assert m["critical_tasks_completed"] == 7, name
+        assert m["multi_department_clubbed_blocks_count"] == clubbed, name
+        assert round(m["priority_score_completion_pct"], 1) == priority, name
+        assert round(m["track_availability_pct"], 2) == availability, name
+        assert m["train_conflicts_count"] == conflicts, name
 
     # pure_csp has no objective to size blocks by: whole windows.
     assert _optimize(client, "pure_csp")["block_timing"] == "fixed"
@@ -70,9 +76,12 @@ def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
     unused = [b for b in blocks.values() if b["block_id"] not in plan["blocks_used"]]
     assert all(b["possession_start_time"] is None and b["possession_hours"] == 0.0 for b in unused)
 
-    # The day-2 peak window (11:00-13:30) has a Vande Bharat 11:30-12:15; only 12:15-13:30 is a usable gap.
+    # Traffic gaps are the periods free of premium (priority-1) trains on the block's line.
+    # The KYN-KJT section has no premium train (data/sections/KYN-KJT.json), so the day-2
+    # DN-line window (11:00-13:30) is one gap, though ordinary trains run through it.
     peak = blocks["BLK-KP-DAY-PEAK"]
-    assert peak["traffic_gaps"] == [{"start_time": "2026-09-02T12:15:00+05:30", "end_time": "2026-09-02T13:30:00+05:30"}]
+    assert peak["line"] == "DN"
+    assert peak["traffic_gaps"] == [{"start_time": "2026-09-02T11:00:00+05:30", "end_time": "2026-09-02T13:30:00+05:30"}]
     detail = client.get("/api/blocks/BLK-KP-NIGHT-01").json()["block"]
     assert detail["traffic_gaps"] == blocks["BLK-KP-NIGHT-01"]["traffic_gaps"]
 
@@ -85,14 +94,17 @@ def test_blocks_endpoint_reports_possession_and_traffic_gaps(client):
 
 def test_trains_endpoint_lists_train_paths(client):
     trains = client.get("/api/trains").json()
-    # One week on two corridors: 49 trains on CSTM-KYN and 42 on KYN-PUN, both directions daily.
-    assert len(trains) == 91
+    # One week on two corridors: 49 synthetic trains on CSTM-KYN; on KYN-PUN the real
+    # KYN-KJT timetable, 58 UP and 62 DN paths a day (data/sections/KYN-KJT.json).
+    assert len(trains) == 49 + 7 * (58 + 62)
     assert [t["start_time"] for t in trains] == sorted(t["start_time"] for t in trains)
     kp = client.get("/api/trains", params={"corridor": "kyn-pun"}).json()
-    assert len(kp) == 42 and {t["corridor_id"] for t in kp} == {"KYN-PUN"}
+    assert len(kp) == 7 * (58 + 62) and {t["corridor_id"] for t in kp} == {"KYN-PUN"}
     for day in range(1, 8):
         assert {t["direction"] for t in kp if t["start_time"].startswith(f"2026-09-0{day}")} == {"UP", "DOWN"}
-    assert next(t for t in kp if t["train_id"] == "TRN-VB-22225-D2")["operational_priority"] == 1
+    # A Karjat local (96xxx) and a mail/express, with the section file's priority classes.
+    assert next(t for t in kp if t["train_id"].startswith("961"))["operational_priority"] == 3
+    assert next(t for t in kp if t["train_type"] == "MAIL_EXPRESS")["operational_priority"] == 2
 
 
 def test_reoptimize_keeps_the_plans_block_timing(client):

@@ -12,10 +12,12 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.domain.lines import line_share
+
 from app.core.clock import IST
 from app.config import AppConfig, BlockTimingSettings
 from app.data.generator import generate_full_synthetic_dataset
-from app.domain.enums import Department, Direction, Severity, SolverStatus, TrafficDensity, TrainType
+from app.domain.enums import Line, Department, Direction, Severity, SolverStatus, TrafficDensity, TrainType
 from app.domain.models import BlockWindow, GoodsForecast, MaintenanceTask, TrainMovement
 from app.metrics.evaluator import MetricsEvaluator
 from app.optimization.optimizer import BlockPlanOptimizer
@@ -109,9 +111,10 @@ def test_premium_free_periods_come_from_priority_1_trains_only():
     trains = [_train("VB", 11.5, 12.5, 1), _train("PASS", 12.75, 13.0, 3)]
     free = premium_free_periods(trains, "KYN-PUN", _at(11), _at(14))
     assert free == [(_at(11), _at(11.5)), (_at(12.5), _at(14))]
-    # Per corridor over the corridor's horizon (earliest block start .. latest block end).
+    # Per corridor and block line over the corridor's horizon (earliest block start ..
+    # latest block end); a corridor-level block is on BOTH lines.
     gaps = corridor_traffic_gaps([_block(start_h=11, hours=3)], trains)
-    assert gaps == {"KYN-PUN": free}
+    assert gaps == {("KYN-PUN", Line.BOTH): free}
 
 
 def test_gap_shorter_than_minimum_block_is_not_usable():
@@ -285,8 +288,9 @@ def test_fixture_flexible_blocks_are_shorter_and_save_block_hours(demo_fixture):
     assert shorter and all(w.duration_hours < 4.0 for w in flexible.block_windows.values())
     # Total block-hours drop vs fixed mode, without clearing fewer critical tasks.
     assert flexible.metrics.total_block_hours < fixed.metrics.total_block_hours
-    assert fixed.metrics.total_block_hours == 36.0
-    assert flexible.metrics.total_block_hours == 20.5
+    # Line-weighted block-hours (P29: a single-line block counts half the corridor).
+    assert fixed.metrics.total_block_hours == 13.25
+    assert flexible.metrics.total_block_hours == 11.5
     assert flexible.metrics.critical_tasks_completed >= fixed.metrics.critical_tasks_completed
     assert flexible.metrics.scheduled_tasks_count >= fixed.metrics.scheduled_tasks_count
     # Every task works inside its block's chosen possession.
@@ -299,7 +303,10 @@ def test_evaluator_uses_chosen_windows(demo_fixture):
     args = (demo_fixture["tasks"], demo_fixture["blocks"], demo_fixture["trains"], demo_fixture["goods"])
     plan = BlockPlanOptimizer(*args).solve(block_timing="flexible")
     metrics = MetricsEvaluator(*args).evaluate_plan(plan)
-    assert metrics.total_block_hours == pytest.approx(sum(w.duration_hours for w in plan.block_windows.values()))
+    lines = {b.block_id: b.line for b in demo_fixture["blocks"]}
+    assert metrics.total_block_hours == round(
+        sum(w.duration_hours * line_share(lines[b_id]) for b_id, w in plan.block_windows.items()), 2
+    )
     assert metrics.possession_hours_used == pytest.approx(metrics.total_block_hours)
     for b_id, pct in metrics.time_utilization_pct_by_block.items():
         assert 0.0 < pct <= 100.0

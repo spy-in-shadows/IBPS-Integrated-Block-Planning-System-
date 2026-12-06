@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clock import ISTDatetime
 
-from app.domain.enums import Department, TrafficDensity, TrainType, Direction
+from app.domain.enums import Department, Line, TrafficDensity, TrainType, Direction
 
 
 class BlockTaskAssignmentSummary(BaseModel):
@@ -21,6 +21,7 @@ class BlockTaskAssignmentSummary(BaseModel):
     crew_required: int
     estimated_duration_min: int
     section_id: Optional[str] = None
+    line: Optional[Line] = Field(default=None, description="Line the work is on (UP, DN, BOTH); None = not known")
     scheduled_start: ISTDatetime = Field(..., description="Task start inside the block")
     scheduled_end: ISTDatetime = Field(..., description="Task end inside the block")
     explanation: str
@@ -78,6 +79,7 @@ class BlockItemResponse(BaseModel):
     permitted_departments: List[Department]
     traffic_density: TrafficDensity
     section_ids: List[str] = Field(default_factory=list, description="Track sections the block covers; empty = whole corridor")
+    line: Line = Field(default=Line.BOTH, description="Line the block takes: UP, DN or BOTH (full traffic block)")
     used_slots: int
     used_crew: int = Field(..., description="Peak crew working at the same time in the block")
     slot_utilization_pct: float

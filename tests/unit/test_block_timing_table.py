@@ -49,7 +49,13 @@ def test_committed_table_covers_both_datasets_and_modes_with_repeats(committed):
             assert len(r["repeats"]) == bt.REPEATS
             first = r["repeats"][0]
             assert all(first[k] == r[k] for k in bt.SPREAD_KEYS)
-            assert r["train_conflicts"] == 0
+            # P29: the demo fixture's KYN-PUN night blocks have real KYN-KJT trains in them,
+            # so IBPS plans there have lower-priority train conflicts; fewer than every
+            # trimmed baseline's. The full dataset (synthetic, corridor-level) has none.
+            if runs is committed["runs"]["full_dataset"]:
+                assert r["train_conflicts"] == 0
+            else:
+                assert r["train_conflicts"] < min(b["train_conflicts"] for b in runs["baselines"]["each"].values())
             # Possessions in fixed mode are whole windows; flexible never longer.
             assert r["blocks_shorter_than_4h"] <= r["blocks_used"]
         assert runs["flexible"]["block_hours"] <= runs["fixed"]["block_hours"]
@@ -110,7 +116,7 @@ def test_committed_demo_fixture_columns_match_a_fresh_solve(committed):
         assert fresh["solver_status"] == stored["solver_status"] == "OPTIMAL"
         assert fresh["passes"]["primary"]["stop"] == fresh["passes"]["possession"]["stop"] == "optimal", mode
         assert fresh["block_hours"] == stored["block_hours"], mode
-        assert fresh["train_conflicts"] == stored["train_conflicts"] == 0, mode
+        assert fresh["train_conflicts"] == stored["train_conflicts"], mode
 
 
 def test_pass_stop():

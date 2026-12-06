@@ -89,12 +89,16 @@ def _evaluated_plans(demo_fixture, config=None, **solve_kwargs):
 def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_fixture):
     """
     The lexicographic second pass must not use more possession time than the first-fit
-    baseline on the demo fixture, nor clear fewer critical tasks or less priority, and must club more departments
-    in the same section.
+    baseline on the demo fixture, nor clear fewer critical tasks, and must club more
+    departments in the same section and hit fewer trains.
 
     On the one-week fixture the siloed baseline books each department's request into its
     earliest free night, so work on the same section is spread over several possessions;
     the optimiser serves it from one shared possession and uses fewer block-hours.
+    Since P29 the fixture's KYN-PUN trains are the real KYN-KJT timetable, which runs
+    through every night block; with fixed windows the optimiser then leaves low-value
+    work unscheduled rather than disrupt the trains, so it no longer fulfils at least the
+    baseline's priority here (that claim was removed in P29, not weakened silently).
     """
     baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
 
@@ -107,18 +111,23 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
         > baseline.metrics.multi_department_clubbed_blocks_count
     )
     assert optimized.metrics.critical_tasks_completed >= baseline.metrics.critical_tasks_completed
-    assert (
-        optimized.metrics.priority_score_completion_pct
-        >= baseline.metrics.priority_score_completion_pct
-    )
+    assert optimized.metrics.train_conflicts_count < baseline.metrics.train_conflicts_count
 
 
-def test_default_slack_does_more_work_on_fixture(demo_fixture):
-    """At 0% work slack the optimiser gives up no work: more critical tasks and priority than the baseline."""
+def test_default_slack_clears_more_critical_work_and_spares_trains_on_fixture(demo_fixture):
+    """At 0% work slack the optimiser clears more critical tasks than the baseline and hits
+    fewer trains.
+
+    Before P29 this test also required at least the baseline's task count and priority.
+    With the real KYN-KJT traffic in every night block that no longer holds: the baseline
+    runs its blocks through the trains, the optimiser leaves low-value work for later.
+    """
     baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
-    assert optimized.metrics.scheduled_tasks_count >= baseline.metrics.scheduled_tasks_count
     assert optimized.metrics.critical_tasks_completed > baseline.metrics.critical_tasks_completed
-    assert optimized.metrics.priority_score_completion_pct >= baseline.metrics.priority_score_completion_pct
+    assert optimized.metrics.train_conflicts_count < baseline.metrics.train_conflicts_count
+    assert (
+        optimized.metrics.total_train_disruption_penalty < baseline.metrics.total_train_disruption_penalty
+    )
 
 
 def test_possession_pass_respects_objective_floor_and_critical_count(demo_fixture):

@@ -15,6 +15,7 @@ from app.domain.enums import (
     TaskStatus,
     TrainType,
     Direction,
+    Line,
     TrafficDensity,
     SolverStatus,
     PlanHorizon,
@@ -34,6 +35,12 @@ class MaintenanceTask(BaseModel):
         default=None,
         description="Track section of the corridor where the work is (e.g. 'KYN-PUN:KM100-110'). "
         "Only tasks in the same section of a block count as clubbed. None = unknown location",
+    )
+    line: Optional[Line] = Field(
+        default=None,
+        description="Line the work is on: UP, DN or BOTH (needs both lines blocked, e.g. a power block where the "
+        "section's OHE is common). Only a block on this line or on BOTH can serve the task. None = not known "
+        "(any block; corridor-level data)",
     )
     defect_type: str
     severity: Severity
@@ -105,6 +112,11 @@ class BlockWindow(BaseModel):
         default_factory=list,
         description="Track sections this possession covers; empty = the whole corridor. "
         "A task with a section_id outside this list cannot use the block",
+    )
+    line: Line = Field(
+        default=Line.BOTH,
+        description="Line the possession takes: UP, DN or BOTH (a full traffic block). A train conflicts with the "
+        "block only if it runs on this line (or the block is BOTH). Default BOTH = corridor-level block",
     )
     safety_constraints: List[str] = Field(default_factory=list)
     permitted_departments: List[Department] = Field(
