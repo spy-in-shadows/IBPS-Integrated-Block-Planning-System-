@@ -72,12 +72,28 @@ jobs:
         run: python -m pytest -q --durations=15 -m "serial and not slow" ${{ matrix.paths }} || test $? -eq 5
 
   backend-full:
-    name: Backend full suite (pytest, slow included)
+    name: Backend full suite (pytest, slow included, ${{ matrix.shard }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # The full suite took about 18 min on one hosted runner without xdist; 30 leaves room
-    # for slow runners.
+    # On one runner the serial step grew to 21-25 min by P27a and ran past 30 min after P28
+    # (crew-pool cumulatives and machine no-overlaps make each solve do more work, plus
+    # P28's new tests). It now uses the same four shards as the pull-request job, so each
+    # runner has well under half of the suite and 30 min leaves room for slow runners.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # Same shards as the backend job above; together they run every pytest file under
+      # tests/ exactly once (tests/unit/test_ci_config.py checks both lists).
+      matrix:
+        include:
+          - shard: unit, work slack + benchmark
+            paths: tests/unit/test_work_slack.py tests/unit/test_benchmark.py
+          - shard: unit, rest
+            paths: tests/unit --ignore=tests/unit/test_work_slack.py --ignore=tests/unit/test_benchmark.py
+          - shard: api, review + endpoints + auth + RBP
+            paths: tests/api/test_api_plan_review.py tests/api/test_api_endpoints.py tests/api/test_api_auth.py tests/api/test_api_rolling_block_programme.py
+          - shard: api, rest + integration
+            paths: tests/api --ignore=tests/api/test_api_plan_review.py --ignore=tests/api/test_api_endpoints.py --ignore=tests/api/test_api_auth.py --ignore=tests/api/test_api_rolling_block_programme.py tests/integration
     steps:
       - uses: actions/checkout@v4
 
@@ -96,11 +112,13 @@ jobs:
           pip install --no-deps -e backend
           pip check
 
+      # Exit code 5 means the shard has no test of that kind; together the two steps of
+      # the four shards run every test, slow ones included.
       - name: Run independent tests in parallel
-        run: python -m pytest -q --durations=15 -n auto -m "not serial"
+        run: python -m pytest -q --durations=15 -n auto -m "not serial" ${{ matrix.paths }} || test $? -eq 5
 
       - name: Run serial tests (slow included)
-        run: python -m pytest -q --durations=15 -m serial
+        run: python -m pytest -q --durations=15 -m serial ${{ matrix.paths }} || test $? -eq 5
 
   frontend:
     name: Frontend (tsc, oxlint, vitest, vite build)
