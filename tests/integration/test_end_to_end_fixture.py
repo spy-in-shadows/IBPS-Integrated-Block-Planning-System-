@@ -6,7 +6,7 @@ Verifies that all 12 SIH demo story elements function properly end-to-end.
 from app.domain.models import MaintenanceTask
 from app.domain.enums import Department, Direction, Line, PriorityBand, Severity, SolverStatus
 from app.domain.lines import block_covers, train_hits_block
-from app.optimization.baseline import BaselineScheduler
+from app.optimization.baseline import BASELINE_STRATEGIES, BaselineScheduler
 from app.optimization.optimizer import BlockPlanOptimizer
 from app.metrics.evaluator import MetricsEvaluator
 import pytest
@@ -43,14 +43,20 @@ def test_end_to_end_demo_story(demo_fixture):
     # 5. Cross-department clubbing occurred
     assert metrics.multi_department_clubbed_blocks_count >= 1
 
-    # KYN-PUN KM 100-110: S&T (UP line) and TRD (power block, BOTH lines: the section's OHE
-    # is common) share one full traffic block. Since P29 the Engineering job there is on the
-    # UP line and goes to an UP-line block, which costs half a BOTH block's train disruption.
-    # Which night (5 or 6) is a solver tie-break; the shared BOTH block is not.
-    shared = scheduled_map["TASK-SNT-001"].block_id
-    assert scheduled_map["TASK-TRD-001"].block_id == shared
-    assert optimizer.block_map[shared].line == Line.BOTH
+    # KYN-PUN's windows are its timetable's gaps (P30): the KYN-KJT timetable never has
+    # both lines clear for an hour, so there is no full traffic block, and the power-block
+    # work there (TRD on BOTH lines: the section's OHE is common) cannot be done this week
+    # by any planner. Until P29, S&T and TRD shared a BOTH block at KM 100-110.
+    kp_blocks = [b for b in blocks if b.corridor_id == "KYN-PUN"]
+    assert kp_blocks and all(b.line != Line.BOTH for b in kp_blocks)
     assert optimizer.task_map["TASK-TRD-001"].line == Line.BOTH
+    baseline_plans = [BaselineScheduler(tasks, blocks, trains, goods, strategy=s).solve() for s in BASELINE_STRATEGIES]
+    for task_id in ("TASK-TRD-001", "TASK-TRD-002", "TASK-TRD-005", "TASK-TRD-008"):
+        assert task_id not in scheduled_map
+        assert all(task_id in p.unscheduled_tasks for p in baseline_plans), task_id
+    # No KYN-PUN window has a train on its line (the rule keeps a 10-minute clearance).
+    for b in kp_blocks:
+        assert not any(train_hits_block(t, b) and t.start_time < b.end_time and t.end_time > b.start_time for t in trains), b.block_id
 
     # The narrow-window critical point machine: the siloed baseline gives night 4 to the
     # rail renewal and misses it; the optimiser does it on night 4.
@@ -58,15 +64,23 @@ def test_end_to_end_demo_story(demo_fixture):
     assert "TASK-SNT-009" in siloed.unscheduled_tasks
     assert scheduled_map["TASK-SNT-009"].block_id == "BLK-CK-NIGHT-04-UP"
 
-    # 6. Safety critical defect (TASK-ENG-001) is scheduled
-    assert "TASK-ENG-001" in scheduled_map
+    # 6. Safety-critical defects: every one that some window can hold is scheduled. The
+    # rail fracture TASK-ENG-001 (150 min, UP line, first two days) and the weld TASK-ENG-011
+    # (120 min, UP line) are longer than any KYN-PUN UP-line gap (at most 1.25 h), so no
+    # planner can do them in this week (P30; before P30 IBPS scheduled TASK-ENG-001).
+    candidates = optimizer.candidate_model
+    for task in tasks:
+        if task.priority_band == PriorityBand.CRITICAL:
+            feasible = any(candidates.evaluate_pair(task, b).feasible for b in blocks)
+            assert (task.task_id in scheduled_map) == feasible, task.task_id
+    assert "TASK-ENG-001" not in scheduled_map and "TASK-ENG-011" not in scheduled_map
 
     # 7. Lines (P29): every task is in a block that takes its line, and a train counts
     # against a block only on the block's line (or BOTH).
     for st in opt_plan.scheduled_tasks:
         assert block_covers(optimizer.block_map[st.block_id].line, optimizer.task_map[st.task_id].line)
     up_trains = [t for t in trains if t.corridor_id == "KYN-PUN" and t.direction == Direction.UP]
-    dn_block = optimizer.block_map["BLK-KP-NIGHT-01-DN"]
+    dn_block = next(b for b in kp_blocks if b.line == Line.DN)
     assert up_trains and not any(train_hits_block(t, dn_block) for t in up_trains)
 
     # 8. Resource bottleneck enforced in every used block: crew working at a time <= the
@@ -101,8 +115,14 @@ def test_end_to_end_demo_story(demo_fixture):
 
     assert replan.solver_status in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE)
     replan_scheduled = {st.task_id: st for st in replan.scheduled_tasks}
-    assert emergency.task_id in replan_scheduled, "Emergency task must be scheduled in replan!"
+    # The fixture's emergency (a 120-minute rail repair on KYN-PUN by the end of day 1) is
+    # longer than any KYN-PUN timetable gap (UP at most 1.25 h, DN 1.5 h), so since P30 the
+    # re-plan cannot place it: it is reported unscheduled and nothing else is displaced.
+    assert not any(replan_optimizer.candidate_model.evaluate_pair(emergency, b).feasible for b in blocks)
+    assert emergency.task_id not in replan_scheduled
+    assert emergency.task_id in replan.unscheduled_tasks
 
     # Verify structured replan diff output
     diff = replan_optimizer.compute_replan_diff(opt_plan, replan, emergency_task_id=emergency.task_id)
-    assert any(tc.task_id == emergency.task_id for tc in diff.tasks_added)
+    assert not any(tc.task_id == emergency.task_id for tc in diff.tasks_added)
+    assert diff.tasks_displaced == []

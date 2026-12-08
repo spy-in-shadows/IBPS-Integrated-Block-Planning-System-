@@ -829,6 +829,10 @@ class BlockPlanOptimizer:
         # line = 1) when the model mixes BOTH and single-line blocks; otherwise every
         # block counts 1, exactly as before line data existed.
         mixed_lines = len({line_share(b.line) for b in self.blocks}) > 1
+        # Line-weighted hours per line-unit hour, to report pass-1 possession as the metrics
+        # do: a unit is half a BOTH block when lines are mixed, otherwise one block of the
+        # line every block shares (single-line only, as on the P30 demo fixture: 0.5).
+        unit_share = 0.5 if mixed_lines else (line_share(self.blocks[0].line) if self.blocks else 1.0)
 
         def line_units(block: BlockWindow) -> int:
             return 2 if mixed_lines and block.line == Line.BOTH else 1
@@ -1098,7 +1102,7 @@ class BlockPlanOptimizer:
                 obj_breakdown["primary_pass_objective_floor"] = float(objective_floor)
             # Line units: with mixed lines a BOTH block counts 2 per minute and a
             # single-line block 1, i.e. twice the line-weighted block-hours.
-            obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0 / (2 if mixed_lines else 1)
+            obj_breakdown["primary_pass_block_hours"] = pass1_block_minutes / 60.0 * unit_share
             obj_breakdown["primary_pass_wall_time_seconds"] = primary_wall_time
             obj_breakdown["primary_pass_gap_pct"] = optimality_gap_pct if optimality_gap_pct is not None else 0.0
 

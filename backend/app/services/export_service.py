@@ -147,8 +147,9 @@ class ExportService:
             title="IBPS Rolling Block Programme",
             subtitle=subtitle,
             columns=RBP_COLUMNS,
-            # Relative column widths; "Tasks" gets the most room.
-            widths=[4, 13, 7, 7, 5, 7, 12, 10, 27, 9],
+            # Relative column widths; "Tasks" gets the most room. "Block ID" fits the longest
+            # generated ID (BLK-KP-GAP-dd-HHMM-UP, P30) on one line.
+            widths=[4, 13, 7, 7, 5, 7, 13, 10, 26, 9],
             rows=[[row[col] for col in RBP_COLUMNS] for row in rows],
             footer="Decision support only: final approval and block sanction remain with authorised railway personnel.",
         )

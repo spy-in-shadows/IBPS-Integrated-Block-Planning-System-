@@ -61,7 +61,10 @@ def test_floor_is_the_best_baseline_on_each_measure():
         task(fixture_tasks[0], "A", 90.0, True), task(fixture_tasks[1], "B", 80.0, True),
         task(fixture_tasks[2], "C", 70.04, False),
     ]}
-    b1, b2 = fixture_blocks[0], fixture_blocks[1]
+    # A both-lines block and an UP-line block (since P30 the fixture has no BOTH block, so
+    # the first is a DN-line block widened to BOTH).
+    b2 = next(b for b in fixture_blocks if b.line == Line.UP)
+    b1 = next(b for b in fixture_blocks if b.line == Line.DN).model_copy(update={"line": Line.BOTH})
     blocks = {b1.block_id: b1, b2.block_id: b2}
     start = b1.start_time
 

@@ -189,7 +189,7 @@ def test_viewer_and_anonymous_cannot_change_anything_but_can_read(login):
         (f"/api/plans/{plan_id}/status", {"status": "REVIEWED"}),
         (f"/api/plans/{plan_id}/pin", {"task_id": "TASK-ENG-002"}),
         (f"/api/plans/{plan_id}/unpin", {"task_id": "TASK-ENG-002"}),
-        (f"/api/plans/{plan_id}/move", {"task_id": "TASK-ENG-002", "new_block_id": "BLK-KP-ENG-EARLY"}),
+        (f"/api/plans/{plan_id}/move", {"task_id": "TASK-ENG-002", "new_block_id": "BLK-CK-NIGHT-02-UP"}),
         (f"/api/plans/{plan_id}/reoptimize", {}),
     ]
     for path, body in writes:

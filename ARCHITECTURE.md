@@ -54,7 +54,7 @@ flowchart TD
 
     subgraph data["Data and persistence"]
         domain["domain/models.py, enums.py, location.py, lines.py"]
-        gen["data/generator.py, loader.py, sections.py<br/>adapters/synthetic.py"]
+        gen["data/generator.py, loader.py, sections.py,<br/>gap_windows.py, adapters/synthetic.py"]
         store["db/store.py WorkspaceStore<br/>db/models.py, migrations/"]
         users["auth/users.py, security.py"]
     end
@@ -128,6 +128,11 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
   `TrainMovement`s for a planning week, and the power-block rule (TRD work takes BOTH lines
   where the section's OHE is common). The demo fixture's KYN-PUN trains come from
   `data/sections/KYN-KJT.json`.
+- `backend/app/data/gap_windows.py`: block windows from a section timetable's gaps (P30):
+  one rule (each train occupies its line plus a 10-minute clearance either side; every free
+  period on a line of at least 1 h on the 15-minute grid is a window; where the OHE is
+  common, periods free on both lines are BOTH windows). The demo fixture's KYN-PUN windows
+  come from it; IBPS and every baseline get the same windows.
 - `backend/app/optimization/candidate_model.py`: which task can go in which block (corridor,
   line, section, department, duration, time window, premium-train conflicts on the block's line).
 - `backend/app/optimization/optimizer.py`: OR-Tools CP-SAT model. Pass 1 maximises the

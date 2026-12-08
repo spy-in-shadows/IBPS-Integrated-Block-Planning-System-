@@ -6,9 +6,16 @@ pin, unpin and move tasks; moves are checked against candidate feasibility and b
 capacity. Re-optimising keeps every pin as a hard constraint. Every action is logged.
 
 Demo-fixture facts used below hold for the fixed-window plan (objective_profile
-"fixed_windows", default 0% work slack), which each test client generates first: the
-optimizer leaves BLK-KP-ENG-EARLY (day 1 05:00-07:00, 2 slots, 6 crew) empty, and
-TASK-ENG-002 (scheduled in a KYN-PUN night block) and the unscheduled TASK-ENG-006, both UP-line work, fit in this UP-line block. TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+"fixed_windows", default 0% work slack), which each test client generates first.
+TASK-ENG-012 (UP-line Engineering work on CSTM-KYN) shares BLK-CK-NIGHT-04-UP with the
+critical TASK-SNT-009 in every optimal plan (tests/api/test_api_demo_path.py), so moving
+it leaves that block in use. The "free block" is a CSTM-KYN block the plan leaves empty
+that TASK-ENG-012 can use; which one is a solver tie-break, so `_free_block` looks it up.
+TASK-ENG-001 is on corridor KYN-PUN, so any CSTM-KYN block is infeasible.
+
+Since P30 the fixed-window plan schedules every task any window can hold (KYN-PUN's
+windows are its timetable's gaps), so the pin test makes a 3% work-slack plan, which
+leaves out routine work that still has a free block.
 
 These tests log in for real (P15): the audit-log actor and ``approved_by`` are the
 logged-in planner's name, so each named actor below is a real PLANNER account.
@@ -25,9 +32,14 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services.state_service import WORKSPACE_HEADER
 
-FREE_BLOCK = "BLK-KP-ENG-EARLY"
-MOVABLE_TASK = "TASK-ENG-002"
-UNSCHEDULED_TASK = "TASK-ENG-006"
+MOVABLE_TASK = "TASK-ENG-012"
+MOVABLE_TASK_HOME = "BLK-CK-NIGHT-04-UP"
+# Moved, together with MOVABLE_TASK, into the free block by the capacity test: 3 of its 3
+# job slots. MOVABLE_TASK works 150 of the block's 240 minutes with 5 of its 10 staff, so
+# the 4th job, the 210-minute rail renewal with 6 staff, overlaps it wherever it starts
+# (11 staff at once): no job slot and no crew.
+FILL_TASKS = ("TASK-SNT-008", "TASK-TRD-007")
+OVERFLOW_TASK = "TASK-ENG-010"
 
 # serial: runs CP-SAT solves with wall-clock time limits; under pytest-xdist the workers
 # share the CPU and a solve can stop at its limit, so this module never runs under xdist.
@@ -67,6 +79,17 @@ def _block_of(plan, task_id):
         if st["task_id"] == task_id:
             return st["block_id"]
     return None
+
+
+def _free_block(client, plan, task_ids=(MOVABLE_TASK,)):
+    """A block the plan leaves empty in which every task of ``task_ids`` is feasible."""
+    free = None
+    for task_id in task_ids:
+        options = client.get(f"/api/plans/{plan['plan_id']}/tasks/{task_id}/feasible-blocks").json()
+        ok = {o["block_id"] for o in options if o["feasible"] and o["block_id"] not in plan["blocks_used"]}
+        free = ok if free is None else free & ok
+    assert free, f"no empty block takes {task_ids}"
+    return sorted(free)[0]
 
 
 def _after_created(audit):
@@ -150,6 +173,7 @@ def test_reject_and_reopen_transitions(client):
 def test_approved_and_reviewed_plans_are_read_only(client):
     plan = _plan(client)
     plan_id = plan["plan_id"]
+    FREE_BLOCK = _free_block(client, plan)
     assert _status(client, plan_id, "REVIEWED").status_code == 200
     edits = [
         ("pin", {"task_id": MOVABLE_TASK}),
@@ -186,16 +210,19 @@ def test_infeasible_move_returns_422_with_reasons_and_changes_nothing(client):
 
 
 def test_move_into_full_block_reports_capacity(client):
-    # Fill BLK-KP-ENG-EARLY (2 slots, 6 crew) with TASK-ENG-002 (3 crew, 120 min) and TASK-ENG-006
-    # (2 crew), then try TASK-ENG-011 (4 crew, 120 min): no slot and not enough crew left.
-    plan_id = _plan(client)["plan_id"]
-    for task_id in (MOVABLE_TASK, UNSCHEDULED_TASK):
-        res = client.post(f"/api/plans/{plan_id}/move", json={"task_id": task_id, "new_block_id": FREE_BLOCK})
+    # Fill an empty CSTM-KYN UP-line night block (3 jobs, 10 staff, 4 h) with TASK-ENG-012
+    # (5 staff, 150 min), TASK-SNT-008 and TASK-TRD-007, then try TASK-ENG-010 (6 staff,
+    # 210 min): no job slot, and no 210-minute slot with 6 staff free next to TASK-ENG-012.
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    free_block = _free_block(client, plan, (MOVABLE_TASK, *FILL_TASKS, OVERFLOW_TASK))
+    for task_id in (MOVABLE_TASK, *FILL_TASKS):
+        res = client.post(f"/api/plans/{plan_id}/move", json={"task_id": task_id, "new_block_id": free_block})
         assert res.status_code == 200, res.text
 
     res = client.post(
         f"/api/plans/{plan_id}/move",
-        json={"task_id": "TASK-ENG-011", "new_block_id": FREE_BLOCK},
+        json={"task_id": OVERFLOW_TASK, "new_block_id": free_block},
     )
     assert res.status_code == 422
     reasons = res.json()["error"]["reasons"]
@@ -203,8 +230,8 @@ def test_move_into_full_block_reports_capacity(client):
     assert any(r.startswith("CREW_CAPACITY_EXCEEDED") for r in reasons)
     assert not any(r.startswith("CORRIDOR_MISMATCH") for r in reasons)  # feasible pair, capacity only
 
-    options = client.get(f"/api/plans/{plan_id}/tasks/TASK-ENG-011/feasible-blocks").json()
-    free = next(o for o in options if o["block_id"] == FREE_BLOCK)
+    options = client.get(f"/api/plans/{plan_id}/tasks/{OVERFLOW_TASK}/feasible-blocks").json()
+    free = next(o for o in options if o["block_id"] == free_block)
     assert not free["feasible"] and free["reasons"] == reasons
 
 
@@ -212,6 +239,8 @@ def test_feasible_move_updates_plan_metrics_and_audit(client):
     plan = _plan(client)
     plan_id = plan["plan_id"]
     old_block = _block_of(plan, MOVABLE_TASK)
+    assert old_block == MOVABLE_TASK_HOME
+    FREE_BLOCK = _free_block(client, plan)
 
     options = client.get(f"/api/plans/{plan_id}/tasks/{MOVABLE_TASK}/feasible-blocks").json()
     by_id = {o["block_id"]: o for o in options}
@@ -241,7 +270,9 @@ def test_feasible_move_updates_plan_metrics_and_audit(client):
 
 
 def test_move_unknown_ids_return_404(client):
-    plan_id = _plan(client)["plan_id"]
+    plan = _plan(client)
+    plan_id = plan["plan_id"]
+    FREE_BLOCK = _free_block(client, plan)
     assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": "NOPE", "new_block_id": FREE_BLOCK}).status_code == 404
     assert client.post(f"/api/plans/{plan_id}/move", json={"task_id": MOVABLE_TASK, "new_block_id": "NOPE"}).status_code == 404
     assert client.post("/api/plans/PLAN-NOPE/move", json={"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}).status_code == 404
@@ -253,6 +284,7 @@ def test_pin_unpin_and_pinned_task_cannot_move(client):
     plan = _plan(client)
     plan_id = plan["plan_id"]
     current = _block_of(plan, MOVABLE_TASK)
+    FREE_BLOCK = _free_block(client, plan)
 
     res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": MOVABLE_TASK})
     assert res.status_code == 200, res.text
@@ -274,19 +306,31 @@ def test_pin_unpin_and_pinned_task_cannot_move(client):
 
 
 def test_pin_unscheduled_task_into_free_block(client):
+    # A 3% work-slack plan leaves out routine work that still has an empty block it fits.
+    res = client.post(
+        "/api/plans/optimize",
+        json={"horizon": "WEEKLY", "objective_profile": "fixed_windows", "work_slack_pct": 3.0},
+    )
+    assert res.status_code == 200, res.text
     plan = _plan(client)
     plan_id = plan["plan_id"]
-    assert UNSCHEDULED_TASK in plan["unscheduled_tasks"]
+    placeable = []
+    for task_id in plan["unscheduled_tasks"]:
+        options = client.get(f"/api/plans/{plan_id}/tasks/{task_id}/feasible-blocks").json()
+        placeable += [(task_id, o["block_id"]) for o in options
+                      if o["feasible"] and o["block_id"] not in plan["blocks_used"]]
+    assert placeable, "the 3% slack plan should leave out work that still fits an empty block"
+    unscheduled_task, free_block = sorted(placeable)[0]
 
-    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": UNSCHEDULED_TASK})
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": unscheduled_task})
     assert res.status_code == 422  # no block to pin to yet
     assert res.json()["error"]["reasons"][0].startswith("TASK_NOT_SCHEDULED")
 
-    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": UNSCHEDULED_TASK, "block_id": FREE_BLOCK})
+    res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": unscheduled_task, "block_id": free_block})
     assert res.status_code == 200, res.text
     body = res.json()
-    assert _block_of(body, UNSCHEDULED_TASK) == FREE_BLOCK
-    assert UNSCHEDULED_TASK not in body["unscheduled_tasks"]
+    assert _block_of(body, unscheduled_task) == free_block
+    assert unscheduled_task not in body["unscheduled_tasks"]
     assert body["scheduled_tasks_count"] == plan["scheduled_tasks_count"] + 1
 
     res = client.post(f"/api/plans/{plan_id}/pin", json={"task_id": "TASK-ENG-001", "block_id": "BLK-CK-NIGHT-02-UP"})
@@ -300,6 +344,7 @@ def test_hard_pin_is_respected_after_reoptimize(client):
     plan = _plan(client)
     plan_id = plan["plan_id"]
     original_block = _block_of(plan, MOVABLE_TASK)
+    FREE_BLOCK = _free_block(client, plan)
     assert original_block != FREE_BLOCK
 
     # Without a pin, re-optimising puts the moved task back where the optimizer prefers it.
@@ -374,7 +419,7 @@ def test_shared_read_only_workspace_rejects_review_actions(login):
     actions = [
         (f"/api/plans/{plan_id}/status", {"status": "REVIEWED"}),
         (f"/api/plans/{plan_id}/pin", {"task_id": MOVABLE_TASK}),
-        (f"/api/plans/{plan_id}/move", {"task_id": MOVABLE_TASK, "new_block_id": FREE_BLOCK}),
+        (f"/api/plans/{plan_id}/move", {"task_id": MOVABLE_TASK, "new_block_id": "BLK-CK-NIGHT-02-UP"}),
         (f"/api/plans/{plan_id}/reoptimize", {}),
     ]
     planner = TestClient(app, headers=login(f"shared-{uuid.uuid4().hex[:8]}", "PLANNER"))

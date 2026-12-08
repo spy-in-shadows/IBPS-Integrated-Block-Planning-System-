@@ -55,9 +55,12 @@ def _dataset():
     trains = [t for t in trains if t.start_time < two_days]
     goods = [g for g in goods if g.start_time < two_days]
     tasks = [t.model_copy(update={"deadline": t.deadline + timedelta(days=20)}) for t in tasks]
-    tasks.append(tasks[0].model_copy(update={
+    # The late task copies a job that fits a KYN-PUN timetable gap (P30: TASK-ENG-001, used
+    # before, is longer than every gap).
+    template = next(t for t in tasks if t.task_id == "TASK-SNT-010")
+    tasks.append(template.model_copy(update={
         "task_id": LATE_TASK,
-        "earliest_start": tasks[0].earliest_start + timedelta(days=9),
+        "earliest_start": template.earliest_start + timedelta(days=9),
         "precedence": [],
         "incompatible_tasks": [],
     }))

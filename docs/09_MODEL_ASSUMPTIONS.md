@@ -46,6 +46,7 @@ To ensure complete architectural integrity and honesty during Smart India Hackat
   - Power block de-energization must precede track work under live OHE.
   - Premium train movements (e.g. Vande Bharat / Rajdhani) forbid disruptive heavy track possessions on their line (P29: blocks are per line, UP, DN or BOTH).
   - Mutually conflicting spatial work on the same kilometer cannot execute concurrently.
+  - Block windows on a section with a real timetable are its gaps (P30, `backend/app/data/gap_windows.py`): a train occupies its line from one end of the section to the other plus a 10-minute clearance either side (an assumption, not a published rule); a window is a free period of at least 1 h on the 15-minute grid, on one line, or on both lines where the OHE is common. Real divisions also grant blocks by regulating or cancelling trains; the model does not.
   - Human-in-the-Loop decision support rule: Final execution and block grant authority always remains with authorized railway Section Controllers / Block Planners.
 
 ---

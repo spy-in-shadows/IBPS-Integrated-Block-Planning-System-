@@ -46,8 +46,8 @@ def test_api_dashboard(client):
     assert data["tasks"]["high"] == sum(
         1 for t, c in zip(tasks, is_crit) if not c and t["priority_band"] == "HIGH"
     )
-    # 7 nights x (UP + DN) on both corridors, a BOTH block every night on KYN-PUN, 3 day windows.
-    assert data["blocks"]["available"] == 38
+    # CSTM-KYN: 7 nights x (UP + DN) and one day window; KYN-PUN: its 14 timetable gaps (P30).
+    assert data["blocks"]["available"] == 29
     assert len(data["metrics_summary"]) >= 5
     assert "ENGINEERING" in data["departments"]
     assert "KYN-PUN" in data["corridors"]
@@ -110,13 +110,18 @@ def test_api_task_detail_valid_and_invalid(client):
     data = res_valid.json()
     assert data["task"]["task_id"] == "TASK-ENG-001"
     assert data["task"]["priority_band"] == "CRITICAL"
-    assert data["feasible_blocks_count"] >= 1
-    assert len(data["candidate_evaluations"]) == 38
-    # TASK-ENG-001 is UP-line work: DN-line blocks are rejected for the line.
+    assert len(data["candidate_evaluations"]) == 29
+    # TASK-ENG-001 is 150 minutes of UP-line work: DN-line blocks are rejected for the line,
+    # and the KYN-PUN UP-line timetable gaps (at most 1.25 h, P30) for the duration, so no
+    # block can take it this week.
+    assert data["feasible_blocks_count"] == 0
     by_block = {c["block_id"]: c for c in data["candidate_evaluations"]}
-    assert by_block["BLK-KP-NIGHT-01-DN"]["line"] == "DN"
-    assert not by_block["BLK-KP-NIGHT-01-DN"]["feasible"]
-    assert any(r.startswith("LINE_MISMATCH") for r in by_block["BLK-KP-NIGHT-01-DN"]["reasons"])
+    assert by_block["BLK-KP-GAP-01-0245-DN"]["line"] == "DN"
+    assert not by_block["BLK-KP-GAP-01-0245-DN"]["feasible"]
+    assert any(r.startswith("LINE_MISMATCH") for r in by_block["BLK-KP-GAP-01-0245-DN"]["reasons"])
+    up_gap = by_block["BLK-KP-GAP-01-0000-UP"]
+    assert up_gap["line"] == "UP" and not up_gap["feasible"]
+    assert any(r.startswith("DURATION_EXCEEDED") for r in up_gap["reasons"])
 
     # Invalid task ID (404)
     res_invalid = client.get("/api/tasks/TASK-DOES-NOT-EXIST")
@@ -131,8 +136,10 @@ def test_api_blocks_list_and_detail(client):
     res_blocks = client.get("/api/blocks")
     assert res_blocks.status_code == 200
     blocks = res_blocks.json()
-    assert len(blocks) == 38
-    assert {b["line"] for b in blocks} == {"UP", "DN", "BOTH"}
+    assert len(blocks) == 29
+    # P30: KYN-PUN's windows are its timetable's gaps, and both lines are never clear
+    # together for an hour, so no block takes BOTH lines.
+    assert {b["line"] for b in blocks} == {"UP", "DN"}
 
     # Filter by corridor
     res_kp = client.get("/api/blocks?corridor=KYN-PUN")
@@ -173,10 +180,12 @@ def test_api_plans_baseline_and_optimize(client):
     assert opt_data["solver_status"] in ("OPTIMAL", "FEASIBLE")
     assert opt_data["objective_value"] is not None
     assert opt_data["objective_value"] > 0
-    # P29: with the real KYN-KJT trains in every night block the optimiser schedules fewer
-    # tasks than the baseline on the fixture (it leaves low-value work rather than disrupt
-    # trains); it hits fewer trains.
-    assert opt_data["metrics"]["train_conflicts_count"] < base_data["metrics"]["train_conflicts_count"]
+    # P30: KYN-PUN's windows are the KYN-KJT timetable's gaps, so neither plan runs a block
+    # through a train, and the optimiser does at least the baseline's work again. (P29, with
+    # trains in every KYN-PUN night block, asserted fewer train conflicts than the baseline
+    # instead; both are now 0.)
+    assert opt_data["metrics"]["train_conflicts_count"] == base_data["metrics"]["train_conflicts_count"] == 0
+    assert opt_data["metrics"]["scheduled_tasks_count"] >= base_data["metrics"]["scheduled_tasks_count"]
 
     # Latest plan query
     res_latest = client.get("/api/plans/latest?plan_type=optimized")
@@ -232,7 +241,7 @@ def test_api_plans_diagnostics(client):
     response = client.get("/api/plans/diagnostics")
     assert response.status_code == 200
     data = response.json()
-    assert data["total_candidate_pairs"] == 29 * 38
+    assert data["total_candidate_pairs"] == 29 * 29
     assert data["feasible_pairs_count"] > 0
     assert data["rejected_pairs_count"] > 0
     assert "CORRIDOR_MISMATCH" in data["rejected_reasons_tally"]
@@ -264,12 +273,14 @@ def test_api_what_if_emergency_replanning(client):
     data = response.json()
     assert data["status"] == "replanned"
     assert data["diff"]["emergency_task_id"] == "EMERGENCY-ENG-999"
-    assert any(t["task_id"] == "EMERGENCY-ENG-999" for t in data["diff"]["tasks_added"])
-    # The possession-minimising pass leaves a spare block in the fixture's base plan, so the
-    # emergency can be absorbed by reopening it instead of displacing pinned work.
-    # Displacement under full capacity is covered by tests/unit/test_what_if_replanning.py.
-    assert not any(t["task_id"] == "EMERGENCY-ENG-999" for t in data["diff"]["tasks_displaced"])
-    assert len(data["diff"]["tasks_unchanged"]) >= 15
+    # P30: KYN-PUN's block windows are its real timetable's gaps (UP at most 1.25 h, DN
+    # 1.5 h), so this 120-minute emergency fits no window: the re-plan reports it
+    # unscheduled and displaces nothing. Placing and displacing an emergency is covered by
+    # tests/unit/test_what_if_replanning.py.
+    assert not any(t["task_id"] == "EMERGENCY-ENG-999" for t in data["diff"]["tasks_added"])
+    assert "EMERGENCY-ENG-999" in data["after"]["unscheduled_tasks"]
+    assert data["diff"]["tasks_displaced"] == []
+    assert len(data["diff"]["tasks_unchanged"]) == len(data["before"]["scheduled_tasks"])
 
 
 def test_api_what_if_invalid_payload(client):

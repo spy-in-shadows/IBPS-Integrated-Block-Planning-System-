@@ -49,13 +49,12 @@ def test_committed_table_covers_both_datasets_and_modes_with_repeats(committed):
             assert len(r["repeats"]) == bt.REPEATS
             first = r["repeats"][0]
             assert all(first[k] == r[k] for k in bt.SPREAD_KEYS)
-            # P29: the demo fixture's KYN-PUN night blocks have real KYN-KJT trains in them,
-            # so IBPS plans there have lower-priority train conflicts; fewer than every
-            # trimmed baseline's. The full dataset (synthetic, corridor-level) has none.
-            if runs is committed["runs"]["full_dataset"]:
-                assert r["train_conflicts"] == 0
-            else:
-                assert r["train_conflicts"] < min(b["train_conflicts"] for b in runs["baselines"]["each"].values())
+            # No plan has a train in a possession: the full dataset is synthetic and
+            # corridor-level, and since P30 the demo fixture's KYN-PUN windows are the real
+            # KYN-KJT timetable's gaps. (P29, with trains in every KYN-PUN night block,
+            # asserted fewer fixture conflicts than every trimmed baseline instead.)
+            assert r["train_conflicts"] == 0
+            assert all(b["train_conflicts"] == 0 for b in runs["baselines"]["each"].values())
             # Possessions in fixed mode are whole windows; flexible never longer.
             assert r["blocks_shorter_than_4h"] <= r["blocks_used"]
         assert runs["flexible"]["block_hours"] <= runs["fixed"]["block_hours"]

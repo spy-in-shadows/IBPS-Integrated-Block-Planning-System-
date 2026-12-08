@@ -2,7 +2,7 @@
   "metadata": {
     "name": "IBPS SIH-26027 Deterministic Demo Fixture",
     "version": "2.0",
-    "created_at": "2026-12-06T12:44:43.631228+05:30",
+    "created_at": "2026-12-07T07:41:55.552761+05:30",
     "description": "Deterministic one-week synthetic demo fixture: 2 corridors, 3 departments, same-section work, a narrow-window critical task, crew limits, precedence, incompatible tasks and an emergency task."
   },
   "tasks": [
@@ -843,30 +843,10 @@
   ],
   "block_windows": [
     {
-      "block_id": "BLK-KP-NIGHT-01",
+      "block_id": "BLK-KP-GAP-01-0000-UP",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-01T00:30:00+05:30",
-      "end_time": "2026-09-01T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-01-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-01T00:30:00+05:30",
-      "end_time": "2026-09-01T04:30:00+05:30",
+      "start_time": "2026-09-01T00:00:00+05:30",
+      "end_time": "2026-09-01T01:00:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -883,10 +863,130 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-01-DN",
+      "block_id": "BLK-KP-GAP-01-2345-UP",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-01T00:30:00+05:30",
-      "end_time": "2026-09-01T04:30:00+05:30",
+      "start_time": "2026-09-01T23:45:00+05:30",
+      "end_time": "2026-09-02T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-02-2345-UP",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-02T23:45:00+05:30",
+      "end_time": "2026-09-03T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-03-2345-UP",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-03T23:45:00+05:30",
+      "end_time": "2026-09-04T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-04-2345-UP",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-04T23:45:00+05:30",
+      "end_time": "2026-09-05T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-05-2345-UP",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-05T23:45:00+05:30",
+      "end_time": "2026-09-06T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-06-2345-UP",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-06T23:45:00+05:30",
+      "end_time": "2026-09-07T01:00:00+05:30",
+      "available_capacity": 4,
+      "resource_capacity": 12,
+      "section_ids": [],
+      "line": "UP",
+      "safety_constraints": [
+        "POWER_BLOCK_AVAILABLE",
+        "TRAFFIC_BLOCK_GRANTED"
+      ],
+      "permitted_departments": [
+        "ENGINEERING",
+        "S&T",
+        "TRD"
+      ],
+      "traffic_density": "LOW"
+    },
+    {
+      "block_id": "BLK-KP-GAP-01-0245-DN",
+      "corridor_id": "KYN-PUN",
+      "start_time": "2026-09-01T02:45:00+05:30",
+      "end_time": "2026-09-01T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -903,50 +1003,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-02",
+      "block_id": "BLK-KP-GAP-02-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-02T00:30:00+05:30",
-      "end_time": "2026-09-02T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-02-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-02T00:30:00+05:30",
-      "end_time": "2026-09-02T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-02-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-02T00:30:00+05:30",
-      "end_time": "2026-09-02T04:30:00+05:30",
+      "start_time": "2026-09-02T02:45:00+05:30",
+      "end_time": "2026-09-02T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -963,50 +1023,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-03",
+      "block_id": "BLK-KP-GAP-03-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-03T00:30:00+05:30",
-      "end_time": "2026-09-03T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-03-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-03T00:30:00+05:30",
-      "end_time": "2026-09-03T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-03-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-03T00:30:00+05:30",
-      "end_time": "2026-09-03T04:30:00+05:30",
+      "start_time": "2026-09-03T02:45:00+05:30",
+      "end_time": "2026-09-03T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -1023,50 +1043,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-04",
+      "block_id": "BLK-KP-GAP-04-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-04T00:30:00+05:30",
-      "end_time": "2026-09-04T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-04-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-04T00:30:00+05:30",
-      "end_time": "2026-09-04T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-04-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-04T00:30:00+05:30",
-      "end_time": "2026-09-04T04:30:00+05:30",
+      "start_time": "2026-09-04T02:45:00+05:30",
+      "end_time": "2026-09-04T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -1083,50 +1063,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-05",
+      "block_id": "BLK-KP-GAP-05-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-05T00:30:00+05:30",
-      "end_time": "2026-09-05T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-05-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-05T00:30:00+05:30",
-      "end_time": "2026-09-05T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-05-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-05T00:30:00+05:30",
-      "end_time": "2026-09-05T04:30:00+05:30",
+      "start_time": "2026-09-05T02:45:00+05:30",
+      "end_time": "2026-09-05T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -1143,50 +1083,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-06",
+      "block_id": "BLK-KP-GAP-06-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-06T00:30:00+05:30",
-      "end_time": "2026-09-06T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-06-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-06T00:30:00+05:30",
-      "end_time": "2026-09-06T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-06-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-06T00:30:00+05:30",
-      "end_time": "2026-09-06T04:30:00+05:30",
+      "start_time": "2026-09-06T02:45:00+05:30",
+      "end_time": "2026-09-06T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -1203,50 +1103,10 @@
       "traffic_density": "LOW"
     },
     {
-      "block_id": "BLK-KP-NIGHT-07",
+      "block_id": "BLK-KP-GAP-07-0245-DN",
       "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-07T00:30:00+05:30",
-      "end_time": "2026-09-07T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "BOTH",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-07-UP",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-07T00:30:00+05:30",
-      "end_time": "2026-09-07T04:30:00+05:30",
-      "available_capacity": 4,
-      "resource_capacity": 12,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "POWER_BLOCK_AVAILABLE",
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T",
-        "TRD"
-      ],
-      "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-NIGHT-07-DN",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-07T00:30:00+05:30",
-      "end_time": "2026-09-07T04:30:00+05:30",
+      "start_time": "2026-09-07T02:45:00+05:30",
+      "end_time": "2026-09-07T04:15:00+05:30",
       "available_capacity": 4,
       "resource_capacity": 12,
       "section_ids": [],
@@ -1541,41 +1401,6 @@
         "TRD"
       ],
       "traffic_density": "LOW"
-    },
-    {
-      "block_id": "BLK-KP-ENG-EARLY",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-01T05:00:00+05:30",
-      "end_time": "2026-09-01T07:00:00+05:30",
-      "available_capacity": 2,
-      "resource_capacity": 6,
-      "section_ids": [],
-      "line": "UP",
-      "safety_constraints": [
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING"
-      ],
-      "traffic_density": "MEDIUM"
-    },
-    {
-      "block_id": "BLK-KP-DAY-PEAK",
-      "corridor_id": "KYN-PUN",
-      "start_time": "2026-09-02T11:00:00+05:30",
-      "end_time": "2026-09-02T13:30:00+05:30",
-      "available_capacity": 3,
-      "resource_capacity": 8,
-      "section_ids": [],
-      "line": "DN",
-      "safety_constraints": [
-        "TRAFFIC_BLOCK_GRANTED"
-      ],
-      "permitted_departments": [
-        "ENGINEERING",
-        "S&T"
-      ],
-      "traffic_density": "HIGH"
     },
     {
       "block_id": "BLK-CK-DAY-03",

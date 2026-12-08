@@ -21,7 +21,7 @@ all 100 solved OPTIMAL
 | Block time utilisation | 31.9% | **32.7%** | +0.9 pts | 75 / 2 / 23 |
 | Block-hours (track possession) | 63.0 h | 64.3 h | +1.2 h | 11 / 54 / 35 |
 | Track availability | 82.78% | 82.44% | -0.34 pts | 11 / 54 / 35 |
-| Solve time | 0.003 s | 2.988 s | +2.985 s | n/a |
+| Solve time | 0.003 s | 2.989 s | +2.985 s | n/a |
 
 **Footnote:** Deferred maintenance risk: lower is better. "Best baseline" = the best of siloed departments, global priority-first and department round-robin,
 taken separately for each KPI in each scenario. IBPS runs at the default 0% work slack: it gives up no work to save
@@ -30,10 +30,10 @@ Source: `results/benchmark.md` (`python -m app.benchmark --scenarios 100 --seed 
 
 **Same work, less track (one line, under the table):** With at least the best greedy plan's work (as many critical tasks, at least as much priority score), IBPS needs 59.3 h of possession per scenario against 63.0 h for the best greedy planner: 3.7 h handed back, fewer hours in 69 of 100 scenarios, the same in 26, more in 5 (where that work needs more track than the cheapest greedy plan).
 
-**Demo fixture line (optional, under the table):** On the one-week demo week (29 tasks, 38 per-line block windows;
-synthetic work, real Kalyan-Karjat trains): 7 critical tasks done against 6 and 13.2 h of possession against 37.0 h,
-with 12 train conflicts against 90 or more, but priority score fulfilled 69.9% against 95.7%: IBPS leaves low-value
-work rather than stop real trains. Same settings as the benchmark.
+**Demo fixture line (optional, under the table):** On the one-week demo week (29 tasks, 29 per-line block windows;
+synthetic work; on Kalyan-Karjat, real trains and blocks only in that timetable's gaps, so 0 train conflicts for every
+planner): 5 critical tasks done against 4, 12.0 h of possession against 14.0 h, priority score fulfilled 59.0%
+against 54.7%. Most Kalyan-Karjat work fits no gap, for any planner. Same settings as the benchmark.
 
 **Speaker line:** "More of the right work in about the same track time: 2.1 points more priority score and about half the
 deferred maintenance risk of the best greedy planner, as many critical tasks, and 9.3 hours of track handed back

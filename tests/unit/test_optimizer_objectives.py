@@ -90,15 +90,15 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
     """
     The lexicographic second pass must not use more possession time than the first-fit
     baseline on the demo fixture, nor clear fewer critical tasks, and must club more
-    departments in the same section and hit fewer trains.
+    departments in the same section.
 
     On the one-week fixture the siloed baseline books each department's request into its
     earliest free night, so work on the same section is spread over several possessions;
     the optimiser serves it from one shared possession and uses fewer block-hours.
-    Since P29 the fixture's KYN-PUN trains are the real KYN-KJT timetable, which runs
-    through every night block; with fixed windows the optimiser then leaves low-value
-    work unscheduled rather than disrupt the trains, so it no longer fulfils at least the
-    baseline's priority here (that claim was removed in P29, not weakened silently).
+    Since P30 the fixture's KYN-PUN windows are the real KYN-KJT timetable's gaps, so no
+    plan hits a train (P29, with trains in every KYN-PUN night block, asserted fewer train
+    conflicts than the baseline; both are now 0) and the optimiser again fulfils at least
+    the baseline's priority (a claim P29 had removed).
     """
     baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
 
@@ -111,23 +111,25 @@ def test_possession_pass_uses_no_more_block_hours_than_baseline_on_fixture(demo_
         > baseline.metrics.multi_department_clubbed_blocks_count
     )
     assert optimized.metrics.critical_tasks_completed >= baseline.metrics.critical_tasks_completed
-    assert optimized.metrics.train_conflicts_count < baseline.metrics.train_conflicts_count
+    assert optimized.metrics.priority_score_completion_pct >= baseline.metrics.priority_score_completion_pct
+    assert optimized.metrics.train_conflicts_count == baseline.metrics.train_conflicts_count == 0
 
 
-def test_default_slack_clears_more_critical_work_and_spares_trains_on_fixture(demo_fixture):
-    """At 0% work slack the optimiser clears more critical tasks than the baseline and hits
-    fewer trains.
+def test_default_slack_clears_more_critical_work_on_fixture(demo_fixture):
+    """At 0% work slack the optimiser clears more critical tasks than the baseline, with at
+    least its task count and priority, and neither plan runs a block through a train.
 
-    Before P29 this test also required at least the baseline's task count and priority.
-    With the real KYN-KJT traffic in every night block that no longer holds: the baseline
-    runs its blocks through the trains, the optimiser leaves low-value work for later.
+    P29 (trains in every KYN-PUN night block) dropped the task-count and priority claims
+    and asserted fewer train conflicts and less disruption instead. Since P30 KYN-PUN's
+    windows are its timetable's gaps: both plans hit 0 trains, and the dropped claims
+    hold again.
     """
     baseline, optimized = _evaluated_plans(demo_fixture, block_timing="fixed")
     assert optimized.metrics.critical_tasks_completed > baseline.metrics.critical_tasks_completed
-    assert optimized.metrics.train_conflicts_count < baseline.metrics.train_conflicts_count
-    assert (
-        optimized.metrics.total_train_disruption_penalty < baseline.metrics.total_train_disruption_penalty
-    )
+    assert optimized.metrics.scheduled_tasks_count >= baseline.metrics.scheduled_tasks_count
+    assert optimized.metrics.priority_score_completion_pct >= baseline.metrics.priority_score_completion_pct
+    assert optimized.metrics.train_conflicts_count == baseline.metrics.train_conflicts_count == 0
+    assert optimized.metrics.total_train_disruption_penalty == baseline.metrics.total_train_disruption_penalty == 0
 
 
 def test_possession_pass_respects_objective_floor_and_critical_count(demo_fixture):
@@ -145,7 +147,9 @@ def test_possession_pass_respects_objective_floor_and_critical_count(demo_fixtur
     assert primary == single.objective_breakdown["total_objective_value"]
     assert breakdown["primary_pass_objective_floor"] >= primary - abs(primary) * (1.0 - ratio)
     assert breakdown["total_objective_value"] >= breakdown["primary_pass_objective_floor"]
-    assert breakdown["primary_pass_block_hours"] == single.metrics.total_block_hours
+    # Line-weighted as the metrics are, also when every block is single-line (the P30 fixture);
+    # the metric is rounded to 2 decimals.
+    assert breakdown["primary_pass_block_hours"] == pytest.approx(single.metrics.total_block_hours, abs=0.005)
     assert lexi.metrics.total_block_hours <= single.metrics.total_block_hours
     assert lexi.metrics.critical_tasks_completed >= single.metrics.critical_tasks_completed
 
