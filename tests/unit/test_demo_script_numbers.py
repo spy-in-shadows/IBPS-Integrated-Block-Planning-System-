@@ -114,39 +114,40 @@ def test_kpi_table_matches_the_benchmark_table(path, kpi_header):
 def test_demo_fixture_numbers_match_the_benchmark_fixture_table():
     """The fixture figures the presenter reads off the screen are the benchmark's demo-fixture row."""
     bench = BENCHMARK.read_text(encoding="utf-8").split("#### Illustrative scenario: demo fixture", 1)[1]
-    assert "29 tasks, 38 block windows, 7 critical tasks" in bench
-    assert "Siloed departments 28 tasks in 15 blocks" in bench
-    assert "IBPS schedules 19 tasks in 7 blocks" in bench
-    assert "Siloed departments 96; Global priority-first 90; Department round-robin 96; IBPS 12." in bench
+    assert "29 tasks, 29 block windows, 7 critical tasks" in bench
+    assert ("Siloed departments 16 tasks in 9 blocks; Global priority-first 16 tasks in 9 blocks; "
+            "Department round-robin 16 tasks in 9 blocks") in bench
+    assert "IBPS schedules 17 tasks in 8 blocks" in bench
+    assert "Siloed departments 0; Global priority-first 0; Department round-robin 0; IBPS 0." in bench
     rows = {row[0]: row for row in _table_rows(bench, "KPI")}
     # Columns: KPI, three baselines, strongest baseline, IBPS, change.
-    assert rows["Critical tasks done"][4:6] == ["6 tasks", "7 tasks"]
+    assert rows["Critical tasks done"][4:6] == ["4 tasks", "5 tasks"]
     assert rows["Cross-department clubbed blocks"][4:6] == ["2 blocks", "3 blocks"]
-    assert rows["Block-hours (track possession)"][4:7] == ["37.0 h", "13.2 h", "-23.8 h (-64.2%)"]
-    assert rows["Track availability"][4:6] == ["88.85%", "95.52%"]
-    assert rows["Deferred maintenance risk"][4:6] == ["1.7%", "28.5%"]
-    assert rows["Block time utilisation"][4:6] == ["24.9%", "40.0%"]
-    assert rows["Priority score fulfilled"][4:6] == ["95.7%", "69.9%"]
-    assert rows["Solve time"][5] == "2.720 s"
+    assert rows["Block-hours (track possession)"][4:7] == ["14.0 h", "12.0 h", "-2.0 h (-14.3%)"]
+    assert rows["Track availability"][4:6] == ["95.27%", "95.95%"]
+    assert rows["Deferred maintenance risk"][4:6] == ["44.6%", "42.9%"]
+    assert rows["Block time utilisation"][4:6] == ["28.2%", "34.8%"]
+    assert rows["Priority score fulfilled"][4:6] == ["54.7%", "59.0%"]
+    assert rows["Solve time"][5] == "1.214 s"
 
     script = DEMO_SCRIPT.read_text(encoding="utf-8")
     flat = " ".join(script.split())  # the script wraps lines anywhere
-    for phrase in ("29 tasks", "38 block windows", "7 critical tasks", "28 tasks in 15 blocks", "19 tasks in 7 blocks",
-                   "96, 90 and 96 for the three baselines, 12 for IBPS",
-                   "7 critical tasks done against 6", "3 cross-department clubbed blocks against 2",
-                   "13.2 h of possession against 37.0 h", "95.52% against 88.85%", "28.5% against 1.7%",
-                   "40.0% against 24.9%", "69.9% against 95.7%", "2.720 s"):
+    for phrase in ("29 tasks", "29 block windows", "7 critical tasks", "All three baselines schedule 16 tasks in 9 blocks",
+                   "IBPS schedules 17 tasks in 8 blocks", "0 for every planner",
+                   "5 critical tasks done against 4", "3 cross-department clubbed blocks against 2",
+                   "12.0 h of possession against 14.0 h", "95.95% against 95.27%", "42.9% against 44.6%",
+                   "34.8% against 28.2%", "59.0% against 54.7%", "1.214 s"):
         assert phrase in flat, phrase
     # The presenter's on-screen checklist: strongest baseline and IBPS per KPI, as in the benchmark row.
     checklist = {row[0]: row[1:3] for row in _table_rows(script, "On screen")}
     assert checklist == {
-        "Critical Safety Defects Cleared": ["6", "7"],
+        "Critical Safety Defects Cleared": ["4", "5"],
         "Cross-Department Coordinated Blocks": ["2", "3"],
-        "Total Track Possession Hours Used": ["37.0", "13.2"],
-        "Track Availability": ["88.85%", "95.52%"],
-        "Deferred Maintenance Risk": ["1.7%", "28.5%"],
-        "Average Block Time Utilization": ["24.9%", "40.0%"],
-        "Priority Score Fulfilled": ["95.7%", "69.9%"],
+        "Total Track Possession Hours Used": ["14.0", "12.0"],
+        "Track Availability": ["95.27%", "95.95%"],
+        "Deferred Maintenance Risk": ["44.6%", "42.9%"],
+        "Average Block Time Utilization": ["28.2%", "34.8%"],
+        "Priority Score Fulfilled": ["54.7%", "59.0%"],
     }
     # The two walkthrough examples (checked against the live demo path by tests/api/test_api_demo_path.py).
     for name in (

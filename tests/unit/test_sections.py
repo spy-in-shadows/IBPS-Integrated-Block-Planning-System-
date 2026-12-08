@@ -13,7 +13,8 @@ from datetime import datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from app.core.clock import IST
+from app.core.clock import IST, ist_datetime
+from app.data.gap_windows import timetable_gap_windows
 from app.data.generator import FIXTURE_OHE_COMMON, generate_tight_scenario, get_demo_fixture_data
 from app.data.sections import (
     MIN_TRAINS_PER_DIRECTION,
@@ -105,18 +106,26 @@ def test_power_blocks_take_both_lines_where_the_ohe_is_common():
 def test_demo_fixture_uses_per_line_blocks_and_the_real_timetable():
     tasks, blocks, trains, _, emergency = get_demo_fixture_data()
     section = load_section("KYN-KJT")
+    # CSTM-KYN: an UP-line and a DN-line night block every night.
     lines = Counter((b.corridor_id, b.line) for b in blocks if "NIGHT" in b.block_id)
-    # Every night: UP and DN blocks on both corridors; a BOTH block on KYN-PUN (common OHE).
-    assert lines == {
-        ("KYN-PUN", Line.UP): 7, ("KYN-PUN", Line.DN): 7, ("KYN-PUN", Line.BOTH): 7,
-        ("CSTM-KYN", Line.UP): 7, ("CSTM-KYN", Line.DN): 7,
-    }
+    assert lines == {("CSTM-KYN", Line.UP): 7, ("CSTM-KYN", Line.DN): 7}
+    # KYN-PUN (P30): exactly the timetable-gap windows, nothing hand-made. The KYN-KJT
+    # timetable never has both lines clear for an hour, so there is no BOTH window.
+    gaps = timetable_gap_windows(section, ist_datetime(2026, 9, 1), 7)
+    kp = sorted((b.line, b.start_time, b.end_time) for b in blocks if b.corridor_id == "KYN-PUN")
+    assert kp == sorted((line, s, e) for line, ws in gaps.items() for s, e in ws)
+    assert not gaps.get(Line.BOTH) and {line for line, *_ in kp} == {Line.UP, Line.DN}
     kp_trains = [t for t in trains if t.corridor_id == "KYN-PUN"]
     assert len(kp_trains) == 7 * len(section.trains)
-    # Every task has a line and at least one block on its corridor takes it.
+    # Every task has a line, and a block on its corridor takes it, except KYN-PUN's power-block
+    # work (BOTH lines, common OHE), which no window can take this week.
+    uncovered = set()
     for task in tasks + [emergency]:
         assert task.line is not None
-        assert any(b.corridor_id == task.corridor_id and block_covers(b.line, task.line) for b in blocks)
+        if not any(b.corridor_id == task.corridor_id and block_covers(b.line, task.line) for b in blocks):
+            uncovered.add(task.task_id)
+            assert (task.corridor_id, task.line, task.department) == ("KYN-PUN", Line.BOTH, Department.TRD)
+    assert uncovered == {t.task_id for t in tasks if t.corridor_id == "KYN-PUN" and t.department == Department.TRD}
 
 
 @pytest.mark.parametrize("seed", [1, 7, 1234])

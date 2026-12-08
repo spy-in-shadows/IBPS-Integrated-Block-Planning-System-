@@ -56,11 +56,12 @@ def test_metrics_evaluator_live_computation(demo_fixture):
     o_metrics = evaluator.evaluate_plan(opt_plan)
 
     assert o_metrics.total_tasks == len(tasks)
-    # P29: on the fixture's real KYN-KJT traffic the optimiser schedules fewer tasks than
-    # the first-fit baseline (it will not run night blocks through trains for low-value
-    # work), but clears every critical task the baseline clears and hits fewer trains.
+    # P30: KYN-PUN's windows are its real timetable's gaps, so no plan hits a train, and the
+    # optimiser schedules at least the first-fit baseline's tasks and critical tasks. (P29,
+    # with trains in every KYN-PUN night block, asserted fewer train conflicts instead.)
     assert o_metrics.critical_tasks_completed >= b_metrics.critical_tasks_completed
-    assert o_metrics.train_conflicts_count < b_metrics.train_conflicts_count
+    assert o_metrics.scheduled_tasks_count >= b_metrics.scheduled_tasks_count
+    assert o_metrics.train_conflicts_count == b_metrics.train_conflicts_count == 0
     
     comparisons = evaluator.compare_plans(baseline_plan, opt_plan)
     assert len(comparisons) > 0

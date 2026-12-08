@@ -37,7 +37,7 @@ PLAN_KPIS = [k for k in benchmark.KPIS if not k.timing]
 NIGHT_4 = "BLK-CK-NIGHT-04-UP"
 NIGHT_4_TASKS = ("TASK-SNT-009", "TASK-ENG-012")
 CLUBBED_TASKS = ("TASK-ENG-007", "TASK-SNT-005", "TASK-TRD-006")
-LEFT_FOR_TRAINS = ("TASK-SNT-001", "TASK-TRD-001")
+NO_WINDOW = ("TASK-SNT-001", "TASK-TRD-001")
 
 
 @pytest.fixture
@@ -100,10 +100,12 @@ def test_demo_plan_has_the_two_walkthrough_examples(client):
     assert block_of[CLUBBED_TASKS[0]].startswith("BLK-CK-NIGHT-") and block_of[CLUBBED_TASKS[0]].endswith("-DN")
     for task_id in NIGHT_4_TASKS:
         assert block_of[task_id] == NIGHT_4
-    # Traffic-aware (P29): the S&T job and the TRD power block at KYN-PUN KM 100-110 need
-    # the full traffic block on both lines, through the real KYN-KJT trains; the fixed-
-    # window plan leaves them for a later week. The baseline books them.
-    for task_id in LEFT_FOR_TRAINS:
+    # P30: KYN-PUN's windows are the KYN-KJT timetable's gaps. The TRD power block at
+    # KM 100-110 needs both lines, which are never clear together for an hour, and the S&T
+    # job there (90 min) is longer than any UP-line gap, so neither IBPS nor the baseline
+    # can do them this week. (Until P29 IBPS left them out to spare trains; the baseline
+    # booked them through the trains.)
+    for task_id in NO_WINDOW:
         assert task_id in plan["unscheduled_tasks"]
     # The critical point machine every greedy baseline leaves out is done on night 4.
     assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04-UP"
@@ -113,8 +115,8 @@ def test_demo_plan_has_the_two_walkthrough_examples(client):
     # one depends on solver tie-breaks), still before its deadline.
     baseline_block_of = {st["task_id"]: st["block_id"] for st in baseline["scheduled_tasks"]}
     assert baseline_block_of["TASK-ENG-010"] == "BLK-CK-NIGHT-04-UP"
-    for task_id in LEFT_FOR_TRAINS:
-        assert task_id in baseline_block_of
+    for task_id in NO_WINDOW:
+        assert task_id in baseline["unscheduled_tasks"]
     blocks = {b["block_id"]: b for b in client.get("/api/blocks").json()}
     task = next(t for t in client.get("/api/tasks").json() if t["task_id"] == "TASK-ENG-010")
     night_4 = blocks["BLK-CK-NIGHT-04-UP"]
@@ -152,7 +154,7 @@ def test_every_optimal_demo_plan_has_the_benchmark_kpis(fixture_row):
         assert block_by_id[block_of[CLUBBED_TASKS[0]]].line == Line.DN, seed
         for task_id in NIGHT_4_TASKS:
             assert block_of[task_id] == NIGHT_4, seed
-        for task_id in LEFT_FOR_TRAINS:
+        for task_id in NO_WINDOW:
             assert task_id not in block_of, seed
         assert block_of["TASK-SNT-009"] == "BLK-CK-NIGHT-04-UP", seed
         # The rail renewal lands on a later night, before its deadline.

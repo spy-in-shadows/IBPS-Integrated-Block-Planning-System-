@@ -6,20 +6,20 @@ The API's default profiles let the solver choose each block's start and length i
 |---|---:|---:|---:|---:|---:|---:|
 | Solver status | greedy (no solver) | OPTIMAL | OPTIMAL | greedy (no solver) | OPTIMAL | FEASIBLE |
 | How the passes stopped (pass 1 / pass 2) | – | optimal | optimal | – | optimal | budget |
-| Tasks scheduled | 28 | 19 | 25 | 140 | 142 | 182 |
-| Critical tasks done | 6 of 7 | 7 of 7 | 7 of 7 | 32 of 32 | 32 of 32 | 32 of 32 |
-| Blocks used | 14 | 7 | 9 | 36 | 36 | 58 |
-| Block-hours (track possession) | 19.25 h | 13.25 h | 11.5 h | 93.75 h | 144.0 h | 112.0 h |
-| Blocks shorter than 4 h | 14 of 14 | 1 of 7 | 9 of 9 | 33 of 36 | 0 of 36 | 57 of 58 |
-| Cross-department clubbed blocks | 2 | 3 | 5 | 10 | 27 | 28 |
-| Track availability | 94.17% | 95.52% | 96.11% | 87.19% | 80.33% | 84.70% |
-| Block time utilisation | 45.2% | 40.0% | 59.5% | 56.3% | 35.0% | 70.9% |
-| Priority score fulfilled | 95.7% | 69.9% | 92.0% | 79.9% | 80.8% | 95.2% |
-| Train conflicts (lower-priority trains) | 57 | 12 | 9 | 0 | 0 | 0 |
-| Wall time (measured) | 0.1 s | 2.8 s | 9.9 s | 0.0 s | 30.9 s | 68.6 s |
+| Tasks scheduled | 16 | 17 | 17 | 140 | 142 | 182 |
+| Critical tasks done | 4 of 7 | 5 of 7 | 5 of 7 | 32 of 32 | 32 of 32 | 32 of 32 |
+| Blocks used | 9 | 8 | 8 | 36 | 36 | 58 |
+| Block-hours (track possession) | 8.25 h | 12.0 h | 8.12 h | 93.75 h | 144.0 h | 112.0 h |
+| Blocks shorter than 4 h | 9 of 9 | 3 of 8 | 8 of 8 | 33 of 36 | 0 of 36 | 57 of 58 |
+| Cross-department clubbed blocks | 2 | 3 | 3 | 10 | 27 | 28 |
+| Track availability | 97.22% | 95.95% | 97.26% | 87.19% | 80.33% | 84.70% |
+| Block time utilisation | 45.1% | 34.8% | 49.9% | 56.3% | 35.0% | 70.9% |
+| Priority score fulfilled | 54.7% | 59.0% | 59.0% | 79.9% | 80.8% | 95.2% |
+| Train conflicts (lower-priority trains) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Wall time (measured) | 0.0 s | 1.2 s | 2.3 s | 0.0 s | 30.8 s | 69.3 s |
 
-Flexible timing is measured first against the trimmed baselines; the 100-scenario version of that comparison is [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above. Demo fixture: against the strongest trimmed baseline (Global priority-first, 19.25 h), flexible IBPS uses 7.75 h less track, scheduling 25 tasks against at most 28 for a baseline and 7 critical tasks against at most 6. Trimming alone takes the baselines from whole windows to Siloed departments 38.25 h to 20.38 h; Global priority-first 37.0 h to 19.25 h; Department round-robin 39.0 h to 19.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 1.75 h less track than fixed windows (11.5 h against 13.25 h), with possessions of 1.5 to 3.5 h; tasks scheduled 25 against 19, critical tasks done 7 against 7. Full dataset: against the strongest trimmed baseline (Department round-robin, 93.75 h), flexible IBPS uses 18.25 h more track, scheduling 182 tasks against at most 140 for a baseline and 32 critical tasks against at most 32. Trimming alone takes the baselines from whole windows to Siloed departments 144.0 h to 102.5 h; Global priority-first 144.0 h to 97.5 h; Department round-robin 144.0 h to 93.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 32.0 h less track than fixed windows (112.0 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 182 against 142, critical tasks done 32 against 32.
+Flexible timing is measured first against the trimmed baselines; the 100-scenario version of that comparison is [Flexible timing (trimmed baselines)](#flexible-timing-trimmed-baselines) above. Demo fixture: against the strongest trimmed baseline (Global priority-first, 8.25 h), flexible IBPS uses 0.13 h less track, scheduling 17 tasks against at most 16 for a baseline and 5 critical tasks against at most 4. Trimming alone takes the baselines from whole windows to Siloed departments 14.0 h to 8.62 h; Global priority-first 14.0 h to 8.25 h; Department round-robin 14.0 h to 8.25 h. Against IBPS's own fixed-window plan, flexible timing possesses 3.88 h less track than fixed windows (8.12 h against 12.0 h), with possessions of 1.0 to 3.5 h; tasks scheduled 17 against 17, critical tasks done 5 against 5. Full dataset: against the strongest trimmed baseline (Department round-robin, 93.75 h), flexible IBPS uses 18.25 h more track, scheduling 182 tasks against at most 140 for a baseline and 32 critical tasks against at most 32. Trimming alone takes the baselines from whole windows to Siloed departments 144.0 h to 102.5 h; Global priority-first 144.0 h to 97.5 h; Department round-robin 144.0 h to 93.75 h. Against IBPS's own fixed-window plan, flexible timing possesses 32.0 h less track than fixed windows (112.0 h against 144.0 h), with possessions of 1.0 to 4.0 h; tasks scheduled 182 against 142, critical tasks done 32 against 32.
 
-Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed. Full dataset, flexible (passes stopped at: budget / budget), over 3 runs: tasks scheduled 179 to 182; block-hours 109.0 h to 112.0 h; clubbed blocks 28 to 30; track availability 84.70% to 85.11%; block time utilisation 69.5% to 70.9%; priority score fulfilled 94.3% to 95.2%.
+Identical KPIs on every repeated solve: demo fixture, fixed; demo fixture, flexible; full dataset, fixed; full dataset, flexible.
 
 The demo-fixture block-hours are also checked by `tests/unit/test_flexible_block_timing.py` and `tests/api/test_api_block_timing.py`; `tests/unit/test_block_timing_table.py` checks that this section matches `results/block_timing.md`.

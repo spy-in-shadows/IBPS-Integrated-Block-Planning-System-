@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Tuple
 
 from app.core.clock import ist_datetime
 from app.domain.location import parse_km, section_for_km, section_from_location
+from app.data.gap_windows import timetable_gap_windows
 from app.data.sections import load_section, power_block_line
 from app.domain.lines import block_covers
 from app.domain.models import (
@@ -54,12 +55,17 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     live railway system).
 
     Horizon: Tue 1 Sep 2026 (day 1) to Mon 7 Sep 2026 (day 7) on two double-line
-    corridors, CSTM-KYN (KM 0-54) and KYN-PUN (KM 54-192). Blocks are per line (P29):
-    every night, inside the same 00:30-04:30 envelope, each corridor offers an UP-line
-    block (BLK-xx-NIGHT-dd-UP) and a DN-line block (BLK-xx-NIGHT-dd-DN); KYN-PUN, whose
-    OHE is common to both lines, also offers a full traffic block on both lines
-    (BLK-KP-NIGHT-dd, line BOTH), which a power block needs. Three short day windows are
-    single-line blocks. Goods traffic is forecast for every night and every working day.
+    corridors, CSTM-KYN (KM 0-54) and KYN-PUN (KM 54-192). Blocks are per line (P29).
+    KYN-PUN's block windows are the gaps in its real timetable (P30,
+    app/data/gap_windows.py: every period of at least 1 h with no train on a line, after
+    a 10-minute clearance either side of each train, on the 15-minute grid; a window on
+    BOTH lines wherever both are clear together): BLK-KP-GAP-dd-HHMM-UP / -DN, and
+    BLK-KP-GAP-dd-HHMM for BOTH (dd and HHMM: the window's start). The KYN-KJT timetable
+    has no hour in which both lines are clear, so KYN-PUN has no full traffic block and
+    its power-block (TRD) work cannot be done in this week by any planner. CSTM-KYN keeps
+    a synthetic timetable: every night, 00:30-04:30, an UP-line block
+    (BLK-CK-NIGHT-dd-UP) and a DN-line block (BLK-CK-NIGHT-dd-DN), plus one short DN-line
+    day window. Goods traffic is forecast for every night and every working day.
 
     Trains: KYN-PUN carries the real KYN-KJT timetable (data/sections/KYN-KJT.json,
     built by hand from public timings; 58 UP and 62 DN paths a day, each timed at KYN and
@@ -90,13 +96,13 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
        and time than one night possession has. Earliest-first booking gives night 4 to
        the rail renewal and leaves the critical point machine unscheduled.
 
-    One low-value job (TASK-ENG-006, routine curve lubrication) fits only the day-1
-    early-morning UP-line window (BLK-KP-ENG-EARLY), which UP trains run through.
+    One low-value job (TASK-ENG-006, routine curve lubrication) was written for a day-1
+    05:00-07:00 window (the lubricator cart's only morning); since P30 no KYN-PUN window
+    is there, and the task is kept unchanged.
 
     Constraints kept visible: a precedence pair (TASK-TRD-002 before TASK-ENG-004), an
-    incompatible pair (TASK-ENG-HEAVY-009 / TASK-TRD-INCOMP-009), a midday DN-line window
-    with day traffic (BLK-KP-DAY-PEAK), and an emergency task for the what-if demo
-    (EMERGENCY-ENG-999).
+    incompatible pair (TASK-ENG-HEAVY-009 / TASK-TRD-INCOMP-009), and an emergency task
+    for the what-if demo (EMERGENCY-ENG-999).
     """
     base_t = ist_datetime(2026, 9, 1)
 
@@ -116,59 +122,47 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
 
     # =============================================================
     # BLOCK WINDOWS (per line, P29)
-    # Every night, 00:30-04:30, each corridor offers an UP-line and a DN-line block;
-    # KYN-PUN (common OHE) also offers a full traffic block on BOTH lines, the only kind
-    # a power block there can use. KYN-PUN (ghat and mixed traffic) allows 4 jobs and 12
-    # staff at a time per block; CSTM-KYN (suburban) 3 jobs and 10 staff.
+    # KYN-PUN (P30): the gaps in the real KYN-KJT timetable, by the rule in
+    # app/data/gap_windows.py, fixed before any plan was solved with it. Every window gets
+    # the corridor's block attributes (4 jobs and 12 staff at a time, every department);
+    # no window is picked or shaped by hand.
+    # CSTM-KYN (synthetic timetable, OHE not common): every night, 00:30-04:30, an
+    # UP-line and a DN-line block (3 jobs, 10 staff), and a midday DN-line window on day 3.
     # =============================================================
     kp_section = load_section("KYN-KJT")
     ohe_common = {"KYN-PUN": kp_section.ohe_common, "CSTM-KYN": FIXTURE_OHE_COMMON["CSTM-KYN"]}
     block_windows: List[BlockWindow] = []
-    for corridor, slots, crew in (("KYN-PUN", 4, 12), ("CSTM-KYN", 3, 10)):
-        night_lines = ([Line.BOTH] if ohe_common[corridor] else []) + [Line.UP, Line.DN]
-        for day in range(7):
-            for line in night_lines:
-                suffix = "" if line == Line.BOTH else f"-{line.value}"
-                block_windows.append(BlockWindow(
-                    block_id=f"BLK-{corridor_code[corridor]}-NIGHT-{day + 1:02d}{suffix}",
-                    corridor_id=corridor,
-                    line=line,
-                    start_time=at(day, 0, 30),
-                    end_time=at(day, 4, 30),
-                    available_capacity=slots,
-                    resource_capacity=crew,
-                    safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
-                    permitted_departments=all_departments,
-                    traffic_density=TrafficDensity.LOW,
-                ))
+    for line, windows in timetable_gap_windows(kp_section, base_t, 7).items():
+        for start, end in windows:
+            day = (start - base_t).days
+            suffix = "" if line == Line.BOTH else f"-{line.value}"
+            block_windows.append(BlockWindow(
+                block_id=f"BLK-KP-GAP-{day + 1:02d}-{start:%H%M}{suffix}",
+                corridor_id="KYN-PUN",
+                line=line,
+                start_time=start,
+                end_time=end,
+                available_capacity=4,
+                resource_capacity=12,
+                safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
+                permitted_departments=all_departments,
+                traffic_density=TrafficDensity.LOW,
+            ))
+    for day in range(7):
+        for line in (Line.UP, Line.DN):
+            block_windows.append(BlockWindow(
+                block_id=f"BLK-CK-NIGHT-{day + 1:02d}-{line.value}",
+                corridor_id="CSTM-KYN",
+                line=line,
+                start_time=at(day, 0, 30),
+                end_time=at(day, 4, 30),
+                available_capacity=3,
+                resource_capacity=10,
+                safety_constraints=["POWER_BLOCK_AVAILABLE", "TRAFFIC_BLOCK_GRANTED"],
+                permitted_departments=all_departments,
+                traffic_density=TrafficDensity.LOW,
+            ))
     block_windows += [
-        # Engineering-only early-morning UP-line window after night 1 on KYN-PUN. UP trains
-        # pass during it, so using it costs train disruption.
-        BlockWindow(
-            block_id="BLK-KP-ENG-EARLY",
-            corridor_id="KYN-PUN",
-            line=Line.UP,
-            start_time=at(0, 5, 0),
-            end_time=at(0, 7, 0),
-            available_capacity=2,
-            resource_capacity=6,
-            safety_constraints=["TRAFFIC_BLOCK_GRANTED"],
-            permitted_departments=[Department.ENGINEERING],
-            traffic_density=TrafficDensity.MEDIUM,
-        ),
-        # Midday DN-line window on day 2 on KYN-PUN, in the day traffic.
-        BlockWindow(
-            block_id="BLK-KP-DAY-PEAK",
-            corridor_id="KYN-PUN",
-            line=Line.DN,
-            start_time=at(1, 11, 0),
-            end_time=at(1, 13, 30),
-            available_capacity=3,
-            resource_capacity=8,
-            safety_constraints=["TRAFFIC_BLOCK_GRANTED"],
-            permitted_departments=[Department.ENGINEERING, Department.S_AND_T],
-            traffic_density=TrafficDensity.HIGH,
-        ),
         # Midday off-peak DN-line window on day 3 on CSTM-KYN (no power block, so no TRD
         # work).
         BlockWindow(
@@ -359,9 +353,9 @@ def get_demo_fixture_data() -> Tuple[List[MaintenanceTask], List[BlockWindow], L
     by_id["TASK-ENG-004"].precedence = ["TASK-TRD-002"]
     by_id["TASK-ENG-HEAVY-009"].incompatible_tasks = ["TASK-TRD-INCOMP-009"]
     by_id["TASK-TRD-INCOMP-009"].incompatible_tasks = ["TASK-ENG-HEAVY-009"]
-    # The lubricator cart is on the section only on the morning of day 1, so the routine
-    # curve lubrication fits only BLK-KP-ENG-EARLY, which a passenger train and a mail
-    # express run through. Booking it costs more train disruption than the job is worth.
+    # The lubricator cart is on the section only on the morning of day 1, 05:00-07:00.
+    # Until P29 a day-1 UP-line window covered it; the timetable-gap windows (P30) leave
+    # no window there, so no planner can do it this week (task data unchanged).
     by_id["TASK-ENG-006"].earliest_start = at(0, 5, 0)
     by_id["TASK-ENG-006"].deadline = at(0, 7, 0)
 

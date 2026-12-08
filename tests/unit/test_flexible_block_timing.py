@@ -288,9 +288,10 @@ def test_fixture_flexible_blocks_are_shorter_and_save_block_hours(demo_fixture):
     assert shorter and all(w.duration_hours < 4.0 for w in flexible.block_windows.values())
     # Total block-hours drop vs fixed mode, without clearing fewer critical tasks.
     assert flexible.metrics.total_block_hours < fixed.metrics.total_block_hours
-    # Line-weighted block-hours (P29: a single-line block counts half the corridor).
-    assert fixed.metrics.total_block_hours == 13.25
-    assert flexible.metrics.total_block_hours == 11.5
+    # Line-weighted block-hours (P29: a single-line block counts half the corridor; since
+    # P30 every fixture block is single-line).
+    assert fixed.metrics.total_block_hours == 11.25
+    assert flexible.metrics.total_block_hours == 7.62
     assert flexible.metrics.critical_tasks_completed >= fixed.metrics.critical_tasks_completed
     assert flexible.metrics.scheduled_tasks_count >= fixed.metrics.scheduled_tasks_count
     # Every task works inside its block's chosen possession.

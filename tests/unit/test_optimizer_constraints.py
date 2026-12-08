@@ -416,11 +416,13 @@ def test_hard_pins_override_objective_and_infeasible_pin_fails(demo_fixture):
     args = (demo_fixture["tasks"], demo_fixture["blocks"], demo_fixture["trains"], demo_fixture["goods"])
     free_plan = BlockPlanOptimizer(*args).solve()
     free = {st.task_id: st.block_id for st in free_plan.scheduled_tasks}
-    assert free["TASK-ENG-002"] != "BLK-KP-ENG-EARLY"
+    # BLK-CK-DAY-03 (day 3 midday, DN line) has a DN passenger train and heavy goods
+    # traffic in it, so it is never the cheapest block for DN-line TASK-ENG-003B.
+    assert free["TASK-ENG-003B"] != "BLK-CK-DAY-03"
 
-    pinned_plan = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-002": "BLK-KP-ENG-EARLY"})
+    pinned_plan = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-003B": "BLK-CK-DAY-03"})
     pinned = {st.task_id: st.block_id for st in pinned_plan.scheduled_tasks}
-    assert pinned["TASK-ENG-002"] == "BLK-KP-ENG-EARLY"
+    assert pinned["TASK-ENG-003B"] == "BLK-CK-DAY-03"
 
     # TASK-ENG-001 is on KYN-PUN; a CSTM-KYN block is not a candidate, so the pin cannot hold.
     bad = BlockPlanOptimizer(*args).solve(hard_pins={"TASK-ENG-001": "BLK-CK-NIGHT-02-UP"})

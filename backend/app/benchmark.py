@@ -799,10 +799,13 @@ def scenario_data(family: str, seed: int, n_tasks: int = DEFAULT_TASKS, n_corrid
 
 
 FIXTURE_TRAFFIC_NOTE = (
-    "Its blocks are per line (an UP-line and a DN-line block every night on both corridors, and a full traffic "
-    "block on both lines on KYN-PUN, whose OHE is taken as common) and its KYN-PUN trains are the real Kalyan-Karjat "
-    "timetable built by hand from public train timings (`data/sections/KYN-KJT.json`), which has trains on both lines inside every KYN-PUN "
-    "night block; the other data are synthetic."
+    "Its blocks are per line. KYN-PUN carries the real Kalyan-Karjat timetable built by hand from public train "
+    "timings (`data/sections/KYN-KJT.json`), and its block windows are that timetable's gaps, by one rule fixed "
+    "before any plan was solved with it (`backend/app/data/gap_windows.py`: every period of at least 1 h with no "
+    "train on a line, after a 10-minute clearance either side of each train, on the 15-minute grid; a window on "
+    "both lines wherever both are clear together, which on this timetable is never). IBPS and every baseline get "
+    "the same windows. CSTM-KYN has an UP-line and a DN-line block every night and a synthetic timetable; the "
+    "other data are synthetic."
 )
 
 

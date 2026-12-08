@@ -130,21 +130,23 @@ def test_illustrative_scenario_is_the_demo_fixture(smoke_run):
     result, _, _ = smoke_run
     ill = result["illustrative_scenario"]
     assert ill["tasks"] == 29
-    assert ill["blocks"] == 38  # per-line blocks (P29)
+    assert ill["blocks"] == 29  # per-line blocks (P29); KYN-PUN's are its timetable's gaps (P30)
     assert ill["optimiser"]["solver_status"] == "OPTIMAL"
     assert ill["optimiser"]["block_hours"] <= ill["baseline"]["block_hours"]
     # The one-week fixture shows clubbing and keeping a narrow-window critical task: at the
     # default 0% work slack IBPS clubs more departments at the same place, on compatible
     # lines, than every baseline and clears at least the strongest baseline's critical
-    # tasks, with fewer train conflicts. Since P29 the fixture's KYN-PUN trains are the real
-    # KYN-KJT timetable, which runs through every KYN-PUN night block; IBPS then leaves
-    # low-value KYN-PUN work unscheduled rather than disrupt those trains, so it no longer
-    # matches the strongest baseline on priority fulfilled and deferred risk (those two
-    # claims were removed in P29 and are reported, not hidden, in results/benchmark.md).
+    # tasks. Since P30 KYN-PUN's windows are the real KYN-KJT timetable's gaps, which every
+    # planner gets: no plan hits a train, and IBPS again matches the strongest baseline on
+    # priority fulfilled and deferred risk. (P29, with trains in every KYN-PUN night block,
+    # asserted fewer train conflicts instead and had removed those two claims.)
     assert ill["optimiser"]["clubbed_blocks"] > ill["baselines"]["siloed"]["clubbed_blocks"]
     assert ill["optimiser"]["clubbed_blocks"] > ill["baseline"]["clubbed_blocks"]
     assert ill["optimiser"]["critical_tasks_done"] >= ill["baseline"]["critical_tasks_done"]
-    assert ill["optimiser"]["train_conflicts"] < min(b["train_conflicts"] for b in ill["baselines"].values())
+    assert ill["optimiser"]["priority_fulfilled_pct"] >= ill["baseline"]["priority_fulfilled_pct"]
+    assert ill["optimiser"]["deferred_risk_pct"] <= ill["baseline"]["deferred_risk_pct"]
+    assert ill["optimiser"]["train_conflicts"] == 0
+    assert all(b["train_conflicts"] == 0 for b in ill["baselines"].values())
 
 
 def test_same_seed_gives_identical_numbers_except_timings(smoke_run):
