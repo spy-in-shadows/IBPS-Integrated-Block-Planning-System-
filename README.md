@@ -713,7 +713,12 @@ The Joint Weekly Plan page plans one week for all three departments before anyon
 
 It is the workspace's ordinary plan (dataset `durg_nagpur`), so review, approval and export work as for any other. `python -m app.joint_plan_check` (from `backend/`) repeats the week with 20 other made-up job lists and compares it with departments planning alone:
 
-<!-- joint-plan-check -->
+| Limit, set before the first run | Weeks that meet it |
+|---|---:|
+| No urgent job lost against departments alone | 20 of 20 |
+| At least as many jobs, with at least 15% fewer block-hours | 9 of 20 |
+
+IBPS planned at least as many jobs in every week (more in 9 of them) and cut block-hours by 15.7% on average, from 7.9% to 26.4%. So the second limit is **not met reliably**. All plans are optimal or within rounding of it, so a longer solve would not help. The comparison is a strong one: departments alone still share a block whenever their jobs land in the same window. Source: `results/joint_plan_check.json`.
 
 ### Second Pass: Minimise Possession Hours (lexicographic)
 

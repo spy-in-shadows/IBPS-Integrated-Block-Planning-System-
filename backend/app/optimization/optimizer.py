@@ -604,9 +604,6 @@ class BlockPlanOptimizer:
                     model.AddBoolOr([at_start, at_end, used.Not()])
                     timing_vars += [at_start, at_end]
 
-        # Blocks that would close the same section and line at the same time (track_clashes):
-        # their possessions may not overlap. Whole-window possessions always would, so with
-        # fixed timing at most one of the two blocks is used.
         # Both lines are closed only for a job that needs it (full_closures), unless the planner
         # pinned work there.
         pinned_blocks = set((hard_pins or {}).values())
@@ -614,6 +611,9 @@ class BlockPlanOptimizer:
             model.Add(block_used[b_id] <= sum(
                 var for t_id, var in x_by_block[b_id] if not is_single_line(self.task_map[t_id].line)
             ))
+        # Blocks that would close the same section and line at the same time (track_clashes):
+        # their possessions may not overlap. Whole-window possessions always would, so with
+        # fixed timing at most one of the two blocks is used.
         clash_pairs = sorted((a, b) for a, others in clashes.items() for b in others if a < b)
         if flexible:
             origin = min((b.start_time for b in self.block_map.values()), default=None)
