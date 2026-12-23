@@ -3,9 +3,9 @@ Guest mode (P24): what an anonymous visitor may do when ``IBPS_PUBLIC_DEMO`` is 
 
 A guest (no login, public demo mode on, own ``X-Workspace-Id``) gets a private workspace
 that lives in memory only, so nothing a guest does is saved to the database. A guest may
-generate the baseline and an optimised plan, run what-if re-plans and reset to the demo
-fixture. Approving, editing plans, uploading data and switching datasets still need a
-PLANNER login.
+generate the baseline and an optimised plan, run what-if re-plans, load the joint weekly
+plan's dataset and reset to the demo fixture. Approving, editing plans, uploading data and
+switching to any other dataset still need a PLANNER login.
 
 Guest solves (optimise and what-if: every CP-SAT solve a guest can start) are limited:
 
