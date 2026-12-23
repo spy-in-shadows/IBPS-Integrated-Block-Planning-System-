@@ -1780,3 +1780,23 @@ input:focus, select:focus { border-color: var(--blue); outline: 3px solid rgba(4
   .panel-header { flex-wrap: wrap; gap: 8px; }
   .panel-subtitle { overflow-wrap: anywhere; }
 }
+
+/* ─── Joint weekly plan (sections by day) ──────────────────────────────────── */
+.joint-text { margin: 12px 0; font-size: 13px; line-height: 1.5; color: var(--ink); max-width: 80ch; }
+.joint-muted { color: var(--ink-secondary); font-size: 11px; line-height: 1.5; }
+.joint-board { min-width: 1000px; table-layout: fixed; }
+.joint-board thead th:first-child { width: 210px; }
+.joint-board tbody th {
+  position: sticky; left: 0; z-index: 1; vertical-align: top; white-space: normal;
+  text-transform: none; letter-spacing: 0; font-weight: 400;
+}
+.joint-board tbody th span { display: block; }
+.joint-board .joint-section-name { color: var(--ink); font-size: 13px; font-weight: 600; }
+.joint-board td { vertical-align: top; padding: 6px; border-left: 1px solid var(--rule-default); }
+.joint-block {
+  display: grid; gap: 3px; width: 100%; padding: 7px 8px; margin-bottom: 4px; text-align: left; cursor: pointer;
+  font: inherit; font-size: 11px; color: var(--ink); background: #fff; border: 1px solid var(--rule-strong); border-radius: 6px;
+}
+.joint-block.is-joint { background: var(--mint-tint); border-color: var(--mint); }
+.joint-block:hover, .joint-block:focus-visible { border-color: var(--blue); outline: 1px solid var(--blue); }
+.joint-block .dept-stack { flex-direction: row; flex-wrap: wrap; gap: 3px; }

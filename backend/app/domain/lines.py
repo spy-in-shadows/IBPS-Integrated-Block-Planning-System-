@@ -19,7 +19,7 @@ Central Railway UP is towards Mumbai and DN away from it.
   DN line in the same section do not share a possession; clubbing does not count them.
 """
 
-from typing import Iterable, List, Optional, Sequence, Tuple, TypeVar
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, TypeVar
 
 from app.domain.enums import Direction, Line
 
@@ -92,3 +92,50 @@ def line_share(line: Line) -> float:
 def any_line_group(items: Iterable[Tuple[T, Optional[Line]]], predicate) -> bool:
     """True if `predicate` holds for some group of `line_groups(items)`."""
     return any(predicate(group) for group in line_groups(list(items)))
+
+
+def track_clashes(blocks: Iterable) -> Dict[str, Set[str]]:
+    """block_id -> the other blocks that would close the same track at the same time.
+
+    Two block windows clash when they overlap in time and share a section and a line. A
+    planner may use both only if their possessions do not overlap; otherwise one stretch
+    of track is booked twice (e.g. an UP-line block and a both-lines block in one night).
+
+    Only blocks that name their sections are compared. A block without `section_ids`
+    stands for a whole corridor, where two overlapping blocks may be at different places,
+    so nothing can be concluded about it.
+    """
+    by_section: Dict[Tuple[str, str], list] = {}
+    for b in blocks:
+        for section in b.section_ids:
+            by_section.setdefault((b.corridor_id, section), []).append(b)
+    clashes: Dict[str, Set[str]] = {}
+    for group in by_section.values():
+        group.sort(key=lambda b: b.start_time)
+        for i, a in enumerate(group):
+            for b in group[i + 1:]:
+                if b.start_time >= a.end_time:
+                    break
+                if lines_compatible(a.line, b.line):
+                    clashes.setdefault(a.block_id, set()).add(b.block_id)
+                    clashes.setdefault(b.block_id, set()).add(a.block_id)
+    return clashes
+
+
+def full_closures(blocks: Iterable, clashes: Dict[str, Set[str]]) -> Set[str]:
+    """Both-lines blocks for which the same time is also on offer on one line only.
+
+    Closing both lines there stops trains that could have run on the other line, so the
+    planners use such a block only if a job in it needs both lines. Single-line jobs may
+    then share it.
+    """
+    line_of = {b.block_id: b.line for b in blocks}
+    return {
+        b_id for b_id, others in clashes.items()
+        if line_of[b_id] == Line.BOTH and any(line_of[other] != Line.BOTH for other in others)
+    }
+
+
+def is_single_line(line: Optional[Line]) -> bool:
+    """True for work on the UP line or the DN line alone."""
+    return line in (Line.UP, Line.DN)

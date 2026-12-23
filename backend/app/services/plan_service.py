@@ -24,6 +24,7 @@ from app.domain.models import (
     TrainMovement,
 )
 from app.domain.enums import PlanHorizon, PlanStatus
+from app.domain.lines import track_clashes
 from app.config import (
     BLOCK_TIMING_FIXED,
     BLOCK_TIMING_FLEXIBLE,
@@ -273,7 +274,13 @@ class PlanService:
             if pred_ends and max(pred_ends) > task.earliest_start:
                 task = task.model_copy(update={"earliest_start": max(pred_ends)})
             rest_tasks.append(task)
-        rest_blocks = [b for b in blocks if b.block_id not in frozen]
+        # Track a frozen block already closes cannot be closed again by a later block.
+        clashes = track_clashes(blocks)
+        frozen_used = {st.block_id for st in frozen_scheduled}
+        rest_blocks = [
+            b for b in blocks
+            if b.block_id not in frozen and not clashes.get(b.block_id, set()) & frozen_used
+        ]
         rest_ids = {t.task_id for t in rest_tasks}
         rest_block_ids = {b.block_id for b in rest_blocks}
 

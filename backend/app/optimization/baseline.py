@@ -15,7 +15,8 @@ Every task in turn goes into the earliest block (first-fit) where it fits. All t
 follow the same hard rules as the optimiser: candidate checks (corridor, section,
 department, time, safety, trains), task slots per block, the crew limit over time inside
 a block (a task starts at the earliest minute its crew fits), incompatible tasks never
-share a block (in either direction of the ``incompatible_tasks`` lists), and precedence
+share a block (in either direction of the ``incompatible_tasks`` lists), two overlapping
+blocks never close the same section and line (``track_clashes``), and precedence
 (a successor goes in a block that starts no earlier than its predecessor's block ends),
 and, given resource pools (P28), department crew pools and named machines across all
 blocks and corridors (a task starts at the earliest minute where its block's crew limit,
@@ -55,7 +56,7 @@ from app.domain.enums import Department, TaskStatus, SolverStatus, PlanHorizon
 from app.optimization.block_timing import Placed
 from app.optimization.candidate_model import CandidateModel
 from app.optimization.resources import ResourceIndex, ResourceTimeline, abs_minute, earliest_feasible_start
-from app.domain.lines import line_share
+from app.domain.lines import full_closures, is_single_line, line_share, track_clashes
 from app.optimization.traffic_gaps import (
     Interval,
     build_block_slot_grid,
@@ -181,6 +182,8 @@ class BaselineScheduler:
         block_tasks: Dict[str, Set[str]] = {b.block_id: set() for b in self.blocks}
         block_map = {b.block_id: b for b in self.blocks}
         task_ids = {t.task_id for t in self.tasks}
+        track_taken_by = track_clashes(self.blocks)
+        for_both_lines_work = full_closures(self.blocks, track_taken_by)
 
         # task_id -> end time of the block it was placed in (for precedence)
         completed_task_end_time: Dict[str, datetime] = {}
@@ -206,6 +209,16 @@ class BaselineScheduler:
                 if block_slots_used[block.block_id] + 1 > block.available_capacity:
                     continue
                 if conflicts & block_tasks[block.block_id]:
+                    continue
+                # Both lines are closed only for a job that needs it; others may then share the block.
+                if (
+                    block.block_id in for_both_lines_work
+                    and is_single_line(task.line)
+                    and not block_tasks[block.block_id]
+                ):
+                    continue
+                # The same section and line is already closed by another used block.
+                if any(block_slots_used[other] for other in track_taken_by.get(block.block_id, ())):
                     continue
                 placed = block_timeline[block.block_id]
                 block_abs_start = abs_minute(block.start_time)
