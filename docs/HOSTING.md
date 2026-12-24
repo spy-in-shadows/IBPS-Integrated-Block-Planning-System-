@@ -27,40 +27,41 @@ to stop the API from sleeping during the judging window.
 
 ## Keeping the API awake
 
-### 1. GitHub Actions keep-alive (already set up, not enough on its own)
+### 1. Wake it by hand (GitHub Actions)
 
-`.github/workflows/keep-alive.yml` pings `https://ibps-api-1d5z.onrender.com/api/health`
-every 10 minutes. Keep it, but do not rely on it alone:
+Run the **Wake Render API** workflow (`.github/workflows/keep-alive.yml`) from the repository's
+Actions tab. It requests `/api/health` and retries for up to 8 minutes.
 
-- GitHub runs scheduled workflows on a best-effort basis. Runs can start late or be skipped
-  when GitHub is busy, so the gap between pings can grow past the 15 minutes after which
-  the free instance sleeps.
-- GitHub turns off scheduled workflows in a public repository after 60 days without
-  repository activity.
+- It has no schedule. It used to run "every 10 minutes", but in December 2026 GitHub usually
+  started it 3 to 8 hours apart, far past the 15 minutes after which the API sleeps.
+- Waking takes over a minute, and sometimes the API cannot be woken for a while: Render answers
+  `429`, or `502` with the header `x-render-routing: no-deploy`. On 24 December 2026 this lasted
+  more than 10 minutes, then cleared without a redeploy. The cause is not known: check
+  **Events** and **Logs** in the Render dashboard for those times, in case the app is failing
+  to start.
 
 ### 2. Add an external uptime monitor (recommended, free)
 
-Any free uptime-monitoring service that can make an HTTP request every 5 minutes will do.
-Many monitoring services have a free plan with a 5-minute interval. Nothing has been signed
-up for: a team member does this with their own account.
+Any free service that can make an HTTP request every 5 minutes will do, for example
+[cron-job.org](https://cron-job.org). A team member sets this up with their own account.
 
-1. Create a free account with an uptime-monitoring service of your choice.
-2. Add a new **HTTP(S)** monitor:
+1. Create a free account.
+2. Add a new job (or **HTTP(S)** monitor):
    - **URL:** `https://ibps-api-1d5z.onrender.com/api/health`
-   - **Method:** `GET`
+   - **Method:** `GET` (the endpoint answers `405` to `HEAD`, which some monitors use)
    - **Interval:** every **5 minutes**
-   - **Timeout:** the longest the service allows, ideally 60 s or more. A ping that arrives
-     while the server is asleep waits for the cold start.
+   - **Timeout:** the longest the service allows (30 s on cron-job.org). The first ping may time
+     out while the API wakes; later ones answer in under a second.
    - **Expected result:** status `200`. If the service can check the response body, look for
      the keyword `"status":"ok"`.
 3. Optional: turn on email alerts, so the team hears if the API is down before a judge does.
 4. Check it works: after an hour, the monitor's history should show regular successful
    checks, and the Render dashboard's **Events** / **Logs** should show no new cold starts.
 
-Pinging `/api/health` is cheap: it does not touch the database or run the solver. Before
-leaving a monitor on all month, check Render's current free-tier terms (for example, the
-monthly limit on free instance hours), because an instance that never sleeps uses hours all
-the time. One option is to turn the monitor on only for the days around judging.
+Pinging `/api/health` is cheap: it does not touch the database or run the solver. Render's
+free plan allows 750 instance hours a month per workspace, and one API that never sleeps uses up
+to 744. That fits only if no other free Render service runs in the same workspace; otherwise
+Render suspends them all until the next month.
 
 ### 3. Option for the judging window: a paid Render instance
 
