@@ -37,6 +37,7 @@ from app.domain.models import (
 from app.core.clock import now_ist
 from app.config import settings
 from app.domain.enums import PlanHorizon
+from app.data.durg_nagpur import DATASET_ID as DURG_NAGPUR, get_durg_nagpur_data
 from app.data.generator import (
     generate_full_synthetic_dataset,
     generate_full_synthetic_resources,
@@ -63,7 +64,7 @@ logger = logging.getLogger("ibps.state")
 # Initial plans of the built-in datasets, shared by all workspaces of this process
 # ---------------------------------------------------------------------------
 
-_CACHEABLE_DATASETS = ("demo_fixture", "full_dataset")
+_CACHEABLE_DATASETS = ("demo_fixture", "full_dataset", DURG_NAGPUR)
 _INITIAL_PLAN_CACHE: Dict[str, Tuple[BlockPlan, BlockPlan]] = {}
 _INITIAL_PLAN_CACHE_LOCK = threading.Lock()
 
@@ -245,6 +246,10 @@ class StateService:
                 self.goods = g
                 self.resources = generate_full_synthetic_resources()
                 self.emergency_task = em
+            elif dataset_type == DURG_NAGPUR:
+                self.tasks, self.blocks, self.resources = get_durg_nagpur_data()
+                self.trains, self.goods = [], []
+                self.emergency_task = None
             else:
                 t, b, tr, g, em = get_demo_fixture_data()
                 self.tasks = t

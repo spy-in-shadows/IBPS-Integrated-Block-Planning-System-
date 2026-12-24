@@ -10,7 +10,8 @@ class DatasetSwitchRequest(BaseModel):
     """Request to switch active dataset between demo fixture and scaled synthetic dataset."""
     dataset_type: str = Field(
         default="demo_fixture",
-        description="'demo_fixture' (29 tasks, 2 corridors) or 'full_dataset' (200 tasks, 12 corridors)"
+        description="'demo_fixture' (29 tasks, 2 corridors), 'full_dataset' (200 tasks, 12 corridors) or "
+        "'durg_nagpur' (90 made-up tasks in the real Durg-Nagpur maintenance windows)"
     )
 
 

@@ -702,6 +702,30 @@ Corridors are double-line (P29; `backend/app/domain/lines.py`). A block is grant
 
 **The demo fixture with lines.** Every night, 00:30-04:30, each corridor offers an UP-line and a DN-line block (`BLK-xx-NIGHT-dd-UP`, `-DN`), and KYN-PUN, whose OHE is taken as common (from the section file), also a full traffic block on both lines (`BLK-KP-NIGHT-dd`), which its power blocks need; the three day windows are single-line. KYN-PUN's trains are the KYN-KJT timetable above, every day of the week: the section is the first 46 km of the corridor, and work further towards Pune is planned against the same trains (an approximation). CSTM-KYN keeps its synthetic timetable. Fixture task lines are synthetic: Engineering and S&T work on the UP line in even 10 km sections and the DN line in odd ones; TRD work on BOTH on KYN-PUN and on its section's line on CSTM-KYN (OHE not common there, a synthetic attribute). The real timetable has trains on both lines inside every KYN-PUN night block (the DN line's night gap starts after 02:30; the UP line's trains run from 02:30 onwards, with one earlier mail train), so every KYN-PUN night possession costs train disruption; with whole-window possessions IBPS leaves low-value KYN-PUN work for a later week rather than disrupt those trains, while the greedy baselines book it. The fixture tables in [Key Results](#key-results) show the effect.
 
+### Joint Weekly Plan (Durg-Nagpur)
+
+The Joint Weekly Plan page plans one week for all three departments before anyone asks for a block. It takes their pending jobs, fits them into the maintenance windows the timetable allows, and proposes the blocks: section, line, time and the jobs in each. Jobs left out are listed with the reason.
+
+- **Windows are real.** `data/corridor_windows/DURG-NGP-2022-23.csv` holds the daily window of each line in the 31 sections between Durg and Nagpur, from the Nagpur Division working time table 2022-23 (read from a third-party copy; check against a current one). In 19 sections the two lines' windows never overlap, so work that needs both lines closed has no standard window there.
+- **Jobs are made up** (`backend/app/data/durg_nagpur.py`, 90 jobs from one fixed seed), and so are gangs, machines and depots. The page lists every assumption.
+- **Two rules for every planner** (optimiser and greedy baselines), for blocks that name their sections: two blocks never close the same section and line at the same time, and both lines are closed only if a job in the block needs both.
+- **Not in this slice:** goods traffic and trains inside a window, a monthly plan, uploading windows for another line, and time to set up and hand back the line.
+
+It is the workspace's ordinary plan (dataset `durg_nagpur`), so review, approval and export work as for any other. `python -m app.joint_plan_check` (from `backend/`) repeats the week with 20 other made-up job lists and compares it with two versions of today's method. In both, departments plan one after another:
+
+| Limit, set before the first run | Departments share a block by chance | Departments never share a block |
+|---|---:|---:|
+| No urgent job lost | 20 of 20 weeks | 20 of 20 weeks |
+| At least as many jobs, with at least 15% fewer block-hours | **9 of 20 weeks** | **19 of 20 weeks** |
+| Block-hours saved, average (range) | 15.7% (7.9% to 26.4%) | 24.5% (12.3% to 34.4%) |
+
+Always quote the two columns together, and say that the jobs are made up:
+
+- The first column was the original test, and IBPS **missed it**: 15% was reached in only 9 weeks. The second column was added after that miss.
+- The first column is generous to today's method, because about 23% of its blocks end up shared. The national auditor found that 2.2% of blocks were combined in 11 zones in March 2019, South East Central Railway among them ([CAG Report 22 of 2021, chapter 2](https://d1jmc0u14z2tmp.cloudfront.net/uploads/download_audit_report/2021/Chapter%202-0624d8042c49185.46299461.pdf), para 2.1.8.5). Railways have since been told to combine blocks, and we found no newer figure.
+
+All plans are optimal or within rounding of it, so a longer solve would not help. Source: `results/joint_plan_check.json`.
+
 ### Second Pass: Minimise Possession Hours (lexicographic)
 
 The weighted objective alone leaves every usable block open, because a block's tasks are worth more than its hour penalty. A second CP-SAT solve, seeded with the first solution (`AddHint`), then trades a small, bounded amount of that objective for shorter track possession:
@@ -783,7 +807,7 @@ can still try the planner in guest mode (public demo mode, the default).
 | Who | Can do |
 |---|---|
 | Anonymous (public demo mode, the default) | Every `GET` endpoint: dashboard, tasks, blocks, plans, comparison, diagnostics, exports, audit logs |
-| Guest (anonymous in public demo mode, with an `X-Workspace-Id`) | Also, in a guest workspace that is **not saved**: `/api/plans/baseline`, `/api/plans/optimize`, what-if / contingency (incl. their CSV exports) and `/api/ingest/reset-demo`. Guest optimisations always use the `fixed_windows` profile; guest solves are rate-limited and capped in solver time (below) |
+| Guest (anonymous in public demo mode, with an `X-Workspace-Id`) | Also, in a guest workspace that is **not saved**: `/api/plans/baseline`, `/api/plans/optimize`, what-if / contingency (incl. their CSV exports), `/api/joint-plan/load` and `/api/ingest/reset-demo`. Guest optimisations always use the `fixed_windows` profile; guest solves are rate-limited and capped in solver time (below) |
 | `VIEWER` | The same reads (and the only way to read when public demo mode is off) |
 | `PLANNER` | Also every change: upload (`/api/ingest/csv`, `/api/ingest/upload-files`), reset (`/api/ingest/reset-demo`), dataset switch, `/api/plans/baseline`, `/api/plans/optimize` (incl. rolling), what-if / contingency (incl. their CSV exports), and the review actions pin / unpin / move / status (approve) / reoptimize |
 
@@ -887,6 +911,8 @@ Each visitor works in their own workspace, so one visitor's upload, reset or dat
 | `GET` | `/api/plans/comparison` | Optimized plan vs the strongest of three greedy baselines per KPI: each row's `baseline_value` is the best baseline value, `baseline_name` says which baseline, `baseline_values` lists all three; `baselines` summarises each; `possession_hours_saved` = fewest baseline block hours − optimized block hours. `baseline_plan_id` / `baseline_metrics` are the stored siloed baseline. For a plan with flexible block timing, every baseline is compared with trimmed possessions (`baseline_possessions: "trimmed"`: each block possessed only from its first task start to its last task end, 15-minute grid, at least 1 h, inside a traffic gap); for a fixed-window plan with whole windows (`"whole_window"`). The dashboard's baseline possession hours follow the same rule |
 | `POST` | `/api/plans/what-if` | Emergency task replanning with diff. `task.department` must be `ENGINEERING`, `S&T` or `TRD` (enum names such as `S_AND_T` are also accepted, case-insensitive) and `task.severity` one of `CRITICAL`, `MAJOR`, `MINOR`, `ROUTINE`; anything else returns `422` |
 | `POST` | `/api/plans/contingency` | Contingency scenario simulation (same payload and validation as `/api/plans/what-if`) |
+| `GET` | `/api/joint-plan` | The Durg-Nagpur sections and windows and, once loaded in the workspace, the joint weekly plan: blocks with their jobs, jobs left out with the reason, and the totals if departments plan alone |
+| `POST` | `/api/joint-plan/load` | Replace the workspace's data with the Durg-Nagpur week and plan it (planner, or a guest in their own workspace) |
 | `GET` | `/api/plans/diagnostics` | Full solver diagnostic report |
 | `GET` | `/api/plans/{id}/review` | One plan version with review status, approver, pins and audit log |
 | `GET` | `/api/plans/{id}/audit` | Plan audit log (who, what, when, before/after) |

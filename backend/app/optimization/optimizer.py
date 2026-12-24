@@ -52,7 +52,7 @@ from app.config import (
     settings,
     solve_time_cap_seconds,
 )
-from app.domain.lines import line_groups, line_share, train_hits_block
+from app.domain.lines import full_closures, is_single_line, line_groups, line_share, track_clashes, train_hits_block
 from app.domain.location import clubbing_key
 from app.optimization.baseline import solve_all_baselines
 from app.optimization.candidate_model import CandidateModel
@@ -544,6 +544,7 @@ class BlockPlanOptimizer:
         blk_len: Dict[str, cp_model.IntVar] = {}
         active: Dict[str, Dict[int, cp_model.IntVar]] = {}
         timing_vars: List[cp_model.IntVar] = []
+        clashes = track_clashes(self.block_map.values())
         if flexible:
             for b_id in self.block_map:
                 grid = grids[b_id]
@@ -593,13 +594,41 @@ class BlockPlanOptimizer:
                             seg_starts.append(k)
                         if k + 1 == g_end or sigs[k + 1] != sigs[k]:
                             seg_ends.append(k + 1)
-                if seg_starts:
+                # Not for a block that shares track with an overlapping one: shifting it could
+                # run into the other possession.
+                if seg_starts and b_id not in clashes:
                     at_start = model.NewBoolVar(f"blk_seg_start_{b_id}")
                     at_end = model.NewBoolVar(f"blk_seg_end_{b_id}")
                     model.AddLinearExpressionInDomain(start_v, cp_model.Domain.FromValues(seg_starts)).OnlyEnforceIf(at_start)
                     model.AddLinearExpressionInDomain(end_v, cp_model.Domain.FromValues(seg_ends)).OnlyEnforceIf(at_end)
                     model.AddBoolOr([at_start, at_end, used.Not()])
                     timing_vars += [at_start, at_end]
+
+        # Both lines are closed only for a job that needs it (full_closures), unless the planner
+        # pinned work there.
+        pinned_blocks = set((hard_pins or {}).values())
+        for b_id in sorted(full_closures(self.block_map.values(), clashes) - pinned_blocks):
+            model.Add(block_used[b_id] <= sum(
+                var for t_id, var in x_by_block[b_id] if not is_single_line(self.task_map[t_id].line)
+            ))
+        # Blocks that would close the same section and line at the same time (track_clashes):
+        # their possessions may not overlap. Whole-window possessions always would, so with
+        # fixed timing at most one of the two blocks is used.
+        clash_pairs = sorted((a, b) for a, others in clashes.items() for b in others if a < b)
+        if flexible:
+            origin = min((b.start_time for b in self.block_map.values()), default=None)
+            on_track: Dict[str, cp_model.IntervalVar] = {}
+            for b_id in sorted({b for pair in clash_pairs for b in pair}):
+                shift = int((grids[b_id].grid_start - origin).total_seconds() // 60)
+                on_track[b_id] = model.NewOptionalIntervalVar(
+                    blk_start[b_id] * slot_min + shift, blk_len[b_id] * slot_min, blk_end[b_id] * slot_min + shift,
+                    block_used[b_id], f"track_iv_{b_id}",
+                )
+            for a, b in clash_pairs:
+                model.AddNoOverlap([on_track[a], on_track[b]])
+        else:
+            for a, b in clash_pairs:
+                model.Add(block_used[a] + block_used[b] <= 1)
 
         # -------------------------------------------------------------
         # 2. HARD CONSTRAINTS
@@ -1145,7 +1174,11 @@ class BlockPlanOptimizer:
                 if flexible:
                     grid = grids[b_id]
                     s_slot, e_slot = solver.Value(blk_start[b_id]), solver.Value(blk_end[b_id])
-                    shifted = self._shift_left_at_equal_cost(grid, s_slot, e_slot, obj_weights)
+                    # A possession next to another one on the same track stays where the solver put it.
+                    if any(solver.Value(block_used[other]) for other in clashes.get(b_id, ())):
+                        shifted = s_slot
+                    else:
+                        shifted = self._shift_left_at_equal_cost(grid, s_slot, e_slot, obj_weights)
                     length = slot_min * (e_slot - s_slot)
                     possessions[b_id] = [(grid.slot_time(shifted), length)]
                     if shifted != s_slot:

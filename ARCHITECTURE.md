@@ -122,12 +122,20 @@ Paths are relative to `backend/app/`. Arrows point from caller to callee.
   line, the DN line or BOTH; a train conflicts only with blocks on its line or BOTH; a block
   covers a task when it takes the task's line; only work on compatible lines shares a
   possession (clubbing); a single-line block takes half the corridor (`line_share`, used by
-  block-hours, track availability and the optimiser's possession terms).
+  block-hours, track availability and the optimiser's possession terms). `track_clashes` and
+  `full_closures`: among blocks that name their sections, no two close the same track at once,
+  and both lines are closed only for a job that needs both.
 - `backend/app/data/sections.py`: real railway sections with a public timetable
   (`data/sections/<section>.json`, built by `tools/sections/`): validation, train paths as
   `TrainMovement`s for a planning week, and the power-block rule (TRD work takes BOTH lines
   where the section's OHE is common). The demo fixture's KYN-PUN trains come from
   `data/sections/KYN-KJT.json`.
+- `backend/app/data/durg_nagpur.py`: the Durg-Nagpur planning week: real maintenance windows
+  (`data/corridor_windows/`) as block windows, made-up jobs, gangs and machines. Every section
+  is a corridor of its own. `backend/app/services/joint_plan_service.py` describes the
+  workspace's plan of that week as proposed blocks and explains the jobs left out;
+  `frontend/src/pages/JointPlanPage.tsx` shows it. `backend/app/joint_plan_check.py` compares it
+  with departments planning alone over many made-up weeks (`results/joint_plan_check.json`).
 - `backend/app/optimization/candidate_model.py`: which task can go in which block (corridor,
   line, section, department, duration, time window, premium-train conflicts on the block's line).
 - `backend/app/optimization/optimizer.py`: OR-Tools CP-SAT model. Pass 1 maximises the

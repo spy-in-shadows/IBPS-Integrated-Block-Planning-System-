@@ -9,6 +9,7 @@ export function AppTopbar() {
     '/dashboard': 'Operations overview',
     '/tasks': 'Maintenance workbank',
     '/blocks': 'Block timetable',
+    '/joint-plan': 'Joint weekly plan',
     '/comparison': 'Plan comparison',
     '/planning': 'Schedule planning',
     '/contingency': 'Contingency control',

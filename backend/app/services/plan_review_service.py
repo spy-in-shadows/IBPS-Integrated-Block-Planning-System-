@@ -26,6 +26,7 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from app.core.clock import now_ist
 from app.domain.enums import PlanStatus, SolverStatus, TaskStatus
+from app.domain.lines import track_clashes
 from app.config import BLOCK_TIMING_FIXED, BLOCK_TIMING_FLEXIBLE
 from app.domain.models import (
     BlockPlan,
@@ -168,6 +169,8 @@ class PlacementContext:
         # depot's gangs and its machines free at the time it is placed.
         self.resources = getattr(state, "resources", None)
         self.resource_index = ResourceIndex(self.resources, task_list)
+        # Blocks that would close the same section and line at the same time.
+        self.track_clashes = track_clashes(state.blocks)
         self._candidate_model = candidate_model or CandidateModel(task_list, state.blocks, state.trains, state.goods)
         self._optimizer = (
             BlockPlanOptimizer(task_list, state.blocks, state.trains, state.goods, resources=self.resources)
@@ -348,6 +351,20 @@ def check_assignment(
                 f"has {task.task_id}'s crew pool gangs and machines free; at the earliest crew fit: "
                 + ("; ".join(clashes) if clashes else "resources busy")
             )
+
+    # The possession this move needs may not close track another used block already closes.
+    clashing = context.track_clashes.get(block.block_id, set())
+    used = {st.block_id for st in plan.scheduled_tasks if st.task_id != task.task_id} & clashing
+    placement = context.place(plan, task, block, tasks) if used else None
+    if placement is not None:
+        window = placement[1] or block
+        for other_id in sorted(used):
+            other = plan.block_windows.get(other_id) or blocks[other_id]
+            if window.start_time < other.end_time and other.start_time < window.end_time:
+                reasons.append(
+                    f"LINE_ALREADY_BLOCKED: Block '{other_id}' already closes this section and line "
+                    f"{other.start_time.strftime('%H:%M')}-{other.end_time.strftime('%H:%M')}"
+                )
 
     # Incompatible tasks may not share a block (constraint 5, either direction).
     for st in others:

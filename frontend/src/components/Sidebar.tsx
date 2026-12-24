@@ -20,16 +20,17 @@ const NAV_GROUPS = [
   {
     title: 'PLANNING & OPERATIONS',
     items: [
-      { num: '04', to: '/comparison', label: 'PLAN COMPARISON' },
-      { num: '05', to: '/planning', label: 'SCHEDULE PLANNING' },
-      { num: '06', to: '/blocks', label: 'BLOCK TIMETABLE' },
-      { num: '07', to: '/contingency', label: 'CONTINGENCY CONTROL' },
+      { num: '04', to: '/joint-plan', label: 'JOINT WEEKLY PLAN' },
+      { num: '05', to: '/comparison', label: 'PLAN COMPARISON' },
+      { num: '06', to: '/planning', label: 'SCHEDULE PLANNING' },
+      { num: '07', to: '/blocks', label: 'BLOCK TIMETABLE' },
+      { num: '08', to: '/contingency', label: 'CONTINGENCY CONTROL' },
     ],
   },
   {
     title: 'TECHNICAL',
     items: [
-      { num: '08', to: '/diagnostics', label: 'DIAGNOSTICS & AUDIT' },
+      { num: '09', to: '/diagnostics', label: 'DIAGNOSTICS & AUDIT' },
     ],
   },
 ];

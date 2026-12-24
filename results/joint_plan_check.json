@@ -1,0 +1,788 @@
+{
+  "note": "Real 2022-23 windows, 90 made-up jobs per week. Limits set before the first run. The never-share comparison was added after the first run.",
+  "min_hours_saved_pct": 15.0,
+  "summary": {
+    "against_today": {
+      "weeks": 20,
+      "no_urgent_work_lost": 20,
+      "same_work_less_closure": 9,
+      "hours_saved_pct": {
+        "mean": 15.7,
+        "min": 7.9,
+        "max": 26.4
+      }
+    },
+    "against_never_share": {
+      "weeks": 20,
+      "no_urgent_work_lost": 20,
+      "same_work_less_closure": 19,
+      "hours_saved_pct": {
+        "mean": 24.5,
+        "min": 12.3,
+        "max": 34.4
+      }
+    }
+  },
+  "weeks": [
+    {
+      "seed": 1,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 85,
+        "critical_planned": 17,
+        "blocks": 59,
+        "joint_blocks": 13,
+        "block_hours": 55.0
+      },
+      "never_share": {
+        "jobs_planned": 83,
+        "critical_planned": 15,
+        "blocks": 71,
+        "joint_blocks": 0,
+        "block_hours": 62.12
+      },
+      "ibps": {
+        "jobs_planned": 85,
+        "critical_planned": 17,
+        "blocks": 50,
+        "joint_blocks": 22,
+        "block_hours": 47.12
+      },
+      "critical_total": 20,
+      "against_today": {
+        "hours_saved_pct": 14.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 24.1,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 2,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 85,
+        "critical_planned": 16,
+        "blocks": 57,
+        "joint_blocks": 14,
+        "block_hours": 54.0
+      },
+      "never_share": {
+        "jobs_planned": 80,
+        "critical_planned": 15,
+        "blocks": 65,
+        "joint_blocks": 0,
+        "block_hours": 59.25
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 18,
+        "blocks": 48,
+        "joint_blocks": 23,
+        "block_hours": 46.62
+      },
+      "critical_total": 19,
+      "against_today": {
+        "hours_saved_pct": 13.7,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 21.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 3,
+      "jobs": 90,
+      "solver_status": "FEASIBLE",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 21,
+        "blocks": 61,
+        "joint_blocks": 9,
+        "block_hours": 56.12
+      },
+      "never_share": {
+        "jobs_planned": 84,
+        "critical_planned": 21,
+        "blocks": 68,
+        "joint_blocks": 0,
+        "block_hours": 59.88
+      },
+      "ibps": {
+        "jobs_planned": 88,
+        "critical_planned": 22,
+        "blocks": 47,
+        "joint_blocks": 16,
+        "block_hours": 44.5
+      },
+      "critical_total": 23,
+      "against_today": {
+        "hours_saved_pct": 20.7,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 25.7,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 4,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 12,
+        "blocks": 51,
+        "joint_blocks": 18,
+        "block_hours": 51.0
+      },
+      "never_share": {
+        "jobs_planned": 83,
+        "critical_planned": 10,
+        "blocks": 65,
+        "joint_blocks": 0,
+        "block_hours": 58.12
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 12,
+        "blocks": 39,
+        "joint_blocks": 24,
+        "block_hours": 38.12
+      },
+      "critical_total": 13,
+      "against_today": {
+        "hours_saved_pct": 25.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 34.4,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 5,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 17,
+        "blocks": 62,
+        "joint_blocks": 16,
+        "block_hours": 54.75
+      },
+      "never_share": {
+        "jobs_planned": 84,
+        "critical_planned": 14,
+        "blocks": 74,
+        "joint_blocks": 0,
+        "block_hours": 61.88
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 17,
+        "blocks": 48,
+        "joint_blocks": 21,
+        "block_hours": 43.12
+      },
+      "critical_total": 18,
+      "against_today": {
+        "hours_saved_pct": 21.2,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 30.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 6,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 82,
+        "critical_planned": 21,
+        "blocks": 53,
+        "joint_blocks": 13,
+        "block_hours": 52.0
+      },
+      "never_share": {
+        "jobs_planned": 80,
+        "critical_planned": 20,
+        "blocks": 66,
+        "joint_blocks": 0,
+        "block_hours": 58.62
+      },
+      "ibps": {
+        "jobs_planned": 86,
+        "critical_planned": 24,
+        "blocks": 46,
+        "joint_blocks": 18,
+        "block_hours": 44.38
+      },
+      "critical_total": 25,
+      "against_today": {
+        "hours_saved_pct": 14.7,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 24.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 7,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 88,
+        "critical_planned": 10,
+        "blocks": 63,
+        "joint_blocks": 13,
+        "block_hours": 57.75
+      },
+      "never_share": {
+        "jobs_planned": 88,
+        "critical_planned": 10,
+        "blocks": 76,
+        "joint_blocks": 0,
+        "block_hours": 62.38
+      },
+      "ibps": {
+        "jobs_planned": 88,
+        "critical_planned": 10,
+        "blocks": 50,
+        "joint_blocks": 20,
+        "block_hours": 45.0
+      },
+      "critical_total": 11,
+      "against_today": {
+        "hours_saved_pct": 22.1,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 27.9,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 8,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 84,
+        "critical_planned": 17,
+        "blocks": 55,
+        "joint_blocks": 13,
+        "block_hours": 49.75
+      },
+      "never_share": {
+        "jobs_planned": 82,
+        "critical_planned": 17,
+        "blocks": 66,
+        "joint_blocks": 0,
+        "block_hours": 57.62
+      },
+      "ibps": {
+        "jobs_planned": 85,
+        "critical_planned": 18,
+        "blocks": 48,
+        "joint_blocks": 20,
+        "block_hours": 44.25
+      },
+      "critical_total": 19,
+      "against_today": {
+        "hours_saved_pct": 11.1,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 23.2,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 9,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 83,
+        "critical_planned": 22,
+        "blocks": 53,
+        "joint_blocks": 14,
+        "block_hours": 47.12
+      },
+      "never_share": {
+        "jobs_planned": 80,
+        "critical_planned": 21,
+        "blocks": 62,
+        "joint_blocks": 0,
+        "block_hours": 53.12
+      },
+      "ibps": {
+        "jobs_planned": 83,
+        "critical_planned": 22,
+        "blocks": 45,
+        "joint_blocks": 22,
+        "block_hours": 40.75
+      },
+      "critical_total": 23,
+      "against_today": {
+        "hours_saved_pct": 13.5,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 23.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 10,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 78,
+        "critical_planned": 17,
+        "blocks": 40,
+        "joint_blocks": 10,
+        "block_hours": 36.38
+      },
+      "never_share": {
+        "jobs_planned": 65,
+        "critical_planned": 15,
+        "blocks": 43,
+        "joint_blocks": 0,
+        "block_hours": 37.5
+      },
+      "ibps": {
+        "jobs_planned": 85,
+        "critical_planned": 22,
+        "blocks": 36,
+        "joint_blocks": 18,
+        "block_hours": 32.88
+      },
+      "critical_total": 22,
+      "against_today": {
+        "hours_saved_pct": 9.6,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 12.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      }
+    },
+    {
+      "seed": 11,
+      "jobs": 90,
+      "solver_status": "FEASIBLE",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 20,
+        "blocks": 57,
+        "joint_blocks": 16,
+        "block_hours": 53.0
+      },
+      "never_share": {
+        "jobs_planned": 83,
+        "critical_planned": 18,
+        "blocks": 71,
+        "joint_blocks": 0,
+        "block_hours": 61.88
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 20,
+        "blocks": 45,
+        "joint_blocks": 24,
+        "block_hours": 44.5
+      },
+      "critical_total": 20,
+      "against_today": {
+        "hours_saved_pct": 16.0,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 28.1,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 12,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 84,
+        "critical_planned": 23,
+        "blocks": 45,
+        "joint_blocks": 15,
+        "block_hours": 41.38
+      },
+      "never_share": {
+        "jobs_planned": 80,
+        "critical_planned": 21,
+        "blocks": 59,
+        "joint_blocks": 0,
+        "block_hours": 50.0
+      },
+      "ibps": {
+        "jobs_planned": 86,
+        "critical_planned": 24,
+        "blocks": 44,
+        "joint_blocks": 21,
+        "block_hours": 38.12
+      },
+      "critical_total": 24,
+      "against_today": {
+        "hours_saved_pct": 7.9,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 23.8,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 13,
+      "jobs": 90,
+      "solver_status": "FEASIBLE",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 19,
+        "blocks": 60,
+        "joint_blocks": 10,
+        "block_hours": 53.12
+      },
+      "never_share": {
+        "jobs_planned": 83,
+        "critical_planned": 15,
+        "blocks": 70,
+        "joint_blocks": 0,
+        "block_hours": 57.88
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 19,
+        "blocks": 50,
+        "joint_blocks": 18,
+        "block_hours": 44.12
+      },
+      "critical_total": 19,
+      "against_today": {
+        "hours_saved_pct": 16.9,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 23.8,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 14,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 86,
+        "critical_planned": 20,
+        "blocks": 47,
+        "joint_blocks": 13,
+        "block_hours": 46.0
+      },
+      "never_share": {
+        "jobs_planned": 79,
+        "critical_planned": 19,
+        "blocks": 56,
+        "joint_blocks": 0,
+        "block_hours": 51.25
+      },
+      "ibps": {
+        "jobs_planned": 86,
+        "critical_planned": 20,
+        "blocks": 44,
+        "joint_blocks": 17,
+        "block_hours": 41.0
+      },
+      "critical_total": 20,
+      "against_today": {
+        "hours_saved_pct": 10.9,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 20.0,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 15,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 83,
+        "critical_planned": 20,
+        "blocks": 57,
+        "joint_blocks": 11,
+        "block_hours": 53.0
+      },
+      "never_share": {
+        "jobs_planned": 82,
+        "critical_planned": 20,
+        "blocks": 66,
+        "joint_blocks": 0,
+        "block_hours": 59.38
+      },
+      "ibps": {
+        "jobs_planned": 86,
+        "critical_planned": 21,
+        "blocks": 50,
+        "joint_blocks": 16,
+        "block_hours": 48.5
+      },
+      "critical_total": 21,
+      "against_today": {
+        "hours_saved_pct": 8.5,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 18.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 16,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 80,
+        "critical_planned": 16,
+        "blocks": 53,
+        "joint_blocks": 11,
+        "block_hours": 48.5
+      },
+      "never_share": {
+        "jobs_planned": 77,
+        "critical_planned": 13,
+        "blocks": 62,
+        "joint_blocks": 0,
+        "block_hours": 54.0
+      },
+      "ibps": {
+        "jobs_planned": 84,
+        "critical_planned": 19,
+        "blocks": 44,
+        "joint_blocks": 17,
+        "block_hours": 41.25
+      },
+      "critical_total": 21,
+      "against_today": {
+        "hours_saved_pct": 14.9,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 23.6,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 17,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 86,
+        "critical_planned": 16,
+        "blocks": 54,
+        "joint_blocks": 14,
+        "block_hours": 50.5
+      },
+      "never_share": {
+        "jobs_planned": 80,
+        "critical_planned": 15,
+        "blocks": 68,
+        "joint_blocks": 0,
+        "block_hours": 57.5
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 17,
+        "blocks": 49,
+        "joint_blocks": 20,
+        "block_hours": 44.75
+      },
+      "critical_total": 17,
+      "against_today": {
+        "hours_saved_pct": 11.4,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": false
+      },
+      "against_never_share": {
+        "hours_saved_pct": 22.2,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 18,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 88,
+        "critical_planned": 21,
+        "blocks": 63,
+        "joint_blocks": 12,
+        "block_hours": 56.5
+      },
+      "never_share": {
+        "jobs_planned": 85,
+        "critical_planned": 20,
+        "blocks": 72,
+        "joint_blocks": 0,
+        "block_hours": 63.0
+      },
+      "ibps": {
+        "jobs_planned": 88,
+        "critical_planned": 21,
+        "blocks": 50,
+        "joint_blocks": 19,
+        "block_hours": 46.88
+      },
+      "critical_total": 21,
+      "against_today": {
+        "hours_saved_pct": 17.0,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 25.6,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 19,
+      "jobs": 90,
+      "solver_status": "FEASIBLE",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 88,
+        "critical_planned": 19,
+        "blocks": 61,
+        "joint_blocks": 16,
+        "block_hours": 56.38
+      },
+      "never_share": {
+        "jobs_planned": 85,
+        "critical_planned": 18,
+        "blocks": 73,
+        "joint_blocks": 0,
+        "block_hours": 63.25
+      },
+      "ibps": {
+        "jobs_planned": 88,
+        "critical_planned": 19,
+        "blocks": 49,
+        "joint_blocks": 19,
+        "block_hours": 46.5
+      },
+      "critical_total": 19,
+      "against_today": {
+        "hours_saved_pct": 17.5,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 26.5,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    },
+    {
+      "seed": 20,
+      "jobs": 90,
+      "solver_status": "OPTIMAL",
+      "optimality_gap_pct": 0.0,
+      "today": {
+        "jobs_planned": 87,
+        "critical_planned": 18,
+        "blocks": 62,
+        "joint_blocks": 10,
+        "block_hours": 56.25
+      },
+      "never_share": {
+        "jobs_planned": 86,
+        "critical_planned": 18,
+        "blocks": 71,
+        "joint_blocks": 0,
+        "block_hours": 60.25
+      },
+      "ibps": {
+        "jobs_planned": 87,
+        "critical_planned": 18,
+        "blocks": 45,
+        "joint_blocks": 19,
+        "block_hours": 41.38
+      },
+      "critical_total": 18,
+      "against_today": {
+        "hours_saved_pct": 26.4,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      },
+      "against_never_share": {
+        "hours_saved_pct": 31.3,
+        "no_urgent_work_lost": true,
+        "same_work_less_closure": true
+      }
+    }
+  ]
+}

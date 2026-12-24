@@ -594,7 +594,7 @@ Rejection reasons include `TRAIN_CONFLICT` (a premium train on the block's line 
   "dataset_type": "full_dataset"
 }
 ```
-*(Options: `"demo_fixture"` or `"full_dataset"`)*
+*(Options: `"demo_fixture"`, `"full_dataset"` or `"durg_nagpur"`)*
 - **Response (`200 OK`):**
 ```json
 {

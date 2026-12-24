@@ -24,6 +24,7 @@ from app.domain.models import (
     TrainMovement,
 )
 from app.domain.enums import PlanHorizon, PlanStatus
+from app.domain.lines import track_clashes
 from app.config import (
     BLOCK_TIMING_FIXED,
     BLOCK_TIMING_FLEXIBLE,
@@ -273,7 +274,13 @@ class PlanService:
             if pred_ends and max(pred_ends) > task.earliest_start:
                 task = task.model_copy(update={"earliest_start": max(pred_ends)})
             rest_tasks.append(task)
-        rest_blocks = [b for b in blocks if b.block_id not in frozen]
+        # Track a frozen block already closes cannot be closed again by a later block.
+        clashes = track_clashes(blocks)
+        frozen_used = {st.block_id for st in frozen_scheduled}
+        rest_blocks = [
+            b for b in blocks
+            if b.block_id not in frozen and not clashes.get(b.block_id, set()) & frozen_used
+        ]
         rest_ids = {t.task_id for t in rest_tasks}
         rest_block_ids = {b.block_id for b in rest_blocks}
 
@@ -435,6 +442,19 @@ class PlanService:
         """How the baselines are possessed in a comparison with `optimized`: "trimmed" for a
         flexible plan, else "whole_window"."""
         return "trimmed" if optimized.block_timing == BLOCK_TIMING_FLEXIBLE else "whole_window"
+
+    @staticmethod
+    def departments_never_share_plan(state: StateService) -> BlockPlan:
+        """The siloed baseline, trimmed, when no two departments ever use the same block."""
+        baseline = state.baseline_plan
+        scope = scope_for_horizon(state.tasks, state.blocks, baseline.horizon, baseline.plan_start)
+        plan = BaselineScheduler(
+            scope.tasks, scope.blocks, state.trains, state.goods, strategy=BASELINE_SILOED,
+            resources=state.resources, share_between_departments=False,
+        ).solve(horizon=baseline.horizon)
+        plan = trim_possessions(plan, scope.blocks, state.trains, BlockTimingSettings())
+        MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
+        return plan
 
     @staticmethod
     def strongest_baseline_comparison(state: StateService) -> Tuple[List[MetricDetail], Dict[str, BlockPlan]]:

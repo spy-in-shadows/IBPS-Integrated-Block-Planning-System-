@@ -13,6 +13,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const TasksPage = lazy(() => import('./pages/TasksPage'));
 const BlocksPage = lazy(() => import('./pages/BlocksPage'));
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage'));
+const JointPlanPage = lazy(() => import('./pages/JointPlanPage'));
 const PlanningPage = lazy(() => import('./pages/PlanningPage'));
 const WhatIfPage = lazy(() => import('./pages/WhatIfPage'));
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage'));
@@ -43,6 +44,7 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/blocks" element={<BlocksPage />} />
+            <Route path="/joint-plan" element={<JointPlanPage />} />
             <Route path="/comparison" element={<ComparisonPage />} />
             <Route path="/planning" element={<PlanningPage />} />
             <Route path="/contingency" element={<WhatIfPage />} />

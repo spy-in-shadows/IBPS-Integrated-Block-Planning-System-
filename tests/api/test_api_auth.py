@@ -54,6 +54,7 @@ EMERGENCY = {
 
 # The only writes a guest (anonymous visitor, public demo mode) may make (P24).
 GUEST_WRITES = {
+    "/api/joint-plan/load",
     "/api/plans/baseline",
     "/api/plans/optimize",
     "/api/plans/what-if",

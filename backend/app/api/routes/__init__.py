@@ -11,6 +11,7 @@ from app.api.routes.diagnostics import router as diagnostics_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.ingestion import router as ingestion_router
 from app.api.routes.benchmark import router as benchmark_router
+from app.api.routes.joint_plan import router as joint_plan_router
 
 __all__ = [
     "auth_router",
@@ -24,4 +25,5 @@ __all__ = [
     "datasets_router",
     "ingestion_router",
     "benchmark_router",
+    "joint_plan_router",
 ]
