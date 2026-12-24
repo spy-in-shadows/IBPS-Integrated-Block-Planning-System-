@@ -165,6 +165,8 @@ def test_keep_alive_waits_out_a_render_cold_start():
         assert match, pattern
         return int(match.group(1))
 
+    # Manual only: GitHub's schedule was hours late, so it could not keep the API awake.
+    assert "workflow_dispatch:" in text and "schedule:" not in text
     window = number(r"--retry-max-time (\d+)")
     assert "--fail " in text and "--retry-all-errors" in text
     assert window >= 300

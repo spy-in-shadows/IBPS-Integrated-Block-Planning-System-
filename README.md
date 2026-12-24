@@ -449,7 +449,7 @@ IBPS-Integrated-Block-Planning-System/
 ├── docker-compose.yml              # Local development: API + PostgreSQL 16
 ├── render.yaml                     # Render Blueprint for the API
 ├── .github/workflows/ci.yml        # CI: fast checks on PRs; full pytest suite on main, nightly and manual runs
-├── .github/workflows/keep-alive.yml # Pings the Render API every 10 min
+├── .github/workflows/keep-alive.yml # Manual run: wakes the Render API
 ├── requirements.txt                # Runtime Python dependencies (pinned)
 ├── requirements-dev.txt            # Runtime + test dependencies (pytest, pytest-xdist, httpx)
 └── pytest.ini                      # Test configuration
@@ -967,7 +967,7 @@ The API runs as a Python 3.11 web service on Render, defined by the Blueprint in
 
 To set it up: Render dashboard → **New → Blueprint** → select this repo → enter `DATABASE_URL`, `IBPS_DEMO_PLANNER_USERNAME` and `IBPS_DEMO_PLANNER_PASSWORD` → **Apply**. Render redeploys on every push to `main`.
 
-Free instances sleep after about 15 minutes without traffic. The [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow pings `/api/health` every 10 minutes (and can be run manually), but GitHub can delay or skip scheduled runs. [docs/HOSTING.md](docs/HOSTING.md) explains how to add a free external uptime monitor (every 5 minutes), and the option of a paid Render instance for the judging window.
+Free instances sleep after about 15 minutes without traffic. An external uptime monitor must ping `/api/health` every 5 minutes to keep the API awake; the [`keep-alive`](.github/workflows/keep-alive.yml) GitHub Actions workflow only wakes it when run by hand. [docs/HOSTING.md](docs/HOSTING.md) explains how to set up a free one, and the option of a paid Render instance for the judging window.
 
 The [`Dockerfile`](Dockerfile) remains as a portable option for any container host (`docker build -t ibps-api . && docker run -p 8000:8000 -e DATABASE_URL=... ibps-api`); [`docker-compose.yml`](docker-compose.yml) runs it with PostgreSQL for local development. The image installs only prebuilt wheels (no compiler), runs as the unprivileged user `ibps` (uid 10001), and has a `HEALTHCHECK` that calls `GET /api/health` every 30 s (`docker inspect -f '{{.State.Health.Status}}' <container>` shows `healthy` once the API is up).
 
