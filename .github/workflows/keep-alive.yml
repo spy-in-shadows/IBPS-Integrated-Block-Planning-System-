@@ -9,8 +9,12 @@ jobs:
     steps:
       - name: Diagnose
         run: |
-          for ua in curl/8 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36" curl/8; do
-            echo "=== $(date -u +%T) $ua"
-            curl -sS --max-time 100 -A "$ua" -o /tmp/b -D- -w 'CODE=%{http_code} T=%{time_total}\n' https://ibps-api-1d5z.onrender.com/api/health | grep -iE '^HTTP|render|rndr|cf-mit|retry|CODE'
-            sed -E 's/base64,[^)"]*//g; s/<[^>]*>/ /g' /tmp/b | tr -s ' \n' ' ' | tail -c 700; echo; sleep 5
-          done
+          probe() {
+            echo "=== $(date -u +%T) $1"
+            curl -sS --max-time 100 -A "$1" -o /tmp/b -D- -w 'CODE=%{http_code} T=%{time_total}\n' https://ibps-api-1d5z.onrender.com/api/health | grep -iE '^HTTP|render|cf-mit|retry|CODE'
+            sleep 15
+          }
+          probe curl/8.5.0; probe curl/8.5.0; probe curl/8.5.0
+          probe ibps-keep-alive/1.0; probe ibps-keep-alive/1.0
+          probe "Mozilla/5.0 (compatible; ibps-keep-alive/1.0)"; probe "Mozilla/5.0 (compatible; ibps-keep-alive/1.0)"
+          probe curl/8.5.0
