@@ -36,8 +36,8 @@ every 10 minutes. Do not rely on it alone:
   while: it answers `429`, or `502` with the header `x-render-routing: no-deploy`. On
   24 December 2026 this lasted more than 10 minutes, then cleared without a redeploy. Each
   run retries for up to 8 minutes, so a longer refusal still shows as a failed run. The cause
-  is on Render's side and is not known. An API that never sleeps does not need waking.
-
+  is not known: check **Events** and **Logs** in the Render dashboard for those times, in case
+  the app is failing to start.
 - GitHub runs scheduled workflows on a best-effort basis. Runs can start late or be skipped
   when GitHub is busy. In December 2026 the gap between runs was usually 3 to 8 hours, far
   past the 15 minutes after which the free instance sleeps.
