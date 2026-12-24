@@ -56,7 +56,10 @@ export interface WeeklyPlan {
   jobs_total: number;
   urgent_total: number;
   ibps: PlanTotals;
+  /** Departments plan one after another and share a block only when their jobs land in the same window. */
   departments_alone: PlanTotals;
+  /** The same, but no two departments ever use the same block. */
+  departments_never_share: PlanTotals;
   blocks: JointBlock[];
   unplanned: { job: JointJob; reason_code: string; reason: string; next_step: string }[];
 }

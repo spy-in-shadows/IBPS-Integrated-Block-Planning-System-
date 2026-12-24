@@ -99,6 +99,9 @@ def test_joint_plan_does_the_same_work_with_less_closure(week):
     assert ibps["urgent_planned"] >= alone["urgent_planned"]
     # How much less over many weeks: results/joint_plan_check.json.
     assert ibps["line_hours"] < alone["line_hours"]
+    never = plan["departments_never_share"]
+    assert ibps["jobs_planned"] >= never["jobs_planned"] and ibps["line_hours"] < never["line_hours"]
+    assert never["joint_blocks"] == 0 < alone["joint_blocks"]
     assert ibps["joint_blocks"] == sum(len(b["departments"]) > 1 for b in plan["blocks"])
     assert ibps["blocks"] == len(plan["blocks"])
 

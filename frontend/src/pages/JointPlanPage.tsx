@@ -3,7 +3,7 @@ import { Download, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getRollingBlockProgrammeUrl } from '../api/ingestion';
 import { fetchJointPlan, loadJointPlan } from '../api/jointPlan';
-import type { JointBlock, JointLine, JointPlanResponse, JointSection, WeeklyPlan } from '../api/jointPlan';
+import type { JointBlock, JointLine, JointPlanResponse, JointSection, PlanTotals, WeeklyPlan } from '../api/jointPlan';
 import { PLANNER_ONLY_HINT, useAuth } from '../auth/context';
 import { Drawer, Info, Page, PageHeader } from '../components/layout';
 import { Card, CardHeader, DeptBadge, EmptyState, ErrorState, InsightList, Loader, MetricStrip } from '../components/ui';
@@ -14,6 +14,9 @@ import { humanizeDefect, titleStatus } from '../lib/labels';
 const DAY_MS = 24 * 3600 * 1000;
 
 const LINE_LABELS: Record<JointLine, string> = { DN: 'To Nagpur', UP: 'To Durg', BOTH: 'Both lines' };
+
+const AUDIT_URL =
+  'https://d1jmc0u14z2tmp.cloudfront.net/uploads/download_audit_report/2021/Chapter%202-0624d8042c49185.46299461.pdf';
 
 const dayLabel = (value: string) =>
   new Date(value).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: RAILWAY_TIME_ZONE });
@@ -92,10 +95,8 @@ export default function JointPlanPage() {
 
 function PlanView({ plan, sections }: { plan: WeeklyPlan; sections: JointSection[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const { ibps, departments_alone: alone } = plan;
+  const { ibps } = plan;
   const open = plan.blocks.find((block) => block.block_id === openId);
-  const hoursDelta = ibps.line_hours - alone.line_hours;
-  const hoursChange = alone.line_hours ? (hoursDelta / alone.line_hours) * 100 : 0;
   const nameOf = (id: string) => sections.find((section) => section.section_id === id)?.name ?? id;
 
   return (
@@ -111,23 +112,12 @@ function PlanView({ plan, sections }: { plan: WeeklyPlan; sections: JointSection
             { label: 'Jobs planned', value: ibps.jobs_planned, unit: ` of ${plan.jobs_total}` },
             { label: 'Urgent jobs planned', value: ibps.urgent_planned, unit: ` of ${plan.urgent_total}` },
             { label: 'Blocks shared by departments', value: ibps.joint_blocks, unit: ` of ${ibps.blocks}` },
-            {
-              label: 'Line closed',
-              value: ibps.line_hours.toFixed(1),
-              unit: ' h',
-              change: {
-                text: `${hoursChange > 0 ? '+' : ''}${hoursChange.toFixed(1)}% vs departments alone`,
-                tone: hoursDelta < 0 ? 'positive' : hoursDelta > 0 ? 'negative' : 'neutral',
-                title: 'Closing both lines for an hour counts as two hours.',
-              },
-            },
+            { label: 'Line closed', value: ibps.line_hours.toFixed(1), unit: ' h' },
           ]}
         />
-        <p className="joint-text">
-          If each department planned alone and shared a window only by chance, the week would have {alone.jobs_planned} jobs
-          in {alone.blocks} blocks, with a line closed for {alone.line_hours.toFixed(1)} hours.
-        </p>
       </Card>
+
+      <Comparison plan={plan} />
 
       <Card>
         <CardHeader title="Proposed blocks" sub="Select a block to see its jobs. Shared blocks are filled." />
@@ -164,6 +154,46 @@ function PlanView({ plan, sections }: { plan: WeeklyPlan; sections: JointSection
         </Drawer>
       )}
     </>
+  );
+}
+
+/** Both versions of today's method are always shown together: the saving depends on which is closer to practice. */
+function Comparison({ plan }: { plan: WeeklyPlan }) {
+  const { ibps } = plan;
+  const row = (label: string, totals: PlanTotals) => {
+    const change = totals.line_hours ? (ibps.line_hours / totals.line_hours - 1) * 100 : 0;
+    return (
+      <tr>
+        <th scope="row">{label}</th>
+        <td>{totals.jobs_planned}</td>
+        <td>{totals.joint_blocks} of {totals.blocks}</td>
+        <td>{totals.line_hours.toFixed(1)} h</td>
+        <td className="strong">{Math.abs(change).toFixed(1)}% {change > 0 ? 'more' : 'less'}</td>
+      </tr>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader title="Compared with departments planning alone" sub="The same made-up jobs in the same windows" />
+      <div className="table-wrap">
+        <table className="joint-comparison">
+          <thead>
+            <tr><th>If departments</th><th>Jobs planned</th><th>Shared blocks</th><th>Line closed</th><th>IBPS closes the line</th></tr>
+          </thead>
+          <tbody>
+            {row('Share a block by chance', plan.departments_alone)}
+            {row('Never share a block', plan.departments_never_share)}
+          </tbody>
+        </table>
+      </div>
+      <p className="joint-text">
+        Closing both lines for an hour counts as two hours. Real practice probably lies between the two rows: the national
+        auditor found that 2.2% of blocks were shared in 11 railway zones in March 2019 (<a
+          href={AUDIT_URL} target="_blank" rel="noreferrer"
+        >CAG Report 22 of 2021, chapter 2</a>). Railways have been told to combine blocks since.
+      </p>
+    </Card>
   );
 }
 

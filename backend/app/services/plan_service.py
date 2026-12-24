@@ -444,6 +444,19 @@ class PlanService:
         return "trimmed" if optimized.block_timing == BLOCK_TIMING_FLEXIBLE else "whole_window"
 
     @staticmethod
+    def departments_never_share_plan(state: StateService) -> BlockPlan:
+        """The siloed baseline, trimmed, when no two departments ever use the same block."""
+        baseline = state.baseline_plan
+        scope = scope_for_horizon(state.tasks, state.blocks, baseline.horizon, baseline.plan_start)
+        plan = BaselineScheduler(
+            scope.tasks, scope.blocks, state.trains, state.goods, strategy=BASELINE_SILOED,
+            resources=state.resources, share_between_departments=False,
+        ).solve(horizon=baseline.horizon)
+        plan = trim_possessions(plan, scope.blocks, state.trains, BlockTimingSettings())
+        MetricsEvaluator(scope.tasks, scope.blocks, state.trains, state.goods).evaluate_plan(plan)
+        return plan
+
+    @staticmethod
     def strongest_baseline_comparison(state: StateService) -> Tuple[List[MetricDetail], Dict[str, BlockPlan]]:
         """Compare the active optimised plan with the strongest of the three baselines per KPI.
 

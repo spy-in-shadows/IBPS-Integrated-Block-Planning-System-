@@ -711,14 +711,20 @@ The Joint Weekly Plan page plans one week for all three departments before anyon
 - **Two rules for every planner** (optimiser and greedy baselines), for blocks that name their sections: two blocks never close the same section and line at the same time, and both lines are closed only if a job in the block needs both.
 - **Not in this slice:** goods traffic and trains inside a window, a monthly plan, uploading windows for another line, and time to set up and hand back the line.
 
-It is the workspace's ordinary plan (dataset `durg_nagpur`), so review, approval and export work as for any other. `python -m app.joint_plan_check` (from `backend/`) repeats the week with 20 other made-up job lists and compares it with departments planning alone:
+It is the workspace's ordinary plan (dataset `durg_nagpur`), so review, approval and export work as for any other. `python -m app.joint_plan_check` (from `backend/`) repeats the week with 20 other made-up job lists and compares it with two versions of today's method. In both, departments plan one after another:
 
-| Limit, set before the first run | Weeks that meet it |
-|---|---:|
-| No urgent job lost against departments alone | 20 of 20 |
-| At least as many jobs, with at least 15% fewer block-hours | 9 of 20 |
+| Limit, set before the first run | Departments share a block by chance | Departments never share a block |
+|---|---:|---:|
+| No urgent job lost | 20 of 20 weeks | 20 of 20 weeks |
+| At least as many jobs, with at least 15% fewer block-hours | **9 of 20 weeks** | **19 of 20 weeks** |
+| Block-hours saved, average (range) | 15.7% (7.9% to 26.4%) | 24.5% (12.3% to 34.4%) |
 
-IBPS planned at least as many jobs in every week (more in 9 of them) and cut block-hours by 15.7% on average, from 7.9% to 26.4%. So the second limit is **not met reliably**. All plans are optimal or within rounding of it, so a longer solve would not help. The comparison is a strong one: departments alone still share a block whenever their jobs land in the same window. Source: `results/joint_plan_check.json`.
+Always quote the two columns together, and say that the jobs are made up:
+
+- The first column was the original test, and IBPS **missed it**: 15% was reached in only 9 weeks. The second column was added after that miss.
+- The first column is generous to today's method, because about 23% of its blocks end up shared. The national auditor found that 2.2% of blocks were combined in 11 zones in March 2019, South East Central Railway among them ([CAG Report 22 of 2021, chapter 2](https://d1jmc0u14z2tmp.cloudfront.net/uploads/download_audit_report/2021/Chapter%202-0624d8042c49185.46299461.pdf), para 2.1.8.5). Railways have since been told to combine blocks, and we found no newer figure.
+
+All plans are optimal or within rounding of it, so a longer solve would not help. Source: `results/joint_plan_check.json`.
 
 ### Second Pass: Minimise Possession Hours (lexicographic)
 

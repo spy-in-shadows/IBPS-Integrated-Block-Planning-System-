@@ -11,6 +11,11 @@ and compares IBPS with today's method on each. Two limits were set before the fi
 plan one after another, each job goes into the first window where it fits, jobs that land in
 the same window share the block, and a block ends when its last job ends.
 
+That is generous to today's method: about 23% of its blocks are shared, while the national
+auditor found 2.2% in 11 zones in March 2019 (CAG Report 22 of 2021, chapter 2, para
+2.1.8.5). So each week is also compared with departments that never share a block. This
+second comparison was added after the first one missed limit 2. Report both together.
+
 Weeks are solved one at a time with the app's own solver settings. Do not run them side by
 side: solves that share the CPU stop at the time limit with clearly worse plans.
 
@@ -36,11 +41,17 @@ def check_seed(seed: int) -> Dict[str, Any]:
     """Plan one made-up week both ways."""
     jobs, blocks, resources = get_durg_nagpur_data(seed)
     evaluator = MetricsEvaluator(jobs, blocks, [], [])
-    today = trim_possessions(BaselineScheduler(jobs, blocks, [], [], resources=resources).solve(), blocks, [])
+    today, never_share = (
+        trim_possessions(
+            BaselineScheduler(jobs, blocks, [], [], resources=resources, share_between_departments=share).solve(),
+            blocks, [],
+        )
+        for share in (True, False)
+    )
     ibps = BlockPlanOptimizer(jobs, blocks, [], [], config=AppConfig(), resources=resources).solve()
     row: Dict[str, Any] = {"seed": seed, "jobs": len(jobs), "solver_status": ibps.solver_status.value,
                            "optimality_gap_pct": ibps.optimality_gap_pct}
-    for name, plan in (("today", today), ("ibps", ibps)):
+    for name, plan in (("today", today), ("never_share", never_share), ("ibps", ibps)):
         metrics = evaluator.evaluate_plan(plan)
         row[name] = {
             "jobs_planned": metrics.scheduled_tasks_count,
@@ -50,15 +61,23 @@ def check_seed(seed: int) -> Dict[str, Any]:
             "block_hours": round(metrics.total_block_hours, 2),
         }
     row["critical_total"] = metrics.total_critical_tasks
-    row["hours_saved_pct"] = round(100 * (1 - row["ibps"]["block_hours"] / row["today"]["block_hours"]), 1)
-    row["no_urgent_work_lost"] = row["ibps"]["critical_planned"] >= row["today"]["critical_planned"]
-    row["same_work_less_closure"] = (
-        row["ibps"]["jobs_planned"] >= row["today"]["jobs_planned"] and row["hours_saved_pct"] >= MIN_HOURS_SAVED_PCT
-    )
+    row["against_today"] = compare(row["ibps"], row["today"])
+    row["against_never_share"] = compare(row["ibps"], row["never_share"])
     return row
 
 
+def compare(ibps: Dict[str, Any], other: Dict[str, Any]) -> Dict[str, Any]:
+    """The two limits of the module docstring, for one week against one version of today's method."""
+    saved = round(100 * (1 - ibps["block_hours"] / other["block_hours"]), 1)
+    return {
+        "hours_saved_pct": saved,
+        "no_urgent_work_lost": ibps["critical_planned"] >= other["critical_planned"],
+        "same_work_less_closure": ibps["jobs_planned"] >= other["jobs_planned"] and saved >= MIN_HOURS_SAVED_PCT,
+    }
+
+
 def summarise(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Weeks that meet each limit and the spread of the saving, for one comparison."""
     saved = [r["hours_saved_pct"] for r in rows]
     return {
         "weeks": len(rows),
@@ -79,9 +98,10 @@ def main() -> None:
         rows.append(check_seed(seed))
         print(json.dumps(rows[-1]), flush=True)
     result = {
-        "note": f"Real 2022-23 windows, {JOB_COUNT} made-up jobs per week. Limits set before the first run.",
+        "note": f"Real 2022-23 windows, {JOB_COUNT} made-up jobs per week. Limits set before the first run. "
+                "The never-share comparison was added after the first run.",
         "min_hours_saved_pct": MIN_HOURS_SAVED_PCT,
-        "summary": summarise(rows),
+        "summary": {key: summarise([r[key] for r in rows]) for key in ("against_today", "against_never_share")},
         "weeks": rows,
     }
     RESULT_PATH.write_text(json.dumps(result, indent=2) + "\n")

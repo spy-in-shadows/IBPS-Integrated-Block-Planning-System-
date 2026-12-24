@@ -37,6 +37,7 @@ const PLANNED: JointPlanResponse = {
     jobs_total: 3, urgent_total: 1,
     ibps: { jobs_planned: 2, urgent_planned: 1, blocks: 1, joint_blocks: 1, line_hours: 2 },
     departments_alone: { jobs_planned: 2, urgent_planned: 1, blocks: 2, joint_blocks: 0, line_hours: 4 },
+    departments_never_share: { jobs_planned: 1, urgent_planned: 1, blocks: 1, joint_blocks: 0, line_hours: 8 },
     blocks: [{
       block_id: 'BLK-DURG-RSM-1229-DN', section_id: 'DURG-RSM', line: 'DN', departments: ['ENGINEERING', 'TRD'],
       start: '2026-12-29T00:30:00+05:30', end: '2026-12-29T02:30:00+05:30',
@@ -66,7 +67,10 @@ describe('JointPlanPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Plan the week/ }));
 
-    expect(await screen.findByText('-50.0% vs departments alone')).toHaveAttribute('data-tone', 'positive');
+    // The two comparisons always appear together, with the date of the audit figure.
+    expect(await screen.findByRole('row', { name: /Share a block by chance.*50\.0% less/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Never share a block.*75\.0% less/ })).toBeInTheDocument();
+    expect(screen.getByText(/2\.2% of blocks were shared in 11 railway zones in March 2019/)).toBeInTheDocument();
     const block = screen.getByRole('button', { name: /Durg – Rasmara, To Nagpur/ });
     // The block is on Tuesday 29 December: the second day column, after the section's own cell.
     const row = block.closest('tr') as HTMLTableRowElement;

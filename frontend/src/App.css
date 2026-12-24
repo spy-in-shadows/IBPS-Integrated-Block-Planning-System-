@@ -1783,7 +1783,9 @@ input:focus, select:focus { border-color: var(--blue); outline: 3px solid rgba(4
 
 /* ─── Joint weekly plan (sections by day) ──────────────────────────────────── */
 .joint-text { margin: 12px 0; font-size: 13px; line-height: 1.5; color: var(--ink); max-width: 80ch; }
+.joint-text a { color: var(--blue); text-decoration: underline; }
 .joint-muted { color: var(--ink-secondary); font-size: 11px; line-height: 1.5; }
+.joint-comparison tbody th { text-align: left; }
 .joint-board { min-width: 1000px; table-layout: fixed; }
 .joint-board thead th:first-child { width: 210px; }
 .joint-board tbody th {

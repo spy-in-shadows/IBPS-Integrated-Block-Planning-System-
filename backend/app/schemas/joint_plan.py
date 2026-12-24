@@ -87,6 +87,9 @@ class WeeklyPlan(BaseModel):
     departments_alone: PlanTotals = Field(
         ..., description="The same jobs when departments plan one after another and only share a window by chance",
     )
+    departments_never_share: PlanTotals = Field(
+        ..., description="The same, but no two departments ever use the same block",
+    )
     blocks: List[JointBlockResponse]
     unplanned: List[UnplannedJobResponse]
 

@@ -171,3 +171,18 @@ def test_baselines_do_not_close_one_line_twice(strategy):
             lines.setdefault(st.block_id, []).append(next(j.line for j in jobs if j.task_id == st.task_id))
         for b in full_closures(blocks, clashes) & used:
             assert not all(is_single_line(line) for line in lines[b])
+
+
+def test_departments_that_never_share_keep_a_block_to_themselves():
+    jobs, blocks, resources = get_durg_nagpur_data()
+    department = {j.task_id: j.department for j in jobs}
+
+    def shared_blocks(**options):
+        plan = BaselineScheduler(jobs, blocks, [], [], resources=resources, **options).solve()
+        users = {}
+        for st in plan.scheduled_tasks:
+            users.setdefault(st.block_id, set()).add(department[st.task_id])
+        return sum(len(d) > 1 for d in users.values())
+
+    assert shared_blocks() > 0
+    assert shared_blocks(share_between_departments=False) == 0

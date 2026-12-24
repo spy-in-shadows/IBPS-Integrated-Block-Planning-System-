@@ -25,6 +25,9 @@ A task whose predecessor has not been considered yet waits until it has been, so
 strategy loses a task merely because of the order it walks the queue in; a task whose
 predecessor could not be scheduled stays unscheduled.
 
+By default tasks of different departments share a block whenever they land in the same one.
+``share_between_departments=False`` keeps each block for the department that took it first.
+
 Trimmed possessions (P27): a greedy baseline possesses every used block for its whole
 window. ``trim_possessions`` gives any baseline plan a variant that, like flexible IBPS,
 ends a possession when its work is done: each used block is possessed from its first task
@@ -117,10 +120,12 @@ class BaselineScheduler:
         goods: List[GoodsForecast],
         strategy: str = BASELINE_SILOED,
         resources: Optional[ResourcePools] = None,
+        share_between_departments: bool = True,
     ):
         if strategy not in BASELINE_STRATEGIES:
             raise ValueError(f"Unknown baseline strategy {strategy!r}; expected one of {BASELINE_STRATEGIES}")
         self.strategy = strategy
+        self.share_between_departments = share_between_departments
         self.priority_engine = PriorityEngine()
         self.tasks = [t.model_copy(deep=True) for t in tasks]
         # Score tasks first so priority values are available
@@ -180,6 +185,7 @@ class BaselineScheduler:
         # (start_min, end_min, crew) of the tasks already placed in each block
         block_timeline: Dict[str, List[Placed]] = {b.block_id: [] for b in self.blocks}
         block_tasks: Dict[str, Set[str]] = {b.block_id: set() for b in self.blocks}
+        block_department: Dict[str, Department] = {}
         block_map = {b.block_id: b for b in self.blocks}
         task_ids = {t.task_id for t in self.tasks}
         track_taken_by = track_clashes(self.blocks)
@@ -210,6 +216,11 @@ class BaselineScheduler:
                     continue
                 if conflicts & block_tasks[block.block_id]:
                     continue
+                if (
+                    not self.share_between_departments
+                    and block_department.get(block.block_id, task.department) != task.department
+                ):
+                    continue
                 # Both lines are closed only for a job that needs it; others may then share the block.
                 if (
                     block.block_id in for_both_lines_work
@@ -238,6 +249,7 @@ class BaselineScheduler:
                     continue
                 block_slots_used[block.block_id] += 1
                 block_tasks[block.block_id].add(task.task_id)
+                block_department.setdefault(block.block_id, task.department)
                 end_min = start_min + task.estimated_duration_min
                 placed.append((start_min, end_min, task.crew_required))
                 if timeline is not None:

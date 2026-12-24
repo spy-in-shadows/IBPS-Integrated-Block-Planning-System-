@@ -200,6 +200,7 @@ class JointPlanService:
             urgent_total=sum(1 for t in tasks.values() if is_critical(t)),
             ibps=JointPlanService._totals(plan, tasks),
             departments_alone=JointPlanService._totals(baselines[BASELINE_SILOED], tasks),
+            departments_never_share=JointPlanService._totals(PlanService.departments_never_share_plan(state), tasks),
             blocks=sorted(blocks, key=lambda b: (b.start, b.block_id)),
             unplanned=unplanned,
         )
