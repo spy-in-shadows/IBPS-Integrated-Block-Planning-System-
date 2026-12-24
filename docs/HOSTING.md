@@ -30,11 +30,13 @@ to stop the API from sleeping during the judging window.
 ### 1. GitHub Actions keep-alive (already set up, not enough on its own)
 
 `.github/workflows/keep-alive.yml` pings `https://ibps-api-1d5z.onrender.com/api/health`
-every 10 minutes. Keep it, but do not rely on it alone:
+every 10 minutes. If the API is asleep, Render answers `429` or `502` while it wakes, so each
+run retries for up to 8 minutes and fails only if the API is still down after that. Keep it,
+but do not rely on it alone:
 
 - GitHub runs scheduled workflows on a best-effort basis. Runs can start late or be skipped
-  when GitHub is busy, so the gap between pings can grow past the 15 minutes after which
-  the free instance sleeps.
+  when GitHub is busy. In December 2026 the gap between runs was usually 3 to 8 hours, far
+  past the 15 minutes after which the free instance sleeps.
 - GitHub turns off scheduled workflows in a public repository after 60 days without
   repository activity.
 

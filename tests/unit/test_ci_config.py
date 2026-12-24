@@ -153,3 +153,20 @@ def test_ci_workflow_runs_the_playwright_e2e_suite():
     config = (e2e / "playwright.config.ts").read_text()
     # The config starts both servers itself, so CI needs no separate start step.
     assert "app.main:app" in config and "npx vite" in config
+
+
+def test_keep_alive_waits_out_a_render_cold_start():
+    """Render answers 429/502 for over a minute while the free instance wakes, so the ping
+    must keep retrying for several minutes, and the job must not time out before curl does."""
+    text = (ROOT / ".github" / "workflows" / "keep-alive.yml").read_text()
+
+    def number(pattern: str) -> int:
+        match = re.search(pattern, text)
+        assert match, pattern
+        return int(match.group(1))
+
+    window = number(r"--retry-max-time (\d+)")
+    assert "--fail " in text and "--retry-all-errors" in text
+    assert window >= 300
+    assert number(r"--retry (\d+)") * number(r"--retry-delay (\d+)") >= window
+    assert number(r"timeout-minutes: (\d+)") * 60 > window + number(r"--max-time (\d+)")
