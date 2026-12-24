@@ -156,8 +156,8 @@ def test_ci_workflow_runs_the_playwright_e2e_suite():
 
 
 def test_keep_alive_waits_out_a_render_cold_start():
-    """Render answers 429/502 for over a minute while the free instance wakes, so the ping
-    must keep retrying for several minutes, and the job must not time out before curl does."""
+    """Waking the free Render instance takes over a minute and can be refused (429/502) at
+    first, so the ping retries for several minutes and the job must outlast curl."""
     text = (ROOT / ".github" / "workflows" / "keep-alive.yml").read_text()
 
     def number(pattern: str) -> int:

@@ -30,9 +30,13 @@ to stop the API from sleeping during the judging window.
 ### 1. GitHub Actions keep-alive (already set up, not enough on its own)
 
 `.github/workflows/keep-alive.yml` pings `https://ibps-api-1d5z.onrender.com/api/health`
-every 10 minutes. If the API is asleep, Render answers `429` or `502` while it wakes, so each
-run retries for up to 8 minutes and fails only if the API is still down after that. Keep it,
-but do not rely on it alone:
+every 10 minutes. Do not rely on it alone:
+
+- Waking the API takes over a minute, and sometimes Render refuses to wake it at all for a
+  while: it answers `429`, or `502` with the header `x-render-routing: no-deploy`. On
+  24 December 2026 this lasted more than 10 minutes, then cleared without a redeploy. Each
+  run retries for up to 8 minutes, so a longer refusal still shows as a failed run. The cause
+  is on Render's side and is not known. An API that never sleeps does not need waking.
 
 - GitHub runs scheduled workflows on a best-effort basis. Runs can start late or be skipped
   when GitHub is busy. In December 2026 the gap between runs was usually 3 to 8 hours, far

@@ -1,20 +1,27 @@
 name: Keep Render API awake
+
+# Render's free instances sleep after ~15 minutes without traffic.
+# Ping the health endpoint so the first real request isn't a cold start.
+#
+# GitHub often starts this schedule hours late, so a ping usually finds the API asleep.
+# Waking takes over a minute, and sometimes Render refuses to wake it for a while (429, or
+# 502 with "x-render-routing: no-deploy"). Keep retrying for up to 8 minutes. A run can
+# still fail when Render refuses for longer; visitors get the same error then.
 on:
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch:
+
 permissions: {}
+
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
-      - name: Diagnose
+      - name: Ping /api/health
         run: |
-          probe() {
-            echo "=== $(date -u +%T) $1"
-            curl -sS --max-time 100 -A "$1" -o /tmp/b -D- -w 'CODE=%{http_code} T=%{time_total}\n' https://ibps-api-1d5z.onrender.com/api/health | grep -iE '^HTTP|render|cf-mit|retry|CODE'
-            sleep 15
-          }
-          probe curl/8.5.0; probe curl/8.5.0; probe curl/8.5.0
-          probe ibps-keep-alive/1.0; probe ibps-keep-alive/1.0
-          probe "Mozilla/5.0 (compatible; ibps-keep-alive/1.0)"; probe "Mozilla/5.0 (compatible; ibps-keep-alive/1.0)"
-          probe curl/8.5.0
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 30 --retry-max-time 480 --retry-all-errors \
+            --max-time 90 \
+            https://ibps-api-1d5z.onrender.com/api/health
